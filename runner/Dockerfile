@@ -14,24 +14,31 @@ RUN apt-get update \
     && mv /opt/ghidra_12.2_PUBLIC /opt/ghidra \
     && rm /tmp/ghidra.zip
 
-FROM gradle:9-jdk25@sha256:a16370cdf4fab2bdec80810ba7f7d577fc2ce86eb1332b067031fcc19d947ed5 AS natives
+FROM gradle:9-jdk25@sha256:a16370cdf4fab2bdec80810ba7f7d577fc2ce86eb1332b067031fcc19d947ed5 AS gradle
+
+FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS base
+
+FROM base AS natives
 ARG TARGETARCH
+COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
+COPY --from=gradle /opt/gradle /opt/gradle
 COPY --from=fetch /opt/ghidra /opt/ghidra
+ENV JAVA_HOME=/opt/java/openjdk
 RUN if [ "$TARGETARCH" = "arm64" ]; then \
       apt-get update \
       && apt-get install -y --no-install-recommends build-essential bison flex \
       && rm -rf /var/lib/apt/lists/* \
       && cd /opt/ghidra/support/gradle \
-      && gradle --no-daemon buildNatives; \
+      && /opt/gradle/bin/gradle --no-daemon buildNatives; \
     fi
 
-FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS rea
+FROM base AS rea
 WORKDIR /opt/rea
 COPY rea-package.json package.json
 COPY rea-package-lock.json package-lock.json
 RUN npm ci --omit=optional --omit=dev --ignore-scripts --no-audit --no-fund
 
-FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+FROM base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends procps \
     && rm -rf /var/lib/apt/lists/* \
