@@ -31,10 +31,20 @@ func OpenLedger(path string) *Ledger {
 	return &Ledger{path: path}
 }
 
+type Spend struct {
+	Total float64
+	Since float64
+}
+
 func (l *Ledger) Total() (float64, error) {
+	spend, err := l.Spend(time.Time{})
+	return spend.Total, err
+}
+
+func (l *Ledger) Spend(since time.Time) (Spend, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.total()
+	return l.spend(since)
 }
 
 func (l *Ledger) Append(entry Entry) error {
@@ -43,15 +53,15 @@ func (l *Ledger) Append(entry Entry) error {
 	return l.append(entry)
 }
 
-func (l *Ledger) total() (float64, error) {
+func (l *Ledger) spend(since time.Time) (Spend, error) {
 	data, err := os.ReadFile(l.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
+		return Spend{}, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("read ledger: %w", err)
+		return Spend{}, fmt.Errorf("read ledger: %w", err)
 	}
-	sum := 0.0
+	var sum Spend
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	line := 0
 	for scanner.Scan() {
@@ -61,15 +71,18 @@ func (l *Ledger) total() (float64, error) {
 		}
 		var entry Entry
 		if err := json.Unmarshal(scanner.Bytes(), &entry); err != nil {
-			return 0, fmt.Errorf("ledger line %d: %w", line, err)
+			return Spend{}, fmt.Errorf("ledger line %d: %w", line, err)
 		}
 		if entry.CostUSD < 0 {
-			return 0, fmt.Errorf("ledger line %d: negative cost", line)
+			return Spend{}, fmt.Errorf("ledger line %d: negative cost", line)
 		}
-		sum += entry.CostUSD
+		sum.Total += entry.CostUSD
+		if !entry.Time.Before(since) {
+			sum.Since += entry.CostUSD
+		}
 	}
 	if err := scanner.Err(); err != nil {
-		return 0, fmt.Errorf("scan ledger: %w", err)
+		return Spend{}, fmt.Errorf("scan ledger: %w", err)
 	}
 	return sum, nil
 }

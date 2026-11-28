@@ -55,6 +55,7 @@ services:
       - -runtime=${REA_RUNNER_RUNTIME:-}
       - -runner-proxy=http://egress-proxy:3128
       - -run-limit=${REA_RUN_LIMIT_USD:-0.50}
+      - -daily-limit=${REA_DAILY_LIMIT_USD:-2.00}
       - -total-limit=${REA_TOTAL_LIMIT_USD:-2.00}
     environment:
       ZENMUX_API_KEY: ${ZENMUX_API_KEY:?set ZENMUX_API_KEY}

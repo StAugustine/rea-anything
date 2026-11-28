@@ -184,7 +184,7 @@ type workerOptions struct {
 	dbPath, uploadDir, socket, image, network, runtime string
 	dockerHost, runnerProxy, hostUploads               string
 	ledger, userLedger, model, modelsURL               string
-	runLimit, totalLimit, cpus                         float64
+	runLimit, dailyLimit, totalLimit, cpus             float64
 	maxSteps                                           int
 	maxTokens, memoryBytes, pids                       int64
 	timeout, poll                                      time.Duration
@@ -208,7 +208,8 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 	flags.StringVar(&o.model, "model", "deepseek/deepseek-v4.1-flash", "model id in the pricing catalog")
 	flags.StringVar(&o.modelsURL, "models-url", "https://zenmux.ai/api/v1/models", "pricing catalog URL")
 	flags.Float64Var(&o.runLimit, "run-limit", 0.50, "USD limit for one analysis")
-	flags.Float64Var(&o.totalLimit, "total-limit", 2.00, "USD limit across the ledger")
+	flags.Float64Var(&o.dailyLimit, "daily-limit", 5.00, "USD limit per UTC day across platform-key analyses; 0 disables it")
+	flags.Float64Var(&o.totalLimit, "total-limit", 0, "USD limit across the whole ledger; 0 disables it")
 	flags.IntVar(&o.maxSteps, "max-steps", 40, "model step limit for one analysis")
 	flags.Int64Var(&o.maxTokens, "max-tokens", 3_000_000, "token limit for one analysis")
 	flags.DurationVar(&o.timeout, "timeout", 10*time.Minute, "wall clock limit for one analysis")
@@ -262,7 +263,7 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 	runner := &worker.Worker{
 		Store: db, Sandbox: engine, Rates: liveRates(o.modelsURL, o.model),
 		Ledger:     cost.OpenLedger(o.ledger),
-		CostLimits: cost.Limits{RunUSD: o.runLimit, TotalUSD: o.totalLimit},
+		CostLimits: cost.Limits{RunUSD: o.runLimit, DailyUSD: o.dailyLimit, TotalUSD: o.totalLimit},
 		RunLimits:  dshrun.Limits{MaxSteps: o.maxSteps, MaxTokens: o.maxTokens, Timeout: o.timeout},
 		Image:      o.image, Network: o.network, Runtime: o.runtime,
 		MemoryBytes: o.memoryBytes, CPUs: o.cpus, PIDs: o.pids,

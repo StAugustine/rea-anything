@@ -88,7 +88,7 @@
 | `REA_KEY_SEAL_SECRET` | api 与 worker | 32 字节随机数，封存用户自带密钥。轮换会让排队中的 BYOK 任务失败，可接受 |
 | Cloudflare API token | api（清缓存用） | 权限只给单个 zone 的 Cache Purge |
 
-- 生产的费用上限：单次 `$0.50` 不变；`-total-limit` 目前是开发期的 `$2.00` 累计值，生产要改成按天或按月重置的额度（代码目前只有累计，需要改）。
+- 生产的费用上限：单次 `$0.50` 不变；worker 的 `-daily-limit`（默认 `$5.00`）按 UTC 自然日重置，只统计平台密钥的账本，当天用完后新任务以 `budget_exceeded` 结束并提示明天再试。`-total-limit` 是整本账的累计上限，默认 0（关闭），生产不设；compose 里默认仍是开发期的 `$2.00`（`REA_TOTAL_LIMIT_USD`），上线时设成 0 并用 `REA_DAILY_LIMIT_USD` 定每日额度。账本只追加，不随日期清空。
 - 密钥不进仓库、不进镜像、不进日志。
 
 ## 备份与数据保留

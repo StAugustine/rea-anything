@@ -237,3 +237,66 @@ func TestMeterRejectsInvalidInput(t *testing.T) {
 		t.Errorf("invalid usage changed spend to %v", meter.Spent())
 	}
 }
+
+func TestDailyLimitResetsAtUTCMidnight(t *testing.T) {
+	ledger := newLedger(t)
+	limits := Limits{RunUSD: 0.5, DailyUSD: 0.5}
+	step := Usage{PromptTokens: 2_000_000}
+	now := time.Date(2026, 11, 28, 23, 50, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	for _, task := range []string{"a", "b"} {
+		meter, err := NewMeter(task, flashRates, limits, ledger, clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := meter.Record(step); task == "b" && !errors.Is(err, ErrDailyBudgetExceeded) {
+			t.Fatalf("0.60 of 0.50 today: got %v", err)
+		}
+	}
+	if _, err := NewMeter("c", flashRates, limits, ledger, clock); !errors.Is(err, ErrDailyBudgetExceeded) {
+		t.Fatalf("same day after exhaustion: got %v", err)
+	}
+	now = time.Date(2026, 11, 29, 0, 0, 0, 0, time.FixedZone("east", 8*3600))
+	if _, err := NewMeter("d", flashRates, limits, ledger, clock); !errors.Is(err, ErrDailyBudgetExceeded) {
+		t.Fatalf("local midnight is still the same UTC day: got %v", err)
+	}
+	now = time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	next, err := NewMeter("e", flashRates, limits, ledger, clock)
+	if err != nil {
+		t.Fatalf("next day: %v", err)
+	}
+	if err := next.Record(step); err != nil {
+		t.Fatalf("0.30 of 0.50 on the new day: %v", err)
+	}
+	total, err := ledger.Total()
+	if err != nil || !closeTo(total, 0.9) {
+		t.Fatalf("ledger lost history: %v %v", total, err)
+	}
+}
+
+func TestTotalLimitStillAppliesBesideDaily(t *testing.T) {
+	ledger := newLedger(t)
+	yesterday := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+	if err := ledger.Append(Entry{Time: yesterday, Task: "old", Model: "m", CostUSD: 1.9}); err != nil {
+		t.Fatal(err)
+	}
+	clock := func() time.Time { return yesterday.Add(24 * time.Hour) }
+	if _, err := NewMeter("t", flashRates, Limits{RunUSD: 0.5, DailyUSD: 1}, ledger, clock); err != nil {
+		t.Fatalf("daily only: %v", err)
+	}
+	meter, err := NewMeter("t", flashRates, Limits{RunUSD: 0.5, DailyUSD: 1, TotalUSD: 2}, ledger, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := meter.Record(Usage{PromptTokens: 2_000_000}); !errors.Is(err, ErrTotalBudgetExceeded) {
+		t.Fatalf("2.20 of 2.00 in total: got %v", err)
+	}
+}
+
+func TestLimitsNeedACeiling(t *testing.T) {
+	for _, limits := range []Limits{{RunUSD: 0.5}, {RunUSD: 0.5, DailyUSD: -1, TotalUSD: 2}, {RunUSD: 0.5, DailyUSD: 1, TotalUSD: -1}} {
+		if _, err := NewMeter("t", flashRates, limits, newLedger(t), fixedClock); err == nil {
+			t.Errorf("accepted %+v", limits)
+		}
+	}
+}

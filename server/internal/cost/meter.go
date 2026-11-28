@@ -10,11 +10,36 @@ import (
 var (
 	ErrRunBudgetExceeded   = errors.New("run budget exceeded")
 	ErrTotalBudgetExceeded = errors.New("total budget exceeded")
+	ErrDailyBudgetExceeded = errors.New("daily budget exceeded")
 )
 
 type Limits struct {
 	RunUSD   float64
+	DailyUSD float64
 	TotalUSD float64
+}
+
+func (l Limits) valid() bool {
+	return l.RunUSD > 0 && l.DailyUSD >= 0 && l.TotalUSD >= 0 && (l.DailyUSD > 0 || l.TotalUSD > 0)
+}
+
+func startOfDay(now time.Time) time.Time {
+	year, month, day := now.UTC().Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}
+
+func (m *Meter) checkLedger() error {
+	spend, err := m.ledger.Spend(startOfDay(m.now()))
+	if err != nil {
+		return err
+	}
+	if m.limits.TotalUSD > 0 && spend.Total >= m.limits.TotalUSD {
+		return fmt.Errorf("%w: spent %.6f of %.2f", ErrTotalBudgetExceeded, spend.Total, m.limits.TotalUSD)
+	}
+	if m.limits.DailyUSD > 0 && spend.Since >= m.limits.DailyUSD {
+		return fmt.Errorf("%w: spent %.6f of %.2f today", ErrDailyBudgetExceeded, spend.Since, m.limits.DailyUSD)
+	}
+	return nil
 }
 
 type Meter struct {
@@ -28,17 +53,14 @@ type Meter struct {
 }
 
 func NewMeter(task string, rates Rates, limits Limits, ledger *Ledger, now func() time.Time) (*Meter, error) {
-	if limits.RunUSD <= 0 || limits.TotalUSD <= 0 {
-		return nil, fmt.Errorf("limits must be positive, got %+v", limits)
+	if !limits.valid() {
+		return nil, fmt.Errorf("a positive run limit and a daily or total limit are required, got %+v", limits)
 	}
-	total, err := ledger.Total()
-	if err != nil {
+	meter := &Meter{task: task, rates: rates, limits: limits, ledger: ledger, now: now}
+	if err := meter.checkLedger(); err != nil {
 		return nil, err
 	}
-	if total >= limits.TotalUSD {
-		return nil, fmt.Errorf("%w: spent %.6f of %.2f", ErrTotalBudgetExceeded, total, limits.TotalUSD)
-	}
-	return &Meter{task: task, rates: rates, limits: limits, ledger: ledger, now: now}, nil
+	return meter, nil
 }
 
 func (m *Meter) Spent() float64 {
@@ -70,12 +92,5 @@ func (m *Meter) Record(usage Usage) error {
 	if m.spent >= m.limits.RunUSD {
 		return fmt.Errorf("%w: spent %.6f of %.2f", ErrRunBudgetExceeded, m.spent, m.limits.RunUSD)
 	}
-	total, err := m.ledger.Total()
-	if err != nil {
-		return err
-	}
-	if total >= m.limits.TotalUSD {
-		return fmt.Errorf("%w: spent %.6f of %.2f", ErrTotalBudgetExceeded, total, m.limits.TotalUSD)
-	}
-	return nil
+	return m.checkLedger()
 }

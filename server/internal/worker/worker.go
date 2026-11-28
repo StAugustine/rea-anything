@@ -188,6 +188,9 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 		return failed("the supplied model key is no longer available")
 	}
 	meter, err := cost.NewMeter(job.ID, rates, creds.limits, creds.ledger, w.Now)
+	if errors.Is(err, cost.ErrDailyBudgetExceeded) {
+		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "today's platform budget is used up; try again tomorrow"}
+	}
 	if errors.Is(err, cost.ErrTotalBudgetExceeded) {
 		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "the platform budget is exhausted"}
 	}

@@ -127,3 +127,6 @@
 - 2026-11-28 M7：真实客户端 IP — api 新增 `-trusted-proxies`（地址或 CIDR 列表，默认空 = 不信任任何转发头），`-trusted-ip-header` 默认 `X-Forwarded-For`；只有 TCP 对端是可信代理时才读头，从右往左取第一个不可信地址，格式不对就退回对端地址。单元测试覆盖：两个转发 IP 各自计数、直连伪造头不被信任、客户端自带的前缀被忽略
   - 实测发现：Next 的 rewrites 不追加 `X-Forwarded-For`（源码里是 `??=`），客户端伪造的值会原样到 api。web 改为用 `--import ./forwarded.mjs` 启动，在每个请求上把对端地址追加到头的末尾
   - compose：web 在 `front` 网络上固定地址（`REA_WEB_ADDRESS`，默认 172.30.250.10，网段 `REA_FRONT_SUBNET`），api 只信这一个地址。本机起 api + web 验证：带 11 个不同伪造头的上传第 11 个返回 429；从 `front` 网络里另一个容器经 web 上传被算作另一个客户端
+- 2026-11-28 M7：每日额度 — `cost.Limits` 增加 `DailyUSD`，按 UTC 自然日统计账本里当天的花费；worker 新增 `-daily-limit`（默认 $5.00），`-total-limit` 默认改为 0（关闭）。两道上限可同时生效，至少要有一道。当天用完时新任务以 `budget_exceeded` 结束，文案提示明天再试；账本只追加不清空
+  - compose 默认 `-daily-limit=2.00` 且保留 `-total-limit=2.00`，开发期的累计上限不变；`cmd/meter` 不变
+  - 取舍：自然日按 UTC 切，不按服务器时区；当天额度用完时已在排队的任务会被逐个标成 `budget_exceeded`，不会留到第二天

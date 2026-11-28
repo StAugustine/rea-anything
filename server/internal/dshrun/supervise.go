@@ -87,7 +87,7 @@ func breach(recorder Recorder, limits Limits, outcome *Outcome, usage cost.Usage
 	err := recorder.Record(usage)
 	outcome.SpentUSD = recorder.Spent()
 	switch {
-	case errors.Is(err, cost.ErrRunBudgetExceeded), errors.Is(err, cost.ErrTotalBudgetExceeded):
+	case errors.Is(err, cost.ErrRunBudgetExceeded), errors.Is(err, cost.ErrTotalBudgetExceeded), errors.Is(err, cost.ErrDailyBudgetExceeded):
 		return StatusBudgetExceeded, err.Error()
 	case err != nil:
 		return StatusFailed, err.Error()
