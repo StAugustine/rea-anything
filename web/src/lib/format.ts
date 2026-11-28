@@ -28,6 +28,7 @@ const kindNames: Record<string, string> = {
   appimage: "AppImage",
   pe: "Windows 可执行文件（EXE / DLL）",
   dotnet: ".NET 程序集（EXE / DLL）",
+  netbundle: ".NET 单文件程序（EXE）",
   nsis: "Windows 安装程序（NSIS）",
   inno: "Windows 安装程序（Inno Setup）",
   macho: "macOS 可执行文件（Mach-O）",
@@ -74,6 +75,7 @@ const platforms: Record<string, string> = {
   rpm: "Linux 安装包",
   pe: "Windows 程序",
   dotnet: ".NET 程序",
+  netbundle: ".NET 程序",
   msi: "Windows 安装包",
   nsis: "Windows 安装包",
   inno: "Windows 安装包",
@@ -144,6 +146,7 @@ const analysisNotes: Record<string, string> = {
   deb: installerPackage,
   rpm: installerPackage,
   pkg: `${installerPackage}；只读出签名证书上的名字，不验证签名`,
+  netbundle: "从打包的文件里取出应用自己的主程序集，只读它的元数据（类型、引用、调用关系、字符串）；随包的运行时与框架库、其余自有程序集不看，方法体不会反编译成 C#",
   dotnet: "只读元数据：类型、引用的程序集、调用关系、字符串、本地接口声明；方法体不会反编译成 C#",
 };
 

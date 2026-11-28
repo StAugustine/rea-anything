@@ -6,7 +6,7 @@ const published: Record<string, "full" | "metadata" | "unsupported"> = {
   apk: "full", xapk: "full", apks: "full", ipa: "full", jar: "full", war: "full", electron: "full", asar: "full",
   zip: "full", tar: "full", gzip: "full", xz: "full", elf: "full", appimage: "full", deb: "full", rpm: "full",
   pe: "full", macho: "full", pkg: "full",
-  dotnet: "metadata",
+  dotnet: "metadata", netbundle: "metadata",
   aab: "unsupported", "7z": "unsupported", dmg: "unsupported", msi: "unsupported", nsis: "unsupported", inno: "unsupported",
 };
 

@@ -198,7 +198,7 @@ const (
 	UnpackedRoot  = "/tmp/unpacked"
 )
 
-var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS, filekind.Electron, filekind.IPA, filekind.XAR}
+var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS, filekind.Electron, filekind.IPA, filekind.XAR, filekind.NetBundle}
 
 var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO, filekind.APK, filekind.ASAR, filekind.JAR, filekind.DotNet}
 
@@ -268,6 +268,9 @@ const (
 func Support(kind string, accepted filekind.Set) string {
 	if !accepted[filekind.Kind(kind)] {
 		return SupportUnsupported
+	}
+	if kind == string(filekind.NetBundle) {
+		return SupportMetadata
 	}
 	if IsArchive(kind) {
 		return SupportFull

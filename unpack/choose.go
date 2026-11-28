@@ -37,7 +37,10 @@ var (
 	ErrSourceCode = errors.New("the archive holds source code, not a compiled program")
 )
 
-const sourceFilesThatMakeAnApp = 5
+const (
+	sourceFilesThatMakeAnApp = 5
+	namedByPackage           = 100
+)
 
 var sourceEndings = []string{".py", ".js", ".mjs", ".ts", ".rb", ".php", ".pl", ".lua", ".go", ".rs", ".java", ".kt", ".swift", ".cs", ".c", ".cc", ".cpp", ".h"}
 
@@ -300,6 +303,21 @@ func describe(choice Choice, total int) Finding {
 }
 
 func Choose(root string, files []File) (Choice, error) {
+	return ChoosePreferring(root, files, "")
+}
+
+func preferredProgram(manifest Manifest) string {
+	if manifest.Package == nil {
+		return ""
+	}
+	switch manifest.Package.Format {
+	case FormatNetBundle, FormatIPA:
+		return manifest.Package.MainProgram
+	}
+	return ""
+}
+
+func ChoosePreferring(root string, files []File, preferred string) (Choice, error) {
 	var candidates []Candidate
 	for _, file := range files {
 		kind, err := programKind(filepath.Join(root, filepath.FromSlash(file.Path)), file.Size)
@@ -307,7 +325,13 @@ func Choose(root string, files []File) (Choice, error) {
 			return Choice{}, fmt.Errorf("inspect %q: %w", file.Path, err)
 		}
 		if kind != "" {
-			candidates = append(candidates, score(file, kind))
+			candidate := score(file, kind)
+			if preferred != "" && file.Path == preferred {
+				candidate.Score += namedByPackage
+				candidate.Reason = append(candidate.Reason, fmt.Sprintf("%+d named by the package as its main program", namedByPackage))
+				candidate.library = false
+			}
+			candidates = append(candidates, candidate)
 		}
 	}
 	if sources := sourceFiles(files); sources >= sourceFilesThatMakeAnApp && onlyLibraries(candidates) {

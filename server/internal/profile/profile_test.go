@@ -305,8 +305,8 @@ func TestSupportLevelsOfTheDefaultDeploymentAreTheOnesWePublish(t *testing.T) {
 		"apk": SupportFull, "xapk": SupportFull, "apks": SupportFull, "ipa": SupportFull, "jar": SupportFull, "war": SupportFull,
 		"electron": SupportFull, "asar": SupportFull, "zip": SupportFull, "tar": SupportFull, "gzip": SupportFull, "xz": SupportFull,
 		"elf": SupportFull, "appimage": SupportFull, "deb": SupportFull, "rpm": SupportFull, "pe": SupportFull, "macho": SupportFull, "pkg": SupportFull,
-		"dotnet": SupportMetadata,
-		"aab":    SupportUnsupported, "7z": SupportUnsupported, "dmg": SupportUnsupported, "msi": SupportUnsupported, "nsis": SupportUnsupported, "inno": SupportUnsupported,
+		"dotnet": SupportMetadata, "netbundle": SupportMetadata,
+		"aab": SupportUnsupported, "7z": SupportUnsupported, "dmg": SupportUnsupported, "msi": SupportUnsupported, "nsis": SupportUnsupported, "inno": SupportUnsupported,
 	}
 	for _, kind := range filekind.All() {
 		want, listed := published[string(kind)]
@@ -349,7 +349,7 @@ func TestNativeProfilesLetTheDecompilerUseTheTimeTheToolCallAllows(t *testing.T)
 }
 
 func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
-	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron", "ipa", "pkg"} {
+	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron", "ipa", "pkg", "netbundle"} {
 		if !IsArchive(kind) {
 			t.Errorf("%s is not treated as an archive", kind)
 		}

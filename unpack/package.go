@@ -38,6 +38,7 @@ type Package struct {
 	Encrypted    bool        `json:"encrypted,omitempty"`
 	MainProgram  string      `json:"main_program,omitempty"`
 	Components   []Component `json:"components,omitempty"`
+	NetBundle    *NetBundle  `json:"net_bundle,omitempty"`
 	Findings     []Finding   `json:"findings"`
 }
 

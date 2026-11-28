@@ -431,6 +431,9 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	case read == sniffBytes && string(magic[:4]) == "\x7fELF" && string(magic[8:11]) == "AI\x02":
 		e.manifest.Layers = append(e.manifest.Layers, FormatAppImage)
 		err = e.appImage(file)
+	case read >= 2 && string(magic[:2]) == "MZ" && bundleHeaderOffset(file, fileSize(file)) > 0:
+		e.manifest.Layers = append(e.manifest.Layers, FormatNetBundle)
+		err = e.netBundle(file, bundleHeaderOffset(file, fileSize(file)))
 	case read >= len(xarMagic) && string(magic[:len(xarMagic)]) == xarMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatPKG)
 		err = e.xarArchive(file)
@@ -448,4 +451,12 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 		return Manifest{}, errors.Join(err, os.RemoveAll(outDir))
 	}
 	return e.manifest, nil
+}
+
+func fileSize(file *os.File) int64 {
+	info, err := file.Stat()
+	if err != nil {
+		return 0
+	}
+	return info.Size()
 }

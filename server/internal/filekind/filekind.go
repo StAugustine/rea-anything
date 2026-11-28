@@ -15,32 +15,33 @@ import (
 type Kind string
 
 const (
-	APK      Kind = "apk"
-	AAB      Kind = "aab"
-	XAPK     Kind = "xapk"
-	APKS     Kind = "apks"
-	IPA      Kind = "ipa"
-	JAR      Kind = "jar"
-	WAR      Kind = "war"
-	Electron Kind = "electron"
-	ZIP      Kind = "zip"
-	ASAR     Kind = "asar"
-	ELF      Kind = "elf"
-	AppImage Kind = "appimage"
-	PE       Kind = "pe"
-	DotNet   Kind = "dotnet"
-	NSIS     Kind = "nsis"
-	Inno     Kind = "inno"
-	MachO    Kind = "macho"
-	TAR      Kind = "tar"
-	GZIP     Kind = "gzip"
-	XZ       Kind = "xz"
-	DEB      Kind = "deb"
-	RPM      Kind = "rpm"
-	SevenZip Kind = "7z"
-	DMG      Kind = "dmg"
-	XAR      Kind = "pkg"
-	MSI      Kind = "msi"
+	APK       Kind = "apk"
+	AAB       Kind = "aab"
+	XAPK      Kind = "xapk"
+	APKS      Kind = "apks"
+	IPA       Kind = "ipa"
+	JAR       Kind = "jar"
+	WAR       Kind = "war"
+	Electron  Kind = "electron"
+	ZIP       Kind = "zip"
+	ASAR      Kind = "asar"
+	ELF       Kind = "elf"
+	AppImage  Kind = "appimage"
+	PE        Kind = "pe"
+	DotNet    Kind = "dotnet"
+	NSIS      Kind = "nsis"
+	Inno      Kind = "inno"
+	NetBundle Kind = "netbundle"
+	MachO     Kind = "macho"
+	TAR       Kind = "tar"
+	GZIP      Kind = "gzip"
+	XZ        Kind = "xz"
+	DEB       Kind = "deb"
+	RPM       Kind = "rpm"
+	SevenZip  Kind = "7z"
+	DMG       Kind = "dmg"
+	XAR       Kind = "pkg"
+	MSI       Kind = "msi"
 )
 
 const (
@@ -57,7 +58,7 @@ const (
 
 var ErrUnknown = errors.New("unrecognized file type")
 
-var all = []Kind{APK, AAB, XAPK, APKS, IPA, JAR, WAR, Electron, ZIP, ASAR, ELF, AppImage, PE, DotNet, NSIS, Inno, MachO, TAR, GZIP, XZ, DEB, RPM, SevenZip, DMG, XAR, MSI}
+var all = []Kind{APK, AAB, XAPK, APKS, IPA, JAR, WAR, Electron, ZIP, ASAR, ELF, AppImage, PE, DotNet, NetBundle, NSIS, Inno, MachO, TAR, GZIP, XZ, DEB, RPM, SevenZip, DMG, XAR, MSI}
 
 func All() []Kind {
 	return append([]Kind{}, all...)
@@ -252,6 +253,32 @@ func installerKind(file io.ReaderAt, head []byte) (Kind, bool) {
 	return "", false
 }
 
+const (
+	bundleScanBytes  = 64 << 20
+	bundleChunkBytes = 1 << 20
+)
+
+var bundleSignature = []byte{
+	0x8b, 0x12, 0x02, 0xb9, 0x6a, 0x61, 0x20, 0x38, 0x72, 0x7b, 0x93, 0x02, 0x14, 0xd7, 0xa0, 0x32,
+	0x13, 0xf5, 0xb9, 0xe6, 0xef, 0xae, 0x33, 0x18, 0xee, 0x3b, 0x2d, 0xce, 0x24, 0xb3, 0x6a, 0xae,
+}
+
+func isNetBundle(file io.ReaderAt, size int64) bool {
+	keep := len(bundleSignature) + 8
+	window := make([]byte, 0, bundleChunkBytes+keep)
+	for offset := int64(0); offset < min(size, bundleScanBytes); offset += bundleChunkBytes {
+		window = append(window, readUpTo(file, offset, bundleChunkBytes)...)
+		if at := bytes.Index(window, bundleSignature); at >= 8 {
+			header := int64(binary.LittleEndian.Uint64(window[at-8:]))
+			return header > 0 && header < size
+		}
+		if len(window) > keep {
+			window = append(window[:0], window[len(window)-keep:]...)
+		}
+	}
+	return false
+}
+
 func isASAR(head []byte) bool {
 	if len(head) < 16 {
 		return false
@@ -373,6 +400,9 @@ func Detect(path string) (kind Kind, err error) {
 	case isPE(file, head):
 		if installer, found := installerKind(file, head); found {
 			return installer, nil
+		}
+		if isNetBundle(file, info.Size()) {
+			return NetBundle, nil
 		}
 		return PE, nil
 	case isMachO(head):

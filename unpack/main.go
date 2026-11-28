@@ -176,7 +176,7 @@ func unpackAndContinue(r request, stdout io.Writer) error {
 	if !r.choose {
 		return json.NewEncoder(stdout).Encode(manifest)
 	}
-	choice, err := Choose(r.out, manifest.Files)
+	choice, err := ChoosePreferring(r.out, manifest.Files, preferredProgram(manifest))
 	if err != nil {
 		return errors.Join(err, os.RemoveAll(r.out))
 	}
@@ -249,7 +249,7 @@ func failureCode(err error) string {
 	case errors.Is(err, ErrUnsupported), errors.Is(err, ErrNotMachO):
 		return "unsupported"
 	case errors.Is(err, ErrUnsafePath), errors.Is(err, ErrUnsafeLink), errors.Is(err, ErrUnsafeType), errors.Is(err, ErrThroughLink),
-		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal), errors.Is(err, ErrBadPackage), errors.Is(err, ErrBadASAR), errors.Is(err, ErrBadJar):
+		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal), errors.Is(err, ErrBadPackage), errors.Is(err, ErrBadASAR), errors.Is(err, ErrBadJar), errors.Is(err, ErrBadBundle):
 		return "unsafe"
 	}
 	return "failed"
