@@ -195,7 +195,7 @@
 - [x] 管理命令：`server jobs`（列出、按状态筛选）、`server stats`
 - [x] 自带密钥在真实任务里跑一次（用平台密钥充当用户密钥），确认密钥不出现在日志、结果、错误信息里
 - [x] 脱敏在真实数据上的回归：构造一个含假密钥的开源样本变体（自己构建，记录构建方法），确认入库结果里已被抹掉
-- [ ] `.github/workflows/checks.yml` 更新到与 `tools/check.sh` 一致（保持不启用，启用由用户决定）
+- [x] `.github/workflows/checks.yml` 更新到与 `tools/check.sh` 一致（保持不启用，启用由用户决定）
 - [ ] `docs/deploy.md` 按第二阶段的变化更新
 
 验收：`tools/check.sh` 通过；`tools/e2e.sh` 与 `tools/e2e-formats.sh` 全部通过；备份恢复演练通过。
