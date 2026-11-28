@@ -12,3 +12,4 @@ samples/
 *.exe
 *.dmg
 .DS_Store
+.tools/

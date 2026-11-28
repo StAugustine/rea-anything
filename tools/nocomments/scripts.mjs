@@ -36,4 +36,5 @@ for (const { file, content } of sources) {
   visit(sf);
 }
 
+violations.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 process.stdout.write(JSON.stringify(violations));

@@ -75,17 +75,30 @@
 
 ## 约定
 - **代码零注释**：代码即注释。意图靠命名、类型、小函数和结构表达；背景、取舍和安全理由写进本文件、`docs/` 或提交信息。
-  - 由 `tools/nocomments` 强制执行：本地 pre-commit hook 检查暂存内容，CI（`.github/workflows/checks.yml`）检查全仓库，两者都必须通过。
+  - 由 `tools/nocomments` 强制执行，作为本地质量门禁的第一步。
   - 仅允许机器指令：Go 的 `//go:` / `//line` / `//export`、脚本首行 shebang、Dockerfile 开头的 `# syntax=` / `# check=` / `# escape=`。
   - 生成文件（`// Code generated ... DO NOT EDIT.`）、`next-env.d.ts`、锁文件、`node_modules/`、`vendor/` 不检查。
   - 不允许 `eslint-disable`、`@ts-ignore`、`nolint` 之类的抑制注释：遇到就修代码或调整配置。
 - 文档可用中文；代码标识符用英文。
 
+## 质量门禁（本地）
+唯一入口 `tools/check.sh`，hook 与手动运行用同一套规则：
+
+| 时机 | 范围 | 内容 |
+| --- | --- | --- |
+| pre-commit（`tools/check.sh --staged`） | 暂存改动涉及的模块 | 零注释 → gofmt → go vet → golangci-lint → 改动包的单元测试 |
+| pre-push（`tools/check.sh`） | 全仓库 | 零注释 → gofmt → go vet → golangci-lint → 全量 `go test -race` |
+
+- 自动发现：每个 `go.mod` 所在目录是一个 Go 模块；每个 `package.json`（除 `tools/nocomments`）是一个前端项目，依次运行其 `lint`、`typecheck`、`test` 脚本（存在才运行）。新增模块无需改 hook。
+- golangci-lint 固定版本（见 `tools/check.sh`），从 GitHub release 下载并校验 sha256，安装到 `.tools/bin/`；配置在 `.golangci.yml`。不使用要求导出符号写文档注释的规则（与零注释冲突）。
+- 不要用 `--no-verify` 绕过；规则不合理就改配置并在此说明理由。
+- CI 暂不启用（`.github/workflows/checks.yml` 保留，待账单问题解决）。
+
 ## 开发环境初始化
 ```
 git config core.hooksPath .githooks
 npm ci --prefix tools/nocomments
-go -C tools/nocomments run .
+tools/check.sh
 ```
 - Go：`gofmt`、`go vet` 通过；错误显式处理，不吞错。
 - 前端：TypeScript strict。

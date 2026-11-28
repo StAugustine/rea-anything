@@ -63,9 +63,9 @@ func main() {
 		case "docker":
 			found = append(found, checkHash(s, false, true)...)
 		case "css":
-			found = append(found, checkBlock(s, "/*", "")...)
+			found = append(found, checkBlock(s, "")...)
 		case "sql":
-			found = append(found, checkBlock(s, "/*", "--")...)
+			found = append(found, checkBlock(s, "--")...)
 		case "html":
 			found = append(found, checkHTML(s)...)
 		}
@@ -258,7 +258,7 @@ func hashCommentIndex(line string) int {
 	return -1
 }
 
-func checkBlock(s source, block, lineMarker string) []violation {
+func checkBlock(s source, lineMarker string) []violation {
 	var found []violation
 	text := s.Content
 	line := 1
@@ -269,9 +269,10 @@ func checkBlock(s source, block, lineMarker string) []violation {
 			line++
 		}
 		if quote != 0 {
-			if c == '\\' {
+			switch c {
+			case '\\':
 				i++
-			} else if c == quote {
+			case quote:
 				quote = 0
 			}
 			continue
@@ -279,7 +280,7 @@ func checkBlock(s source, block, lineMarker string) []violation {
 		switch {
 		case c == '\'' || c == '"':
 			quote = c
-		case strings.HasPrefix(text[i:], block):
+		case strings.HasPrefix(text[i:], "/*"):
 			stop := len(text)
 			if end := strings.Index(text[i+2:], "*/"); end >= 0 {
 				stop = i + 4 + end
@@ -336,7 +337,7 @@ func git(dir string, args ...string) (string, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("git %s: %v %s", strings.Join(args, " "), err, stderr.String())
+		return "", fmt.Errorf("git %s: %w %s", strings.Join(args, " "), err, stderr.String())
 	}
 	return string(out), nil
 }
