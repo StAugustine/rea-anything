@@ -1,0 +1,148 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func (f *fixture) part(t *testing.T, token, id string, offset int, data []byte) (reply, sessionView) {
+	t.Helper()
+	f.headers["Upload-Offset"] = fmt.Sprint(offset)
+	defer delete(f.headers, "Upload-Offset")
+	resp, body := f.do(t, http.MethodPut, "/api/uploads/sessions/"+id, token, "application/octet-stream", bytes.NewReader(data))
+	var view sessionView
+	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusConflict {
+		if err := json.Unmarshal(body, &view); err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+	}
+	return resp, view
+}
+
+func (f *fixture) begin(t *testing.T, token, filename string, size int) (reply, sessionView) {
+	t.Helper()
+	resp, body := f.postJSON(t, "/api/uploads/sessions", token, fmt.Sprintf(`{"filename":%q,"size":%d}`, filename, size))
+	var view sessionView
+	if resp.StatusCode == http.StatusCreated {
+		if err := json.Unmarshal(body, &view); err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+	}
+	return resp, view
+}
+
+func TestUploadInPartsResumesAfterAnInterruptionAndQueuesAJob(t *testing.T) {
+	f := newFixture(t)
+	if f.headers == nil {
+		f.headers = map[string]string{}
+	}
+	f.api.Uploads.PartBytes = 200
+	data := apk(t)
+	resp, begun := f.begin(t, "", "big.apk", len(data))
+	if resp.StatusCode != http.StatusCreated || begun.OwnerToken == "" || begun.PartBytes != 200 || begun.Received != 0 || begun.Size != int64(len(data)) {
+		t.Fatalf("%d %+v", resp.StatusCode, begun)
+	}
+	token := begun.OwnerToken
+	if resp, view := f.part(t, token, begun.UploadID, 0, data[:200]); resp.StatusCode != http.StatusOK || view.Received != 200 {
+		t.Fatalf("%d %+v", resp.StatusCode, view)
+	}
+	if resp, view := f.part(t, token, begun.UploadID, 0, data[:200]); resp.StatusCode != http.StatusConflict || view.Received != 200 {
+		t.Fatalf("a repeated part is refused with the real offset: %d %+v", resp.StatusCode, view)
+	}
+	if resp, _ := f.do(t, http.MethodPost, "/api/uploads/sessions/"+begun.UploadID+"/complete", token, "", nil); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("completing early: %d", resp.StatusCode)
+	}
+	resp, body := f.do(t, http.MethodGet, "/api/uploads/sessions/"+begun.UploadID, token, "", nil)
+	var resumed sessionView
+	if err := json.Unmarshal(body, &resumed); err != nil || resp.StatusCode != http.StatusOK || resumed.Received != 200 || resumed.OwnerToken != "" {
+		t.Fatalf("%d %s %v", resp.StatusCode, body, err)
+	}
+	for offset := 200; offset < len(data); offset += 200 {
+		if resp, _ := f.part(t, token, begun.UploadID, offset, data[offset:min(offset+200, len(data))]); resp.StatusCode != http.StatusOK {
+			t.Fatalf("part at %d: %d", offset, resp.StatusCode)
+		}
+	}
+	for name, other := range map[string]string{"anonymous": "", "another owner": f.upload(t, "").OwnerToken} {
+		if resp, _ := f.do(t, http.MethodGet, "/api/uploads/sessions/"+begun.UploadID, other, "", nil); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s can see the session: %d", name, resp.StatusCode)
+		}
+		if resp, _ := f.do(t, http.MethodPost, "/api/uploads/sessions/"+begun.UploadID+"/complete", other, "", nil); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s can complete the session: %d", name, resp.StatusCode)
+		}
+	}
+	resp, body = f.do(t, http.MethodPost, "/api/uploads/sessions/"+begun.UploadID+"/complete", token, "", nil)
+	var created createdView
+	if err := json.Unmarshal(body, &created); err != nil || resp.StatusCode != http.StatusCreated || created.JobID == "" || created.Upload.Size != int64(len(data)) || created.Upload.Kind != "apk" || created.Upload.Filename != "big.apk" {
+		t.Fatalf("%d %s %v", resp.StatusCode, body, err)
+	}
+	if resp, _ := f.do(t, http.MethodGet, "/api/jobs/"+created.JobID, token, "", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("the job is not visible to its owner: %d", resp.StatusCode)
+	}
+	if resp, _ := f.do(t, http.MethodPost, "/api/uploads/sessions/"+begun.UploadID+"/complete", token, "", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("completing twice: %d", resp.StatusCode)
+	}
+}
+
+func TestUploadSessionsAreAdmittedAndBoundedLikeUploads(t *testing.T) {
+	f := newFixture(t)
+	if f.headers == nil {
+		f.headers = map[string]string{}
+	}
+	for name, body := range map[string]string{
+		"not json":      "size=5",
+		"unknown field": `{"filename":"a.apk","size":5,"path":"/etc/passwd"}`,
+		"no size":       `{"filename":"a.apk"}`,
+		"negative size": `{"filename":"a.apk","size":-1}`,
+	} {
+		if resp, data := f.postJSON(t, "/api/uploads/sessions", "", body); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", name, resp.StatusCode, data)
+		}
+	}
+	if resp, _ := f.begin(t, "", "huge.apk", 1<<30); resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("a declared size over the limit is refused before any byte is sent: %d", resp.StatusCode)
+	}
+	_, first := f.begin(t, "", "a.apk", 500)
+	token := first.OwnerToken
+	if resp, _ := f.begin(t, token, "b.apk", 500); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+	if resp, _ := f.begin(t, token, "c.apk", 500); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("a third unfinished upload: %d", resp.StatusCode)
+	}
+	if resp, _ := f.part(t, token, first.UploadID, 0, []byte(strings.Repeat("x", 501))); resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("more bytes than declared: %d", resp.StatusCode)
+	}
+	resp, _ := f.do(t, http.MethodPut, "/api/uploads/sessions/"+first.UploadID, token, "application/octet-stream", strings.NewReader("x"))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a part without its offset: %d", resp.StatusCode)
+	}
+	if resp, _ := f.part(t, token, "../../etc/passwd", 0, []byte("x")); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("an id that is a path: %d", resp.StatusCode)
+	}
+	if _, view := f.part(t, token, first.UploadID, 0, []byte(strings.Repeat("x", 500))); view.Received != 500 {
+		t.Fatalf("%+v", view)
+	}
+	resp, data := f.do(t, http.MethodPost, "/api/uploads/sessions/"+first.UploadID+"/complete", token, "", nil)
+	if resp.StatusCode != http.StatusUnsupportedMediaType || !strings.Contains(string(data), "supported") {
+		t.Fatalf("a finished upload of an unknown type gets the usual answer: %d %s", resp.StatusCode, data)
+	}
+	if n := f.stored(t); n != 1 {
+		t.Fatalf("only the one unfinished part file may be on disk: %d", n)
+	}
+	f.api.Limiter.Limits.IPHourly = 3
+	f.headers = map[string]string{}
+	limited := newFixture(t)
+	limited.api.Limiter.Limits.IPHourly = 2
+	for i := 0; i < 2; i++ {
+		if resp, _ := limited.begin(t, "", "a.apk", 500); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("session %d: %d", i, resp.StatusCode)
+		}
+	}
+	if resp, _ := limited.begin(t, "", "a.apk", 500); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("starting sessions counts against the hourly limit, or parts would be free storage: %d", resp.StatusCode)
+	}
+}

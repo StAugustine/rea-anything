@@ -41,12 +41,130 @@ async function parse<T>(response: Response): Promise<T> {
   throw new ApiError(response.status, message, Number.isFinite(retry) && retry > 0 ? retry : undefined, kind, supported);
 }
 
-export async function uploadFile(file: File, modelKey: string): Promise<string> {
+export const singleRequestBytes = 32 * 1024 * 1024;
+const partAttempts = 5;
+const resumePrefix = "rea-upload:";
+
+interface Session {
+  upload_id: string;
+  size: number;
+  received: number;
+  part_bytes: number;
+}
+
+export interface ResumeStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export type ProgressListener = (sentBytes: number, totalBytes: number) => void;
+
+function keyHeaders(modelKey: string): Record<string, string> {
+  return modelKey === "" ? {} : { "X-Model-Key": modelKey };
+}
+
+function resumeKey(file: File): string {
+  return `${resumePrefix}${file.name}:${file.size}:${file.lastModified}`;
+}
+
+function validSession(value: unknown, size: number): value is Session {
+  if (typeof value !== "object" || value === null) return false;
+  const session = value as Partial<Session>;
+  return (
+    typeof session.upload_id === "string" &&
+    session.size === size &&
+    typeof session.received === "number" &&
+    session.received >= 0 &&
+    session.received <= size &&
+    typeof session.part_bytes === "number" &&
+    session.part_bytes > 0
+  );
+}
+
+async function sessionState(id: string, size: number): Promise<Session | undefined> {
+  const response = await fetch(`/api/uploads/sessions/${encodeURIComponent(id)}`, { cache: "no-store" });
+  if (!response.ok) return undefined;
+  const body: unknown = await response.json();
+  return validSession(body, size) ? body : undefined;
+}
+
+async function openSession(file: File, modelKey: string, store: ResumeStore | undefined): Promise<Session> {
+  const remembered = store?.getItem(resumeKey(file));
+  if (remembered) {
+    const resumed = await sessionState(remembered, file.size).catch(() => undefined);
+    if (resumed) return resumed;
+    store?.removeItem(resumeKey(file));
+  }
+  const created = await parse<Session>(
+    await fetch("/api/uploads/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...keyHeaders(modelKey) },
+      body: JSON.stringify({ filename: file.name, size: file.size }),
+    }),
+  );
+  if (!validSession(created, file.size)) throw new ApiError(502, "the server answered with an unusable upload session");
+  store?.setItem(resumeKey(file), created.upload_id);
+  return created;
+}
+
+async function sendPart(session: Session, file: File): Promise<number> {
+  const end = Math.min(session.received + session.part_bytes, file.size);
+  const response = await fetch(`/api/uploads/sessions/${encodeURIComponent(session.upload_id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/octet-stream", "Upload-Offset": String(session.received) },
+    body: file.slice(session.received, end),
+  });
+  if (response.ok || response.status === 409) {
+    const body: unknown = await response.json();
+    if (validSession(body, file.size)) return body.received;
+    throw new ApiError(502, "the server answered with an unusable upload session");
+  }
+  return parse<never>(response);
+}
+
+function retryable(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status >= 500 || error.status === 400;
+}
+
+async function uploadInParts(file: File, modelKey: string, onProgress: ProgressListener | undefined, store: ResumeStore | undefined): Promise<string> {
+  const session = await openSession(file, modelKey, store);
+  onProgress?.(session.received, file.size);
+  let failures = 0;
+  while (session.received < file.size) {
+    try {
+      session.received = await sendPart(session, file);
+      failures = 0;
+    } catch (error) {
+      failures += 1;
+      if (!retryable(error) || failures >= partAttempts) {
+        if (!retryable(error)) store?.removeItem(resumeKey(file));
+        throw error;
+      }
+      const current = await sessionState(session.upload_id, file.size).catch(() => undefined);
+      if (current) session.received = current.received;
+    }
+    onProgress?.(session.received, file.size);
+  }
+  const created = await parse<Created>(
+    await fetch(`/api/uploads/sessions/${encodeURIComponent(session.upload_id)}/complete`, { method: "POST", headers: keyHeaders(modelKey) }),
+  ).finally(() => store?.removeItem(resumeKey(file)));
+  return created.job_id;
+}
+
+function browserStore(): ResumeStore | undefined {
+  try {
+    return typeof window === "undefined" ? undefined : window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function uploadFile(file: File, modelKey: string, onProgress?: ProgressListener, store: ResumeStore | undefined = browserStore()): Promise<string> {
+  if (file.size > singleRequestBytes) return uploadInParts(file, modelKey, onProgress, store);
   const form = new FormData();
   form.append("file", file);
-  const headers: Record<string, string> = {};
-  if (modelKey !== "") headers["X-Model-Key"] = modelKey;
-  const created = await parse<Created>(await fetch("/api/uploads", { method: "POST", body: form, headers }));
+  const created = await parse<Created>(await fetch("/api/uploads", { method: "POST", body: form, headers: keyHeaders(modelKey) }));
   return created.job_id;
 }
 

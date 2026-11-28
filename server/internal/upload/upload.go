@@ -42,6 +42,9 @@ type Service struct {
 
 	MinFreeBytes int64
 	FreeBytes    func(dir string) (int64, error)
+	PartBytes    int64
+
+	locks sessionLocks
 }
 
 func (s *Service) roomFor(incoming int64) error {
@@ -151,11 +154,7 @@ func removeIfPresent(path string) error {
 	return nil
 }
 
-func (s *Service) Receive(ctx context.Context, owner, filename string, body io.Reader) (store.Upload, error) {
-	temp, digest, size, err := s.spool(body)
-	if err != nil {
-		return store.Upload{}, err
-	}
+func (s *Service) adopt(ctx context.Context, temp, digest string, size int64, owner, filename string) (store.Upload, error) {
 	kind, err := s.accepted(temp)
 	if err != nil {
 		return store.Upload{}, errors.Join(err, removeIfPresent(temp))
@@ -180,6 +179,14 @@ func (s *Service) Receive(ctx context.Context, owner, filename string, body io.R
 		return store.Upload{}, errors.Join(err, removeIfPresent(final))
 	}
 	return record, nil
+}
+
+func (s *Service) Receive(ctx context.Context, owner, filename string, body io.Reader) (store.Upload, error) {
+	temp, digest, size, err := s.spool(body)
+	if err != nil {
+		return store.Upload{}, err
+	}
+	return s.adopt(ctx, temp, digest, size, owner, filename)
 }
 
 func (s *Service) removeFile(item store.Upload) error {

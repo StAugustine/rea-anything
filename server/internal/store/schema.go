@@ -15,6 +15,17 @@ CREATE TABLE IF NOT EXISTS uploads (
 );
 CREATE INDEX IF NOT EXISTS uploads_expiry ON uploads (expires_at) WHERE deleted_at IS NULL;
 
+CREATE TABLE IF NOT EXISTS upload_sessions (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL,
+	filename TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	platform_key INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS upload_sessions_owner ON upload_sessions (owner);
+
 CREATE TABLE IF NOT EXISTS jobs (
 	id TEXT PRIMARY KEY,
 	upload_id TEXT NOT NULL REFERENCES uploads (id),

@@ -299,6 +299,11 @@ func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logg
 		} else if removed > 0 {
 			logger.Printf("removed %d expired uploads", removed)
 		}
+		if abandoned, err := uploads.SweepSessions(context.WithoutCancel(ctx)); err != nil {
+			logger.Printf("sweep unfinished uploads: %v", err)
+		} else if abandoned > 0 {
+			logger.Printf("removed %d unfinished uploads", abandoned)
+		}
 		if _, err := uploads.Store.DeleteOrphanKeys(context.WithoutCancel(ctx)); err != nil {
 			logger.Printf("delete orphan keys: %v", err)
 		}

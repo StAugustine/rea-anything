@@ -97,6 +97,10 @@ func (a *API) unsupported(w http.ResponseWriter, rejected *upload.UnsupportedErr
 
 func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/uploads", a.createUpload)
+	mux.HandleFunc("POST /api/uploads/sessions", a.beginUpload)
+	mux.HandleFunc("GET /api/uploads/sessions/{id}", a.uploadProgress)
+	mux.HandleFunc("PUT /api/uploads/sessions/{id}", a.appendUpload)
+	mux.HandleFunc("POST /api/uploads/sessions/{id}/complete", a.finishUpload)
 	mux.HandleFunc("GET /api/jobs/{id}", a.getJob)
 	mux.HandleFunc("DELETE /api/jobs/{id}", a.deleteJob)
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
@@ -148,6 +152,12 @@ func (a *API) uploadFailure(w http.ResponseWriter, err error) {
 		a.unsupported(w, rejected)
 	case errors.Is(err, upload.ErrEmpty):
 		a.fail(w, http.StatusBadRequest, "file is empty")
+	case errors.Is(err, upload.ErrNoSession):
+		a.fail(w, http.StatusNotFound, "upload session not found")
+	case errors.Is(err, upload.ErrTooManySessions):
+		a.fail(w, http.StatusTooManyRequests, "finish or wait out your unfinished uploads before starting another")
+	case errors.Is(err, upload.ErrIncomplete):
+		a.fail(w, http.StatusConflict, "upload is not complete")
 	case errors.Is(err, upload.ErrStorageFull):
 		a.Log.Printf("upload refused: %v", err)
 		w.Header().Set("Retry-After", storageRetrySeconds)
@@ -244,6 +254,10 @@ func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
 	if _, err := io.Copy(io.Discard, r.Body); err != nil {
 		a.Log.Printf("drain upload body: %v", err)
 	}
+	a.enqueue(w, r, saved, owner, userKey, issued, &request)
+}
+
+func (a *API) enqueue(w http.ResponseWriter, r *http.Request, saved store.Upload, owner, userKey, issued string, record *queue.Request) {
 	jobID, err := upload.NewID()
 	if err != nil {
 		a.Log.Printf("enqueue job: %v", err)
@@ -259,8 +273,10 @@ func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusInternalServerError, "analysis could not be queued")
 		return
 	}
-	if err := a.Limiter.Record(r.Context(), request); err != nil {
-		a.Log.Printf("record rate event: %v", err)
+	if record != nil {
+		if err := a.Limiter.Record(r.Context(), *record); err != nil {
+			a.Log.Printf("record rate event: %v", err)
+		}
 	}
 	source := store.KeyPlatform
 	if sealed != nil {

@@ -25,6 +25,7 @@ export function Uploader() {
   const [modelKey, setModelKey] = useState("");
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<number | undefined>(undefined);
   const [error, setError] = useState("");
   const [intake, setIntake] = useState<Intake>();
   const depth = intake?.queued;
@@ -57,11 +58,12 @@ export function Uploader() {
     setBusy(true);
     setError("");
     try {
-      const jobId = await uploadFile(file, mode === "own" ? modelKey.trim() : "");
+      const jobId = await uploadFile(file, mode === "own" ? modelKey.trim() : "", (done, total) => setSent(total > 0 ? Math.floor((done / total) * 100) : undefined));
       router.push(`/jobs/${jobId}`);
     } catch (failure) {
       setError(uploadErrorText(failure));
       setBusy(false);
+      setSent(undefined);
     }
   }
 
@@ -95,7 +97,7 @@ export function Uploader() {
           <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
         </svg>
         <span className={styles.dropText}>
-          <span className={styles.dropTitle}>{busy ? "正在上传…" : "把应用拖到这里"}</span>
+          <span className={styles.dropTitle}>{busy ? (sent === undefined ? "正在上传…" : `正在上传… ${sent}%`) : "把应用拖到这里"}</span>
           <span className={styles.dropHint}>
             {intake ? acceptedText(intake.accepted, intake.maxUploadBytes) : "正在确认支持的格式…"} · <Link href="/formats">每种格式看什么</Link>
           </span>
