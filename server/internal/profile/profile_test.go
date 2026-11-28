@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"rea-anything/server/internal/filekind"
 )
@@ -141,5 +142,32 @@ func TestPreparedProfilesRunThePreparationFirst(t *testing.T) {
 	again[0] = "changed"
 	if p.Prepare[0] != "unpack" {
 		t.Fatal("building a command modified the profile")
+	}
+}
+
+func TestNativeProgramsGetMoreTimeAndMemoryAsTheyGrow(t *testing.T) {
+	for _, kind := range []string{"elf", "pe", "macho"} {
+		p, ok := For(kind)
+		if !ok || len(p.Tiers) == 0 {
+			t.Fatalf("%s has no size tiers", kind)
+		}
+		previousTimeout, previousMemory := time.Duration(0), int64(0)
+		for _, size := range []int64{1, 8 << 20, 8<<20 + 1, 40 << 20, 40<<20 + 1, 500 << 20, 1 << 40} {
+			timeout, memory := p.Budget(size)
+			if timeout < previousTimeout || memory < previousMemory || timeout < 20*time.Minute || timeout > time.Hour || memory < 4<<30 || memory > 8<<30 {
+				t.Errorf("%s at %d bytes: %s and %d bytes of memory", kind, size, timeout, memory)
+			}
+			previousTimeout, previousMemory = timeout, memory
+		}
+		if small, _ := p.Budget(8 << 20); small != 25*time.Minute {
+			t.Errorf("%s: exactly at the first boundary got %s", kind, small)
+		}
+		if next, _ := p.Budget(8<<20 + 1); next != 45*time.Minute {
+			t.Errorf("%s: one byte past the first boundary got %s", kind, next)
+		}
+	}
+	apk, _ := For("apk")
+	if timeout, memory := apk.Budget(50 << 20); timeout != 0 || memory != 0 {
+		t.Fatalf("apk has no tiers and uses the worker defaults: %s %d", timeout, memory)
 	}
 }

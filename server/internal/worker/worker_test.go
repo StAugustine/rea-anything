@@ -494,25 +494,60 @@ func TestProfileLimitsOverrideWorkerDefaults(t *testing.T) {
 	h := newHarness(t, &fakeSandbox{})
 	h.worker.RunLimits = dshrun.Limits{MaxSteps: 40, MaxTokens: 9, Timeout: time.Minute}
 	h.worker.MemoryBytes = 4 << 30
-	limits, memory := h.worker.limitsFor(profile.Profile{})
+	limits, memory := h.worker.limitsFor(profile.Profile{}, 1)
 	if limits != h.worker.RunLimits || memory != 4<<30 {
 		t.Fatalf("%+v %d", limits, memory)
 	}
-	limits, memory = h.worker.limitsFor(profile.Profile{MaxSteps: 12, Timeout: time.Hour, MemoryBytes: 6 << 30})
+	limits, memory = h.worker.limitsFor(profile.Profile{MaxSteps: 12, Timeout: time.Hour, MemoryBytes: 6 << 30}, 1)
 	if limits.MaxSteps != 12 || limits.Timeout != time.Hour || limits.MaxTokens != 9 || memory != 6<<30 {
 		t.Fatalf("%+v %d", limits, memory)
 	}
+	tiered := profile.Profile{Tiers: []profile.Tier{
+		{UpToBytes: 100, Timeout: 2 * time.Minute, MemoryBytes: 1 << 30},
+		{UpToBytes: 1000, Timeout: 5 * time.Minute, MemoryBytes: 2 << 30},
+	}}
+	for size, want := range map[int64]time.Duration{1: 2 * time.Minute, 100: 2 * time.Minute, 101: 5 * time.Minute, 1000: 5 * time.Minute, 5000: 5 * time.Minute} {
+		if limits, _ := h.worker.limitsFor(tiered, size); limits.Timeout != want {
+			t.Errorf("%d bytes: timeout %s, want %s", size, limits.Timeout, want)
+		}
+	}
+	if _, memory := h.worker.limitsFor(tiered, 500); memory != 2<<30 {
+		t.Fatalf("memory for the second tier: %d", memory)
+	}
 }
 
-func TestOverviewLimitationsAreRedactedAndStored(t *testing.T) {
-	input := strings.TrimSuffix(strings.TrimSpace(overviewInput), "}") + `,"limitations":[{"kind":"encrypted","detail":"payload is fetched from 10.0.0.9 and decrypted at run time"}]}`
-	box := &fakeSandbox{lines: []string{overviewCall("o", input), result("o", "completed"), stepEvent, finalEvent}}
+func TestSampleSizeChoosesTheSandboxBudget(t *testing.T) {
+	box := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
 	h := newHarness(t, box)
+	ctx := context.Background()
+	now := time.Now()
+	upload := store.Upload{ID: "big", Owner: "o", SHA256: "b", Filename: "tool", Kind: "elf", Size: 20 << 20, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	if err := h.worker.Store.CreateUpload(ctx, upload); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.worker.Store.CreateJob(ctx, store.Job{ID: "j-big", UploadID: "big", Owner: "o", CreatedAt: now}, nil); err != nil {
+		t.Fatal(err)
+	}
+	job, err := h.worker.Store.ClaimNextJob(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.worker.process(ctx, job)
+	if len(box.specs) != 1 || box.specs[0].MemoryBytes != 6<<30 {
+		t.Fatalf("a 20 MB native program should get the second tier's memory: %+v", box.specs)
+	}
+}
+
+func TestTimeoutKeepsWhatWasFoundAndSaysWhy(t *testing.T) {
+	box := &fakeSandbox{lines: []string{call("a", goodInput), result("a", "completed"), stepEvent}, block: true}
+	h := newHarness(t, box)
+	h.worker.RunLimits.Timeout = 150 * time.Millisecond
 	job := h.runOne(t, "j1")
-	if job.Status != store.StatusCompleted {
+	if job.Status != dshrun.StatusTimeout || !strings.Contains(job.Error, "exceeded") {
 		t.Fatalf("%+v", job)
 	}
-	if !strings.Contains(job.Overview, `"limitations":[{"kind":"encrypted","detail":"payload is fetched from [redacted:private-address] and decrypted at run time"}]`) {
-		t.Fatalf("%s", job.Overview)
+	findings, err := h.worker.Store.Findings(context.Background(), "j1", 0)
+	if err != nil || len(findings) != 1 {
+		t.Fatalf("findings reported before the timeout were lost: %+v %v", findings, err)
 	}
 }

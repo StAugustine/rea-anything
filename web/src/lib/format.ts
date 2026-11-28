@@ -120,3 +120,12 @@ export function limitedResultTitle(limitations: readonly Limitation[]): string {
   const names = Array.from(new Set(limitations.map((item) => limitationName(item.kind))));
   return `结果有限：这个应用${names.join("、")}`;
 }
+
+export function reportLimitations(status: JobStatus, declared: readonly Limitation[] | undefined): Limitation[] {
+  const limitations = [...(declared ?? [])];
+  const reason = stoppedReason(status);
+  if (reason) {
+    limitations.unshift({ kind: "incomplete", detail: `${reason}。下面只是结束之前已经找到的发现，没看到的部分不代表没有。` });
+  }
+  return limitations;
+}

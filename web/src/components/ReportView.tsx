@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, fetchJob, setVisibility } from "@/lib/api";
-import { formatBytes, formatDate, initialOf, limitedResultTitle, platformOf, stoppedReason } from "@/lib/format";
+import { formatBytes, formatDate, initialOf, limitedResultTitle, platformOf, reportLimitations, stoppedReason } from "@/lib/format";
 import { buildLenses, inLens, type LensId } from "@/lib/lenses";
 import { toMapNodes } from "@/lib/nodes";
 import type { Job, Visibility } from "@/lib/types";
@@ -51,7 +51,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
     isDimmed: (item) => (lens ? !inLens(item, lens, job.findings) : false),
     isEmphasized: (item) => (lens ? lens.id !== "all" && inLens(item, lens, job.findings) : false),
   });
-  const limitations = job.overview?.limitations ?? [];
+  const limitations = reportLimitations(job.status, job.overview?.limitations);
   const stopped = stoppedReason(job.status);
   const headline = job.overview?.headline ?? (stopped ? `${stopped}，下面是已经找到的发现。` : "这次分析没有生成概览，下面是找到的发现。");
 

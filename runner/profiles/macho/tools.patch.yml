@@ -20,5 +20,5 @@
           GHIDRA_INSTALL_DIR: !!js process.env.GHIDRA_INSTALL_DIR
           PATH: !!js process.env.PATH
           HOME: !!js process.env.HOME
-        toolCallTimeoutMs: 900000
+        toolCallTimeoutMs: 2400000
         failOnStartupError: true

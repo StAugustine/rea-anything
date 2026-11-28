@@ -87,16 +87,17 @@ func (w *Worker) environment(key string) []string {
 	return env
 }
 
-func (w *Worker) limitsFor(p profile.Profile) (dshrun.Limits, int64) {
+func (w *Worker) limitsFor(p profile.Profile, sampleBytes int64) (dshrun.Limits, int64) {
 	limits, memory := w.RunLimits, w.MemoryBytes
 	if p.MaxSteps > 0 {
 		limits.MaxSteps = p.MaxSteps
 	}
-	if p.Timeout > 0 {
-		limits.Timeout = p.Timeout
+	timeout, profileMemory := p.Budget(sampleBytes)
+	if timeout > 0 {
+		limits.Timeout = timeout
 	}
-	if p.MemoryBytes > 0 {
-		memory = p.MemoryBytes
+	if profileMemory > 0 {
+		memory = profileMemory
 	}
 	return limits, memory
 }
@@ -169,33 +170,33 @@ func failed(detail string) store.Result {
 	return store.Result{Status: store.StatusFailed, Error: detail}
 }
 
-func (w *Worker) sample(ctx context.Context, job store.Job) (path, kind string, err error) {
-	upload, err := w.Store.GetUpload(ctx, job.UploadID)
+func (w *Worker) sample(ctx context.Context, job store.Job) (path string, upload store.Upload, err error) {
+	upload, err = w.Store.GetUpload(ctx, job.UploadID)
 	if err != nil {
-		return "", "", err
+		return "", store.Upload{}, err
 	}
 	if upload.DeletedAt != nil {
-		return "", "", errors.New("the uploaded file has expired")
+		return "", store.Upload{}, errors.New("the uploaded file has expired")
 	}
 	if w.HostUploads != "" {
-		return filepath.Join(w.HostUploads, filepath.Base(upload.Path)), upload.Kind, nil
+		return filepath.Join(w.HostUploads, filepath.Base(upload.Path)), upload, nil
 	}
 	path, err = filepath.Abs(upload.Path)
-	return path, upload.Kind, err
+	return path, upload, err
 }
 
 func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
-	path, kind, err := w.sample(ctx, job)
+	path, upload, err := w.sample(ctx, job)
 	if err != nil {
 		w.Log.Printf("job %s: sample unavailable: %v", job.ID, err)
 		return failed("the uploaded file is no longer available")
 	}
-	chosen, ok := profile.For(kind)
+	chosen, ok := profile.For(upload.Kind)
 	if !ok {
-		w.Log.Printf("job %s: no analysis profile for kind %q", job.ID, kind)
+		w.Log.Printf("job %s: no analysis profile for kind %q", job.ID, upload.Kind)
 		return failed("this file type cannot be analyzed yet")
 	}
-	limits, memory := w.limitsFor(chosen)
+	limits, memory := w.limitsFor(chosen, upload.Size)
 	rates, err := w.Rates(ctx)
 	if err != nil {
 		w.Log.Printf("job %s: pricing unavailable: %v", job.ID, err)

@@ -16,8 +16,15 @@ const (
 const (
 	nativeSample   = "/in/sample"
 	nativeFamilies = "direct,enhanced,native,artifact,session"
-	nativeTimeout  = 25 * time.Minute
+	megabyte       = 1 << 20
+	gigabyte       = 1 << 30
 )
+
+var nativeTiers = []Tier{
+	{UpToBytes: 8 * megabyte, Timeout: 25 * time.Minute, MemoryBytes: 4 * gigabyte},
+	{UpToBytes: 40 * megabyte, Timeout: 45 * time.Minute, MemoryBytes: 6 * gigabyte},
+	{UpToBytes: 1 << 62, Timeout: 60 * time.Minute, MemoryBytes: 6 * gigabyte},
+}
 
 const (
 	sampleRoot   = "/in"
@@ -50,6 +57,24 @@ type Profile struct {
 	MaxSteps     int
 	Timeout      time.Duration
 	MemoryBytes  int64
+	Tiers        []Tier
+}
+
+type Tier struct {
+	UpToBytes   int64
+	Timeout     time.Duration
+	MemoryBytes int64
+}
+
+func (p Profile) Budget(sampleBytes int64) (timeout time.Duration, memoryBytes int64) {
+	timeout, memoryBytes = p.Timeout, p.MemoryBytes
+	for _, tier := range p.Tiers {
+		timeout, memoryBytes = tier.Timeout, tier.MemoryBytes
+		if sampleBytes <= tier.UpToBytes {
+			break
+		}
+	}
+	return timeout, memoryBytes
 }
 
 func (p Profile) Directory() string {
@@ -89,7 +114,7 @@ var profiles = map[filekind.Kind]Profile{
 		}, nativeTools...),
 		ToolFamilies: nativeFamilies,
 		PathRoot:     sampleRoot,
-		Timeout:      nativeTimeout,
+		Tiers:        nativeTiers,
 	},
 	filekind.MachO: {
 		Kind:         filekind.MachO,
@@ -101,7 +126,7 @@ var profiles = map[filekind.Kind]Profile{
 		ToolFamilies: nativeFamilies,
 		PathRoot:     preparedRoot,
 		Prepare:      []string{"unpack", "-thin", "-in", nativeSample, "-out", preparedRoot},
-		Timeout:      nativeTimeout,
+		Tiers:        nativeTiers,
 	},
 	filekind.PE: {
 		Kind:         filekind.PE,
@@ -112,7 +137,7 @@ var profiles = map[filekind.Kind]Profile{
 		}, nativeTools...),
 		ToolFamilies: nativeFamilies,
 		PathRoot:     sampleRoot,
-		Timeout:      nativeTimeout,
+		Tiers:        nativeTiers,
 	},
 }
 
