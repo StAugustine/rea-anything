@@ -63,6 +63,7 @@
 │       └── store/    # 任务与结果元数据
 ├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境
 ├── mcp-findings/     # Go MCP server：emit_finding 工具
+├── mcp-gate/         # Go MCP 白名单代理：只放行静态分析工具，其余 tools/call 在代理处拒绝
 └── deploy/           # 部署配置
 ```
 

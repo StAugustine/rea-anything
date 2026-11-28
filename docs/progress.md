@@ -18,3 +18,5 @@
 - 2026-11-27 M1：`server/internal/cost` — 解析 ZenMux `/api/v1/models` 价格、按 usage 计费、单次与累计两道熔断、`spend.jsonl` 账本（追加写、损坏即拒绝）；单元测试覆盖计费、熔断边界、账本损坏
   - 取舍：ZenMux 对同一模型返回多档价格但不暴露分档条件，熔断按最高档计（当前 deepseek-v4.1-flash：输入 $0.15、缓存读 $0.003、输出 $0.60 每百万 token），宁可高估
   - 取舍：超限的那次调用仍记入账本后才返回熔断错误，账本反映真实花费
+- 2026-11-27 M1：新增 `mcp-gate/`（计划外）— stdio MCP 白名单代理，过滤 `tools/list` 并在本地拒绝未放行的 `tools/call`
+  - 原因：rea 的 `REA_MCP_TOOL_FAMILIES` 只到"族"粒度，分析必需的 `session` 族里含 `capture_process_scenario`（会启动进程）；dsh 也没有按工具名的配置级白名单。合规边界"只做静态分析"不能靠"镜像里没装所以跑不了"
