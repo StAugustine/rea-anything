@@ -41,7 +41,53 @@ const (
 type command func(ctx context.Context, args []string, stderr io.Writer) error
 
 func commands() map[string]command {
-	return map[string]command{"api": runAPI, "worker": runWorker}
+	return map[string]command{"api": runAPI, "worker": runWorker, "takedown": runTakedown, "reports": runReports}
+}
+
+func runTakedown(ctx context.Context, args []string, stderr io.Writer) error {
+	flags := flag.NewFlagSet("takedown", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dbPath := flags.String("db", "data/app.db", "SQLite database path")
+	jobID := flags.String("job", "", "id of the job to take down")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *jobID == "" {
+		return errors.New("usage: server takedown -job ID [-db PATH]")
+	}
+	db, err := store.Open(ctx, *dbPath)
+	if err != nil {
+		return err
+	}
+	if err := db.Takedown(ctx, *jobID); err != nil {
+		return errors.Join(err, db.Close())
+	}
+	log.New(stderr, "", log.LstdFlags).Printf("job %s is now private and cannot be published again", *jobID)
+	return db.Close()
+}
+
+func runReports(ctx context.Context, args []string, stderr io.Writer) error {
+	flags := flag.NewFlagSet("reports", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dbPath := flags.String("db", "data/app.db", "SQLite database path")
+	limit := flags.Int("limit", 50, "most recent reports to show")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	db, err := store.Open(ctx, *dbPath)
+	if err != nil {
+		return err
+	}
+	reports, err := db.Reports(ctx, *limit)
+	if err != nil {
+		return errors.Join(err, db.Close())
+	}
+	out := log.New(stderr, "", 0)
+	for _, report := range reports {
+		out.Printf("%s  job %s  %q", report.CreatedAt.Format(time.RFC3339), report.JobID, report.Reason)
+	}
+	out.Printf("%d reports", len(reports))
+	return db.Close()
 }
 
 func newMux() *http.ServeMux {
@@ -239,11 +285,11 @@ func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logg
 
 func dispatch(ctx context.Context, args []string, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: server <api|worker> [flags]")
+		return errors.New("usage: server <api|worker|reports|takedown> [flags]")
 	}
 	run, ok := commands()[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown command %q, want api or worker", args[0])
+		return fmt.Errorf("unknown command %q, want api, worker, reports or takedown", args[0])
 	}
 	return run(ctx, args[1:], stderr)
 }

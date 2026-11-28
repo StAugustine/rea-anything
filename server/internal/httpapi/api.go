@@ -51,8 +51,19 @@ type createdView struct {
 	OwnerToken string     `json:"owner_token,omitempty"`
 }
 
+type jobUploadView struct {
+	SHA256   string `json:"sha256"`
+	Filename string `json:"filename,omitempty"`
+	Kind     string `json:"kind"`
+	Size     int64  `json:"size"`
+}
+
 type jobView struct {
 	ID            string          `json:"id"`
+	Mine          bool            `json:"mine"`
+	TakenDown     bool            `json:"taken_down"`
+	KeySource     string          `json:"key_source,omitempty"`
+	Upload        jobUploadView   `json:"upload"`
 	Status        string          `json:"status"`
 	Visibility    string          `json:"visibility"`
 	QueuePosition int             `json:"queue_position"`
@@ -76,6 +87,10 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/uploads", a.createUpload)
 	mux.HandleFunc("GET /api/jobs/{id}", a.getJob)
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
+	mux.HandleFunc("POST /api/jobs/{id}/visibility", a.setVisibility)
+	mux.HandleFunc("POST /api/jobs/{id}/reports", a.reportJob)
+	mux.HandleFunc("GET /api/public", a.listPublic)
+	mux.HandleFunc("GET /api/mine", a.listMine)
 }
 
 func (a *API) respond(w http.ResponseWriter, status int, body any) {
@@ -292,7 +307,21 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 	if findings == nil {
 		findings = []store.Finding{}
 	}
+	uploaded, err := a.Store.GetUpload(r.Context(), job.UploadID)
+	if err != nil {
+		a.Log.Printf("load upload: %v", err)
+		a.fail(w, http.StatusInternalServerError, "job could not be loaded")
+		return
+	}
+	owner, known := knownOwner(r)
+	mine := known && owner == job.Owner
+	file := jobUploadView{SHA256: uploaded.SHA256, Kind: uploaded.Kind, Size: uploaded.Size}
+	keySource := ""
+	if mine {
+		file.Filename, keySource = uploaded.Filename, job.KeySource
+	}
 	a.respond(w, http.StatusOK, jobView{
+		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,
 		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position,
 		Error: job.Error, Report: job.Report, Steps: job.Steps, SpentUSD: job.SpentUSD,
 		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: findings,

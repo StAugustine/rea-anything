@@ -94,3 +94,46 @@ func TestWorkerFailsStaleJobsOnStart(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTakedownCommand(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	ctx := context.Background()
+	db, err := store.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := db.CreateUpload(ctx, store.Upload{ID: "u", Owner: "o", SHA256: "s", Filename: "f", Kind: "apk", Size: 1, Path: "p", CreatedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateJob(ctx, store.Job{ID: "j", UploadID: "u", Owner: "o", CreatedAt: now}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if err := dispatch(ctx, []string{"takedown", "-db", path}, &stderr); err == nil {
+		t.Error("takedown without a job id accepted")
+	}
+	if err := dispatch(ctx, []string{"takedown", "-db", path, "-job", "missing"}, &stderr); err == nil {
+		t.Error("takedown of an unknown job reported success")
+	}
+	if err := dispatch(ctx, []string{"takedown", "-db", path, "-job", "j"}, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if err := dispatch(ctx, []string{"reports", "-db", path}, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	db, err = store.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := db.GetJob(ctx, "j")
+	if err != nil || !job.TakenDown {
+		t.Fatalf("%+v %v", job, err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

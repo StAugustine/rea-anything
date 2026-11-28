@@ -360,3 +360,163 @@ func TestAddressLimitAndFullQueue(t *testing.T) {
 		t.Fatalf("full queue: %d", resp.StatusCode)
 	}
 }
+
+func (f *fixture) finish(t *testing.T, jobID string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := f.api.Store.ClaimNextJob(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.SetOverview(ctx, jobID, `{"app_name":"Level","headline":"Offline level."}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.FinishJob(ctx, jobID, store.Result{Status: store.StatusCompleted, Report: "r"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fixture) postJSON(t *testing.T, path, token, body string) (reply, []byte) {
+	t.Helper()
+	return f.do(t, http.MethodPost, path, token, "application/json", strings.NewReader(body))
+}
+
+func TestOwnerPublishesAndPublicViewHidesOwnerDetails(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	path := "/api/jobs/" + created.JobID
+	if resp, _ := f.postJSON(t, path+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("published unfinished job: %d", resp.StatusCode)
+	}
+	f.finish(t, created.JobID)
+	stranger := strings.Repeat("ab", ownerTokenBytes)
+	for name, token := range map[string]string{"anonymous": "", "stranger": stranger} {
+		if resp, _ := f.postJSON(t, path+"/visibility", token, `{"visibility":"public"}`); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s changed visibility: %d", name, resp.StatusCode)
+		}
+	}
+	for _, bad := range []string{`{"visibility":"world"}`, `{}`, `not json`, `{"visibility":"public","extra":1}`} {
+		if resp, _ := f.postJSON(t, path+"/visibility", created.OwnerToken, bad); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: %d", bad, resp.StatusCode)
+		}
+	}
+	resp, data := f.postJSON(t, path+"/visibility", created.OwnerToken, `{"visibility":"public"}`)
+	var mine jobView
+	if err := json.Unmarshal(data, &mine); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d %s %v", resp.StatusCode, data, err)
+	}
+	if mine.Visibility != store.VisibilityPublic || !mine.Mine || mine.Upload.Filename != "app.apk" || mine.KeySource != store.KeyPlatform {
+		t.Fatalf("%+v", mine)
+	}
+	_, data = f.do(t, http.MethodGet, path, "", "", nil)
+	var public jobView
+	if err := json.Unmarshal(data, &public); err != nil {
+		t.Fatal(err)
+	}
+	if public.Mine || public.Upload.Filename != "" || public.KeySource != "" || public.Upload.SHA256 == "" || public.Upload.Size == 0 {
+		t.Fatalf("public view %+v", public)
+	}
+	if resp, _ := f.postJSON(t, path+"/visibility", created.OwnerToken, `{"visibility":"private"}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("unpublish: %d", resp.StatusCode)
+	}
+	if resp, _ := f.do(t, http.MethodGet, path, "", "", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unpublished job still visible: %d", resp.StatusCode)
+	}
+}
+
+func decodeList(t *testing.T, data []byte) []listingView {
+	t.Helper()
+	var list listView
+	if err := json.Unmarshal(data, &list); err != nil {
+		t.Fatalf("%s: %v", data, err)
+	}
+	return list.Jobs
+}
+
+func TestPublicAndOwnListings(t *testing.T) {
+	f := newFixture(t)
+	shared := f.upload(t, "")
+	f.finish(t, shared.JobID)
+	if resp, _ := f.postJSON(t, "/api/jobs/"+shared.JobID+"/visibility", shared.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
+		t.Fatal(resp.StatusCode)
+	}
+	hidden := f.upload(t, shared.OwnerToken)
+	other := f.upload(t, "")
+
+	_, data := f.do(t, http.MethodGet, "/api/public", "", "", nil)
+	public := decodeList(t, data)
+	if len(public) != 1 || public[0].ID != shared.JobID || public[0].AppName != "Level" || public[0].Headline != "Offline level." || public[0].Categories == nil {
+		t.Fatalf("%+v", public)
+	}
+	if strings.Contains(string(data), "app.apk") || strings.Contains(string(data), hidden.JobID) {
+		t.Fatalf("public list leaks private data: %s", data)
+	}
+	_, data = f.do(t, http.MethodGet, "/api/mine", shared.OwnerToken, "", nil)
+	if mine := decodeList(t, data); len(mine) != 2 || mine[0].ID != hidden.JobID {
+		t.Fatalf("%+v", mine)
+	}
+	_, data = f.do(t, http.MethodGet, "/api/mine", other.OwnerToken, "", nil)
+	if mine := decodeList(t, data); len(mine) != 1 || mine[0].ID != other.JobID {
+		t.Fatalf("%+v", mine)
+	}
+	_, data = f.do(t, http.MethodGet, "/api/mine", "", "", nil)
+	if mine := decodeList(t, data); len(mine) != 0 {
+		t.Fatalf("anonymous list %+v", mine)
+	}
+}
+
+func TestReportsAndTakedown(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	path := "/api/jobs/" + created.JobID
+	if resp, _ := f.postJSON(t, path+"/reports", "", `{"reason":"this exposes my company"}`); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("report on private job: %d", resp.StatusCode)
+	}
+	f.finish(t, created.JobID)
+	if resp, _ := f.postJSON(t, path+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
+		t.Fatal(resp.StatusCode)
+	}
+	for _, bad := range []string{`{"reason":"hm"}`, `{"reason":"` + strings.Repeat("x", 1001) + `"}`, `{}`, `[]`} {
+		if resp, _ := f.postJSON(t, path+"/reports", "", bad); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%.30s: %d", bad, resp.StatusCode)
+		}
+	}
+	if resp, data := f.postJSON(t, path+"/reports", "", `{"reason":"this exposes my company\u0000 secrets"}`); resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("%d %s", resp.StatusCode, data)
+	}
+	reports, err := f.api.Store.Reports(context.Background(), 10)
+	if err != nil || len(reports) != 1 || reports[0].Reason != "this exposes my company secrets" {
+		t.Fatalf("%+v %v", reports, err)
+	}
+	if err := f.api.Store.Takedown(context.Background(), created.JobID); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := f.do(t, http.MethodGet, path, "", "", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("taken-down job still public: %d", resp.StatusCode)
+	}
+	if resp, _ := f.postJSON(t, path+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("republished after takedown: %d", resp.StatusCode)
+	}
+	_, data := f.do(t, http.MethodGet, path, created.OwnerToken, "", nil)
+	var mine jobView
+	if err := json.Unmarshal(data, &mine); err != nil || !mine.TakenDown {
+		t.Fatalf("%s %v", data, err)
+	}
+}
+
+func TestReportsAreRateLimitedByAddress(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	f.finish(t, created.JobID)
+	if resp, _ := f.postJSON(t, "/api/jobs/"+created.JobID+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
+		t.Fatal(resp.StatusCode)
+	}
+	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 3}
+	last := 0
+	for range 4 {
+		resp, _ := f.postJSON(t, "/api/jobs/"+created.JobID+"/reports", "", `{"reason":"same complaint again"}`)
+		last = resp.StatusCode
+	}
+	if last != http.StatusTooManyRequests {
+		t.Fatalf("report flood allowed: %d", last)
+	}
+}

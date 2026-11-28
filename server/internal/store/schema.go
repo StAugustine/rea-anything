@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 	steps INTEGER NOT NULL DEFAULT 0,
 	overview TEXT NOT NULL DEFAULT '',
 	redactions INTEGER NOT NULL DEFAULT 0,
+	taken_down INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	started_at INTEGER,
 	finished_at INTEGER
@@ -57,4 +58,13 @@ CREATE TABLE IF NOT EXISTS rate_events (
 	at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS rate_events_lookup ON rate_events (subject, at);
+CREATE INDEX IF NOT EXISTS jobs_public ON jobs (finished_at) WHERE visibility = 'public';
+CREATE INDEX IF NOT EXISTS jobs_owner ON jobs (owner, created_at);
+
+CREATE TABLE IF NOT EXISTS reports (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	job_id TEXT NOT NULL REFERENCES jobs (id),
+	reason TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
 `

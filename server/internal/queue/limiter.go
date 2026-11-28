@@ -105,3 +105,22 @@ func (l *Limiter) Record(ctx context.Context, req Request) error {
 	}
 	return l.Store.PruneEvents(ctx, now.Add(-ownerWindow))
 }
+
+func reportSubject(ip string) string {
+	return "report:" + ipSubject(ip)
+}
+
+func (l *Limiter) CheckReport(ctx context.Context, clientIP string) error {
+	sent, err := l.Store.EventsSince(ctx, reportSubject(clientIP), l.Now().Add(-ipWindow))
+	if err != nil {
+		return err
+	}
+	if sent >= l.Limits.IPHourly {
+		return &LimitedError{Reason: "too many reports from this network", RetryAfter: ipWindow}
+	}
+	return nil
+}
+
+func (l *Limiter) RecordReport(ctx context.Context, clientIP string) error {
+	return l.Store.RecordEvent(ctx, reportSubject(clientIP), l.Now())
+}

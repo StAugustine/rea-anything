@@ -60,6 +60,7 @@ type Job struct {
 	Steps      int
 	Overview   string
 	Redactions int
+	TakenDown  bool
 	CreatedAt  time.Time
 	StartedAt  *time.Time
 	FinishedAt *time.Time
@@ -301,13 +302,13 @@ func (s *Store) PruneEvents(ctx context.Context, before time.Time) error {
 	return nil
 }
 
-const jobColumns = `id, upload_id, owner, status, visibility, key_source, error, report, spent_usd, steps, overview, redactions, created_at, started_at, finished_at`
+const jobColumns = `id, upload_id, owner, status, visibility, key_source, error, report, spent_usd, steps, overview, redactions, taken_down, created_at, started_at, finished_at`
 
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
 	var created int64
 	var started, finished sql.NullInt64
-	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.KeySource, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &j.Overview, &j.Redactions, &created, &started, &finished); err != nil {
+	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.KeySource, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &j.Overview, &j.Redactions, &j.TakenDown, &created, &started, &finished); err != nil {
 		return Job{}, err
 	}
 	j.CreatedAt, j.StartedAt, j.FinishedAt = fromMillis(created), optionalTime(started), optionalTime(finished)
@@ -384,7 +385,7 @@ func (s *Store) SetVisibility(ctx context.Context, id, owner, visibility string)
 		return fmt.Errorf("visibility %q: %w", visibility, ErrInvalidTransition)
 	}
 	result, err := s.db.ExecContext(ctx,
-		`UPDATE jobs SET visibility = ? WHERE id = ? AND owner = ? AND (? = ? OR status = ?)`,
+		`UPDATE jobs SET visibility = ? WHERE id = ? AND owner = ? AND (? = ? OR (status = ? AND taken_down = 0))`,
 		visibility, id, owner, visibility, VisibilityPrivate, StatusCompleted)
 	return expectOneRow(result, err, "set visibility", ErrNotFound)
 }
@@ -426,4 +427,82 @@ func (s *Store) Findings(ctx context.Context, jobID string, afterSeq int) (findi
 		findings = append(findings, f)
 	}
 	return findings, rows.Err()
+}
+
+type Listing struct {
+	Job        Job
+	Kind       string
+	Size       int64
+	Categories []string
+}
+
+type Report struct {
+	ID        int64
+	JobID     string
+	Reason    string
+	CreatedAt time.Time
+}
+
+func (s *Store) list(ctx context.Context, action, where, order string, args ...any) (listings []Listing, err error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT j.id, j.status, j.visibility, j.overview, j.created_at, j.finished_at, u.kind, u.size,
+		 COALESCE((SELECT group_concat(category, ',') FROM (SELECT category FROM findings f WHERE f.job_id = j.id ORDER BY seq)), '')
+		 FROM jobs j JOIN uploads u ON u.id = j.upload_id WHERE `+where+` ORDER BY `+order+` LIMIT ?`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", action, err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var item Listing
+		var created int64
+		var finished sql.NullInt64
+		var categories string
+		if err := rows.Scan(&item.Job.ID, &item.Job.Status, &item.Job.Visibility, &item.Job.Overview, &created, &finished, &item.Kind, &item.Size, &categories); err != nil {
+			return nil, fmt.Errorf("%s: %w", action, err)
+		}
+		item.Job.CreatedAt, item.Job.FinishedAt = fromMillis(created), optionalTime(finished)
+		if categories != "" {
+			item.Categories = strings.Split(categories, ",")
+		}
+		listings = append(listings, item)
+	}
+	return listings, rows.Err()
+}
+
+func (s *Store) ListPublic(ctx context.Context, limit int) ([]Listing, error) {
+	return s.list(ctx, "list public jobs", `j.visibility = ? AND j.status = ? AND j.taken_down = 0`, `j.finished_at DESC, j.id`, VisibilityPublic, StatusCompleted, limit)
+}
+
+func (s *Store) ListByOwner(ctx context.Context, owner string, limit int) ([]Listing, error) {
+	return s.list(ctx, "list owner jobs", `j.owner = ?`, `j.created_at DESC, j.id`, owner, limit)
+}
+
+func (s *Store) Takedown(ctx context.Context, id string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE jobs SET visibility = ?, taken_down = 1 WHERE id = ?`, VisibilityPrivate, id)
+	return expectOneRow(result, err, "take down job", ErrNotFound)
+}
+
+func (s *Store) AddReport(ctx context.Context, jobID, reason string, at time.Time) error {
+	result, err := s.db.ExecContext(ctx,
+		`INSERT INTO reports (job_id, reason, created_at) SELECT id, ?, ? FROM jobs WHERE id = ? AND visibility = ?`,
+		reason, millis(at), jobID, VisibilityPublic)
+	return expectOneRow(result, err, "add report", ErrNotFound)
+}
+
+func (s *Store) Reports(ctx context.Context, limit int) (reports []Report, err error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, job_id, reason, created_at FROM reports ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list reports: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var item Report
+		var created int64
+		if err := rows.Scan(&item.ID, &item.JobID, &item.Reason, &created); err != nil {
+			return nil, fmt.Errorf("list reports: %w", err)
+		}
+		item.CreatedAt = fromMillis(created)
+		reports = append(reports, item)
+	}
+	return reports, rows.Err()
 }

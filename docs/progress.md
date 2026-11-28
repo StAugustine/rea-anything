@@ -74,3 +74,9 @@
 - 2026-11-27 M4：概览工具 — `mcp-findings` 新增 `write_overview`（`app_name`、`headline`、`structure`/`connections`/`permissions`/`lessons` 各一组标题与正文，长度与字段严格校验，最多重写 3 次）；worker 从事件流取出、再校验、脱敏后存入 `jobs.overview`；任务结束时把脱敏次数写入 `jobs.redactions`；任务详情接口返回 `overview` 与 `redactions`
   - 输出语言改为简体中文（设计稿与界面都是中文）：`runner/AGENTS.md` 要求 finding、概览、报告用中文写，标识符（包名、类名、权限名、URL、路径）保持原样
   - 端到端实测：14 步、17 条中文 finding、概览四个镜头齐全、$0.0224；完整任务 JSON 留档 `docs/reports/m4-level-job.json`，供前端开发当样例数据
+- 2026-11-27 M4：前端所需的其余后端接口
+  - 任务详情新增 `mine`、`taken_down`、`upload{sha256, kind, size}`；文件名与密钥来源只给属主看，公开视图不带
+  - `POST /api/jobs/{id}/visibility`：仅属主；未完成返回 409，已下架返回 403，非属主一律 404
+  - `GET /api/public`（已公开且未下架，按完成时间倒序，默认 24 条、上限 60）与 `GET /api/mine`（凭属主令牌，匿名返回空表）；每项带应用名、一句话、各 finding 的类别序列（画缩略地图用）
+  - 举报：`POST /api/jobs/{id}/reports`（仅对公开任务，理由 5–1000 字，按地址每小时限次，与上传额度分开计）；运维命令 `server reports` 查看、`server takedown -job ID` 下架（转私有并永久禁止再公开）
+  - 未做：举报没有通知（要靠人去跑 `server reports`）；下架不删除数据，只是不再可公开

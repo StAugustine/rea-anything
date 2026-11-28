@@ -384,3 +384,81 @@ func TestOverviewAndRedactionCountAreStored(t *testing.T) {
 		t.Fatalf("%+v %v", job, err)
 	}
 }
+
+func complete(t *testing.T, s *Store, at time.Time) string {
+	t.Helper()
+	ctx := context.Background()
+	job, err := s.ClaimNextJob(ctx, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishJob(ctx, job.ID, Result{Status: StatusCompleted}, at); err != nil {
+		t.Fatal(err)
+	}
+	return job.ID
+}
+
+func TestListingsReportsAndTakedown(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	for i, id := range []string{"old", "new", "private", "pending"} {
+		seedJob(t, s, id, "u1", base.Add(time.Duration(i)*time.Second))
+	}
+	for i := range 3 {
+		id := complete(t, s, base.Add(time.Duration(10+i)*time.Minute))
+		if id != "private" {
+			if err := s.SetVisibility(ctx, id, "owner-a", VisibilityPublic); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, category := range []string{"identity", "network"} {
+		if _, err := s.AddFinding(ctx, "new", Finding{Category: category, Label: "l", Summary: "s", Confidence: "observed", CreatedAt: base, Evidence: []Evidence{{Source: "x"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	public, err := s.ListPublic(ctx, 10)
+	if err != nil || len(public) != 2 || public[0].Job.ID != "new" || public[1].Job.ID != "old" {
+		t.Fatalf("%+v %v", public, err)
+	}
+	if got := public[0]; len(got.Categories) != 2 || got.Categories[1] != "network" || got.Kind != "apk" || got.Size != 10 || len(public[1].Categories) != 0 {
+		t.Fatalf("%+v", got)
+	}
+	if limited, err := s.ListPublic(ctx, 1); err != nil || len(limited) != 1 {
+		t.Fatalf("%+v %v", limited, err)
+	}
+	mine, err := s.ListByOwner(ctx, "owner-a", 10)
+	if err != nil || len(mine) != 4 || mine[0].Job.ID != "pending" {
+		t.Fatalf("%+v %v", mine, err)
+	}
+	if other, err := s.ListByOwner(ctx, "someone", 10); err != nil || len(other) != 0 {
+		t.Fatalf("%+v %v", other, err)
+	}
+
+	if err := s.AddReport(ctx, "private", "bad", base); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("report on private job: %v", err)
+	}
+	if err := s.AddReport(ctx, "new", "contains my data", base); err != nil {
+		t.Fatal(err)
+	}
+	reports, err := s.Reports(ctx, 10)
+	if err != nil || len(reports) != 1 || reports[0].JobID != "new" || reports[0].Reason != "contains my data" {
+		t.Fatalf("%+v %v", reports, err)
+	}
+	if err := s.Takedown(ctx, "new"); err != nil {
+		t.Fatal(err)
+	}
+	if public, err := s.ListPublic(ctx, 10); err != nil || len(public) != 1 || public[0].Job.ID != "old" {
+		t.Fatalf("after takedown %+v %v", public, err)
+	}
+	if err := s.SetVisibility(ctx, "new", "owner-a", VisibilityPublic); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("republished a taken-down job: %v", err)
+	}
+	if job, _ := s.GetJob(ctx, "new"); !job.TakenDown || job.Visibility != VisibilityPrivate {
+		t.Fatalf("%+v", job)
+	}
+	if err := s.Takedown(ctx, "missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("takedown of unknown job: %v", err)
+	}
+}
