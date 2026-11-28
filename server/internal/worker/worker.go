@@ -107,7 +107,7 @@ func (w *Worker) spec(job store.Job, p profile.Profile, samplePath, key string, 
 	return sandbox.Spec{
 		Name: "rea-job-" + job.ID, Image: w.Image, Command: p.Command(),
 		Env:        w.environment(key),
-		SamplePath: samplePath, SampleTarget: p.SampleTarget, WorkingDir: p.Directory(),
+		SamplePath: samplePath, SampleTarget: p.SampleTarget, WorkingDir: p.Directory(), Scratch: p.Scratch,
 		Network: w.Network, Runtime: w.Runtime,
 		MemoryBytes: memory, CPUs: w.CPUs, PIDs: w.PIDs,
 		Labels: map[string]string{"app": "rea-anything", "job": job.ID},

@@ -204,7 +204,7 @@ func TestProgramsFoundInsideArchivesReuseTheirOwnProfile(t *testing.T) {
 		if strings.Join(inner.Tools, ",") != strings.Join(direct.Tools, ",") || inner.ToolFamilies != direct.ToolFamilies || inner.Directory() != direct.Directory() || len(inner.Tiers) != len(direct.Tiers) {
 			t.Errorf("%s: the archive variant drifted from the direct profile", kind)
 		}
-		want := "unpack -in /in/sample -out /tmp/unpacked -choose -prepare /tmp/prepared -expect " + kind + " -- dsh --profile headless"
+		want := "unpack -in /in/sample -out /scratch/unpacked -max-total-bytes 2147483648 -choose -prepare /tmp/prepared -expect " + kind + " -- dsh --profile headless"
 		if got := strings.Join(inner.Command(), " "); !strings.HasPrefix(got, want) || !strings.Contains(got, "/tmp/prepared/sample") {
 			t.Errorf("%s: %q", kind, got)
 		}
@@ -363,7 +363,7 @@ func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
 	if missing := Covers(filekind.NewSet(filekind.APK, filekind.ZIP, filekind.GZIP, filekind.TAR)); len(missing) != 0 {
 		t.Fatalf("%v", missing)
 	}
-	if got := strings.Join(InspectArchive(), " "); got != "unpack -in /in/sample -out /tmp/unpacked -choose" {
+	if got := strings.Join(InspectArchive(), " "); got != "unpack -in /in/sample -out /scratch/unpacked -max-total-bytes 2147483648 -choose" {
 		t.Fatalf("%q", got)
 	}
 }

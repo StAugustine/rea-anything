@@ -43,7 +43,7 @@ services:
       - -trusted-proxies=${REA_EDGE_ADDRESS:-172.30.250.10}
       - -accept=${REA_ACCEPT:-apk,elf,pe,macho,zip,gzip,tar,xz,deb,rpm,appimage,xapk,apks,electron,asar,jar,war,dotnet,ipa,pkg,netbundle}
       - -ip-hourly=${REA_IP_HOURLY:-10}
-      - -max-upload-bytes=${REA_MAX_UPLOAD_BYTES:-104857600}
+      - -max-upload-bytes=${REA_MAX_UPLOAD_BYTES:-524288000}
       - -min-free-bytes=${REA_MIN_FREE_BYTES:-2147483648}
     environment:
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}

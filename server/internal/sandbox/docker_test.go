@@ -162,6 +162,7 @@ func TestCreateRequestIsHardened(t *testing.T) {
 		"runtime":          host["Runtime"] == "runsc",
 		"network":          host["NetworkMode"] == "bridge",
 		"sample read-only": host["Binds"].([]any)[0] == "/data/uploads/abc:/in/sample.apk:ro" && len(host["Binds"].([]any)) == 1,
+		"no scratch":       len(host["Mounts"].([]any)) == 0,
 		"no restart":       host["RestartPolicy"].(map[string]any)["Name"] == "no",
 		"no stdin or tty":  body["OpenStdin"] == false && body["Tty"] == false,
 		"entrypoint":       body["Entrypoint"].([]any)[0] == "dsh" && len(body["Cmd"].([]any)) == 3,
@@ -289,5 +290,18 @@ func TestDiagnosticsKeepTheEndOfWhatTheContainerSaid(t *testing.T) {
 	}
 	if len(kept.data) != maxDiagnostics || !bytes.HasSuffix(kept.data, []byte(ending)) || bytes.ContainsAny(kept.data, "abc") {
 		t.Fatalf("kept %d bytes ending %q", len(kept.data), kept.data[len(kept.data)-20:])
+	}
+}
+
+func TestScratchIsAnAnonymousVolumeThatGoesAwayWithTheContainer(t *testing.T) {
+	mounts := scratchMounts("/scratch")
+	if len(mounts) != 1 || mounts[0]["Type"] != "volume" || mounts[0]["Target"] != "/scratch" {
+		t.Fatalf("%v", mounts)
+	}
+	if _, named := mounts[0]["Source"]; named {
+		t.Fatal("a named volume would outlive the job and be shared between jobs")
+	}
+	if len(scratchMounts("")) != 0 {
+		t.Fatal("no scratch was asked for")
 	}
 }

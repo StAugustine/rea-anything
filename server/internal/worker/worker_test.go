@@ -471,6 +471,9 @@ func TestProfileChoosesTheRunnerCommand(t *testing.T) {
 	if box.specs[0].MemoryBytes != h.worker.MemoryBytes {
 		t.Fatalf("memory %d", box.specs[0].MemoryBytes)
 	}
+	if box.specs[0].Scratch != "" {
+		t.Fatalf("a directly uploaded program needs no scratch volume: %q", box.specs[0].Scratch)
+	}
 }
 
 func TestKindWithoutAProfileFailsBeforeSpendingAnything(t *testing.T) {
@@ -595,11 +598,11 @@ func TestArchiveIsInspectedWithoutTheModelThenAnalyzedAsWhatItHolds(t *testing.T
 		t.Fatalf("%+v, %d sandbox runs", job, len(box.specs))
 	}
 	inspect, analyze := box.specs[0], box.specs[1]
-	if strings.Join(inspect.Command, " ") != "unpack -in /in/sample -out /tmp/unpacked -choose" || inspect.Network != "none" || len(inspect.Env) != 0 || inspect.SampleTarget != "/in/sample" {
+	if strings.Join(inspect.Command, " ") != "unpack -in /in/sample -out /scratch/unpacked -max-total-bytes 2147483648 -choose" || inspect.Network != "none" || len(inspect.Env) != 0 || inspect.SampleTarget != "/in/sample" {
 		t.Fatalf("the inspection stage must run offline and without the model key: %+v", inspect)
 	}
 	command := strings.Join(analyze.Command, " ")
-	if !strings.HasPrefix(command, "unpack -in /in/sample -out /tmp/unpacked -choose -prepare /tmp/prepared -expect elf -- dsh ") || !strings.Contains(command, "/etc/runner/profiles/elf/tools.patch.yml") {
+	if !strings.HasPrefix(command, "unpack -in /in/sample -out /scratch/unpacked -max-total-bytes 2147483648 -choose -prepare /tmp/prepared -expect elf -- dsh ") || !strings.Contains(command, "/etc/runner/profiles/elf/tools.patch.yml") {
 		t.Fatalf("%q", command)
 	}
 	if analyze.Network != "rea-sandbox" || analyze.WorkingDir != "/etc/runner/profiles/elf" || analyze.Env[0] != "ZENMUX_API_KEY="+testKey {
@@ -607,6 +610,9 @@ func TestArchiveIsInspectedWithoutTheModelThenAnalyzedAsWhatItHolds(t *testing.T
 	}
 	if analyze.MemoryBytes != 6<<30 {
 		t.Fatalf("limits follow the program's size, not the archive's: %d", analyze.MemoryBytes)
+	}
+	if inspect.Scratch != "/scratch" || analyze.Scratch != "/scratch" {
+		t.Fatalf("both archive stages unpack onto the scratch volume: %q %q", inspect.Scratch, analyze.Scratch)
 	}
 	if inspect.Name == analyze.Name {
 		t.Fatal("both stages used one container name")

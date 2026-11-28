@@ -38,6 +38,7 @@ type Spec struct {
 	SamplePath   string
 	SampleTarget string
 	WorkingDir   string
+	Scratch      string
 	Network      string
 	Runtime      string
 	MemoryBytes  int64
@@ -120,11 +121,19 @@ func (s Spec) createBody() map[string]any {
 			"NanoCpus":       int64(s.CPUs * nanoCPUsPerCPU),
 			"PidsLimit":      s.PIDs,
 			"Binds":          []string{s.SamplePath + ":" + s.SampleTarget + ":ro"},
+			"Mounts":         scratchMounts(s.Scratch),
 			"Tmpfs":          map[string]string{"/tmp": tmpfsScratch, "/home/runner": tmpfsHome, "/out": tmpfsOutput},
 			"AutoRemove":     false,
 			"RestartPolicy":  map[string]string{"Name": "no"},
 		},
 	}
+}
+
+func scratchMounts(target string) []map[string]any {
+	if target == "" {
+		return []map[string]any{}
+	}
+	return []map[string]any{{"Type": "volume", "Target": target, "VolumeOptions": map[string]any{"NoCopy": false}}}
 }
 
 func (d *Docker) call(ctx context.Context, method, path string, query url.Values, body any) (*http.Response, error) {

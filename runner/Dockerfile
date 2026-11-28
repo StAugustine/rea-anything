@@ -57,7 +57,8 @@ FROM base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends procps \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --uid 10001 --create-home --shell /usr/sbin/nologin runner
+    && useradd --uid 10001 --create-home --shell /usr/sbin/nologin runner \
+    && install -d -o 10001 -g 10001 -m 0700 /scratch
 COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
 COPY --from=natives /opt/ghidra /opt/ghidra
 COPY --from=fetch /opt/jadx /opt/jadx

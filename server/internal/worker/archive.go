@@ -72,7 +72,7 @@ func (w *Worker) inspectArchive(ctx context.Context, job store.Job, samplePath s
 	defer cancel()
 	spec := sandbox.Spec{
 		Name: "rea-inspect-" + job.ID, Image: w.Image, Command: profile.InspectArchive(),
-		SamplePath: samplePath, SampleTarget: profile.ArchiveSample, WorkingDir: "/",
+		SamplePath: samplePath, SampleTarget: profile.ArchiveSample, WorkingDir: "/", Scratch: profile.ScratchRoot,
 		Network: isolatedNetwork, Runtime: w.Runtime,
 		MemoryBytes: w.MemoryBytes, CPUs: w.CPUs, PIDs: w.PIDs,
 		Labels: map[string]string{"app": "rea-anything", "job": job.ID, "stage": "inspect"},

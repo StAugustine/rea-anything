@@ -63,6 +63,7 @@ type Profile struct {
 	ToolFamilies string
 	Require      []string
 	MaxPageRows  int
+	Scratch      string
 	MetadataOnly bool
 	Prepare      []string
 	MaxSteps     int
@@ -194,8 +195,10 @@ var profiles = map[filekind.Kind]Profile{
 }
 
 const (
-	ArchiveSample = "/in/sample"
-	UnpackedRoot  = "/tmp/unpacked"
+	ArchiveSample   = "/in/sample"
+	ScratchRoot     = "/scratch"
+	UnpackedRoot    = ScratchRoot + "/unpacked"
+	unpackedCeiling = "2147483648"
 )
 
 var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS, filekind.Electron, filekind.IPA, filekind.XAR, filekind.NetBundle}
@@ -221,7 +224,7 @@ func IsArchive(kind string) bool {
 }
 
 func InspectArchive() []string {
-	return []string{"unpack", "-in", ArchiveSample, "-out", UnpackedRoot, "-choose"}
+	return []string{"unpack", "-in", ArchiveSample, "-out", UnpackedRoot, "-max-total-bytes", unpackedCeiling, "-choose"}
 }
 
 func InsideArchive(kind string) (Profile, bool) {
@@ -232,7 +235,8 @@ func InsideArchive(kind string) (Profile, bool) {
 		inner := profiles[allowed]
 		inner.SampleTarget = ArchiveSample
 		inner.Task = "Analyze the " + inner.Subject + " at " + targetInside(allowed) + ". It was taken out of an archive the user uploaded."
-		inner.Prepare = []string{"unpack", "-in", ArchiveSample, "-out", UnpackedRoot, "-choose", "-prepare", PreparedRoot, "-expect", kind}
+		inner.Prepare = []string{"unpack", "-in", ArchiveSample, "-out", UnpackedRoot, "-max-total-bytes", unpackedCeiling, "-choose", "-prepare", PreparedRoot, "-expect", kind}
+		inner.Scratch = ScratchRoot
 		return inner, true
 	}
 	return Profile{}, false
