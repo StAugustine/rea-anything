@@ -27,7 +27,7 @@
 验收：一次真实运行产出 ≥5 条合法 finding。
 
 ## M3 后端
-- [ ] `server/`：单二进制，`api` 与 `worker` 子命令；SQLite（任务、结果、花费）
+- [x] `server/`：单二进制，`api` 与 `worker` 子命令；SQLite（任务、结果、花费）
 - [ ] 上传：大小与类型校验、sha256、私有存储、过期删除
 - [ ] worker：通过 Docker Engine API 创建 runner，加固参数齐全（见 AGENTS.md），超时与费用熔断即杀
 - [ ] 结果脱敏：入库前扫描密钥/token/私钥/内网地址，单元测试覆盖

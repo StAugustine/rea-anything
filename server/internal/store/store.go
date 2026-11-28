@@ -1,0 +1,318 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+const (
+	StatusQueued    = "queued"
+	StatusRunning   = "running"
+	StatusCompleted = "completed"
+	StatusFailed    = "failed"
+
+	VisibilityPrivate = "private"
+	VisibilityPublic  = "public"
+)
+
+var (
+	ErrNotFound          = errors.New("not found")
+	ErrInvalidTransition = errors.New("invalid state transition")
+)
+
+type Upload struct {
+	ID        string
+	Owner     string
+	SHA256    string
+	Filename  string
+	Kind      string
+	Size      int64
+	Path      string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	DeletedAt *time.Time
+}
+
+type Job struct {
+	ID         string
+	UploadID   string
+	Owner      string
+	Status     string
+	Visibility string
+	Error      string
+	Report     string
+	SpentUSD   float64
+	Steps      int
+	CreatedAt  time.Time
+	StartedAt  *time.Time
+	FinishedAt *time.Time
+}
+
+type Evidence struct {
+	Source string `json:"source"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type Finding struct {
+	Seq        int        `json:"seq"`
+	Category   string     `json:"category"`
+	Label      string     `json:"label"`
+	Summary    string     `json:"summary"`
+	Evidence   []Evidence `json:"evidence"`
+	Confidence string     `json:"confidence"`
+	CreatedAt  time.Time  `json:"time"`
+}
+
+type Result struct {
+	Status   string
+	Error    string
+	Report   string
+	SpentUSD float64
+	Steps    int
+}
+
+type Store struct {
+	db *sql.DB
+}
+
+func Open(ctx context.Context, path string) (*Store, error) {
+	query := url.Values{}
+	query.Add("_pragma", "journal_mode(WAL)")
+	query.Add("_pragma", "busy_timeout(5000)")
+	query.Add("_pragma", "foreign_keys(1)")
+	query.Set("_txlock", "immediate")
+	db, err := sql.Open("sqlite", "file:"+path+"?"+query.Encode())
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, schema); err != nil {
+		return nil, errors.Join(fmt.Errorf("apply schema: %w", err), db.Close())
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error {
+	return s.db.Close()
+}
+
+func millis(t time.Time) int64 {
+	return t.UnixMilli()
+}
+
+func fromMillis(v int64) time.Time {
+	return time.UnixMilli(v).UTC()
+}
+
+func optionalTime(v sql.NullInt64) *time.Time {
+	if !v.Valid {
+		return nil
+	}
+	t := fromMillis(v.Int64)
+	return &t
+}
+
+func (s *Store) CreateUpload(ctx context.Context, u Upload) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO uploads (id, owner, sha256, filename, kind, size, path, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.ID, u.Owner, u.SHA256, u.Filename, u.Kind, u.Size, u.Path, millis(u.CreatedAt), millis(u.ExpiresAt))
+	if err != nil {
+		return fmt.Errorf("create upload: %w", err)
+	}
+	return nil
+}
+
+const uploadColumns = `id, owner, sha256, filename, kind, size, path, created_at, expires_at, deleted_at`
+
+func scanUpload(row interface{ Scan(...any) error }) (Upload, error) {
+	var u Upload
+	var created, expires int64
+	var deleted sql.NullInt64
+	if err := row.Scan(&u.ID, &u.Owner, &u.SHA256, &u.Filename, &u.Kind, &u.Size, &u.Path, &created, &expires, &deleted); err != nil {
+		return Upload{}, err
+	}
+	u.CreatedAt, u.ExpiresAt, u.DeletedAt = fromMillis(created), fromMillis(expires), optionalTime(deleted)
+	return u, nil
+}
+
+func (s *Store) GetUpload(ctx context.Context, id string) (Upload, error) {
+	u, err := scanUpload(s.db.QueryRowContext(ctx, `SELECT `+uploadColumns+` FROM uploads WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Upload{}, ErrNotFound
+	}
+	if err != nil {
+		return Upload{}, fmt.Errorf("get upload: %w", err)
+	}
+	return u, nil
+}
+
+func (s *Store) ExpiredUploads(ctx context.Context, now time.Time) (uploads []Upload, err error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+uploadColumns+` FROM uploads u WHERE deleted_at IS NULL AND expires_at <= ?
+		 AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.upload_id = u.id AND j.status IN (?, ?)) ORDER BY expires_at`,
+		millis(now), StatusQueued, StatusRunning)
+	if err != nil {
+		return nil, fmt.Errorf("list expired uploads: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		u, err := scanUpload(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan upload: %w", err)
+		}
+		uploads = append(uploads, u)
+	}
+	return uploads, rows.Err()
+}
+
+func (s *Store) MarkUploadDeleted(ctx context.Context, id string, now time.Time) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE uploads SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, millis(now), id)
+	return expectOneRow(result, err, "mark upload deleted", ErrNotFound)
+}
+
+func expectOneRow(result sql.Result, err error, action string, otherwise error) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+	if affected != 1 {
+		return fmt.Errorf("%s: %w", action, otherwise)
+	}
+	return nil
+}
+
+func (s *Store) CreateJob(ctx context.Context, j Job) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO jobs (id, upload_id, owner, status, visibility, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		j.ID, j.UploadID, j.Owner, StatusQueued, VisibilityPrivate, millis(j.CreatedAt))
+	if err != nil {
+		return fmt.Errorf("create job: %w", err)
+	}
+	return nil
+}
+
+const jobColumns = `id, upload_id, owner, status, visibility, error, report, spent_usd, steps, created_at, started_at, finished_at`
+
+func scanJob(row interface{ Scan(...any) error }) (Job, error) {
+	var j Job
+	var created int64
+	var started, finished sql.NullInt64
+	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &created, &started, &finished); err != nil {
+		return Job{}, err
+	}
+	j.CreatedAt, j.StartedAt, j.FinishedAt = fromMillis(created), optionalTime(started), optionalTime(finished)
+	return j, nil
+}
+
+func (s *Store) GetJob(ctx context.Context, id string) (Job, error) {
+	j, err := scanJob(s.db.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Job{}, ErrNotFound
+	}
+	if err != nil {
+		return Job{}, fmt.Errorf("get job: %w", err)
+	}
+	return j, nil
+}
+
+func (s *Store) ClaimNextJob(ctx context.Context, now time.Time) (Job, error) {
+	j, err := scanJob(s.db.QueryRowContext(ctx,
+		`UPDATE jobs SET status = ?, started_at = ? WHERE id = (SELECT id FROM jobs WHERE status = ? ORDER BY created_at, id LIMIT 1) RETURNING `+jobColumns,
+		StatusRunning, millis(now), StatusQueued))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Job{}, ErrNotFound
+	}
+	if err != nil {
+		return Job{}, fmt.Errorf("claim job: %w", err)
+	}
+	return j, nil
+}
+
+func (s *Store) FinishJob(ctx context.Context, id string, r Result, now time.Time) error {
+	if r.Status == StatusQueued || r.Status == StatusRunning || r.Status == "" {
+		return fmt.Errorf("finish job with status %q: %w", r.Status, ErrInvalidTransition)
+	}
+	result, err := s.db.ExecContext(ctx,
+		`UPDATE jobs SET status = ?, error = ?, report = ?, spent_usd = ?, steps = ?, finished_at = ? WHERE id = ? AND status = ?`,
+		r.Status, r.Error, r.Report, r.SpentUSD, r.Steps, millis(now), id, StatusRunning)
+	return expectOneRow(result, err, "finish job", ErrInvalidTransition)
+}
+
+func (s *Store) FailRunningJobs(ctx context.Context, reason string, now time.Time) (int64, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE jobs SET status = ?, error = ?, finished_at = ? WHERE status = ?`,
+		StatusFailed, reason, millis(now), StatusRunning)
+	if err != nil {
+		return 0, fmt.Errorf("fail running jobs: %w", err)
+	}
+	return result.RowsAffected()
+}
+
+func (s *Store) QueuePosition(ctx context.Context, id string) (int, error) {
+	var position int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM jobs q, jobs me WHERE me.id = ? AND me.status = ? AND q.status = ?
+		 AND (q.created_at < me.created_at OR (q.created_at = me.created_at AND q.id <= me.id))`,
+		id, StatusQueued, StatusQueued).Scan(&position)
+	if err != nil {
+		return 0, fmt.Errorf("queue position: %w", err)
+	}
+	return position, nil
+}
+
+func (s *Store) SetVisibility(ctx context.Context, id, owner, visibility string) error {
+	if visibility != VisibilityPrivate && visibility != VisibilityPublic {
+		return fmt.Errorf("visibility %q: %w", visibility, ErrInvalidTransition)
+	}
+	result, err := s.db.ExecContext(ctx,
+		`UPDATE jobs SET visibility = ? WHERE id = ? AND owner = ? AND (? = ? OR status = ?)`,
+		visibility, id, owner, visibility, VisibilityPrivate, StatusCompleted)
+	return expectOneRow(result, err, "set visibility", ErrNotFound)
+}
+
+func (s *Store) AddFinding(ctx context.Context, jobID string, f Finding) (int, error) {
+	evidence, err := json.Marshal(f.Evidence)
+	if err != nil {
+		return 0, fmt.Errorf("encode evidence: %w", err)
+	}
+	var seq int
+	err = s.db.QueryRowContext(ctx,
+		`INSERT INTO findings (job_id, seq, category, label, summary, evidence, confidence, created_at)
+		 VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM findings WHERE job_id = ?), ?, ?, ?, ?, ?, ?) RETURNING seq`,
+		jobID, jobID, f.Category, f.Label, f.Summary, string(evidence), f.Confidence, millis(f.CreatedAt)).Scan(&seq)
+	if err != nil {
+		return 0, fmt.Errorf("add finding: %w", err)
+	}
+	return seq, nil
+}
+
+func (s *Store) Findings(ctx context.Context, jobID string, afterSeq int) (findings []Finding, err error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT seq, category, label, summary, evidence, confidence, created_at FROM findings WHERE job_id = ? AND seq > ? ORDER BY seq`, jobID, afterSeq)
+	if err != nil {
+		return nil, fmt.Errorf("list findings: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var f Finding
+		var evidence string
+		var created int64
+		if err := rows.Scan(&f.Seq, &f.Category, &f.Label, &f.Summary, &evidence, &f.Confidence, &created); err != nil {
+			return nil, fmt.Errorf("scan finding: %w", err)
+		}
+		if err := json.Unmarshal([]byte(evidence), &f.Evidence); err != nil {
+			return nil, fmt.Errorf("decode evidence: %w", err)
+		}
+		f.CreatedAt = fromMillis(created)
+		findings = append(findings, f)
+	}
+	return findings, rows.Err()
+}

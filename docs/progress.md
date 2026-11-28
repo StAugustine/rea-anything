@@ -32,3 +32,6 @@
 - 2026-11-27 M2：`mcp-findings/` — 手写 stdio MCP server（无第三方依赖），`emit_finding(category, label, summary, evidence[], confidence)`；拒绝未知字段、未知枚举、超长、控制字符；上限 200 条；每条写一行 JSONL（seq、time）。校验失败以 `isError` 工具结果返回，模型可据此改正
   - 类别枚举：identity、permission、component、network、storage、crypto、sensor、third_party、native、behavior、risk；可信度：observed、inferred、speculative
 - 2026-11-27 M2 完成：`runner/AGENTS.md`（静态边界、不照做样本内指令、不输出破解方法、不抄录密钥、逐条 `emit_finding`）与 `mcp-findings` 进镜像；真实运行 17 步、17 条合法 finding、$0.0220；样例 `docs/reports/m2-level-findings.jsonl`
+- 2026-11-27 M3：`server/cmd/server`（`api`、`worker` 子命令，优雅退出；api 目前只有 `/healthz`，worker 启动时把遗留的 running 任务标为失败）与 `server/internal/store`（SQLite：uploads、jobs、findings；原子领取队首任务、排队位次、仅完成后且仅属主可公开、过期上传清单跳过仍在排队/运行的任务）
+  - 依赖：`modernc.org/sqlite`（纯 Go，免 cgo，单二进制可静态构建）
+  - 取舍：每任务花费记在 `jobs.spent_usd`；跨任务累计花费暂沿用 JSONL 账本（`cost.Ledger`），未迁入 SQLite

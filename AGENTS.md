@@ -52,14 +52,16 @@
 ├── AGENTS.md
 ├── web/              # Next.js 前端：上传、任务状态、结果浏览、公开广场
 ├── server/           # Go 后端
-│   ├── cmd/api/      # HTTP API 入口
-│   ├── cmd/worker/   # 队列消费者，调度沙箱任务
+│   ├── cmd/server/   # 单二进制：`api`（HTTP API）与 `worker`（队列消费者，调度沙箱任务）子命令
+│   ├── cmd/meter/    # 开发期：带费用熔断地包住一次 dsh 运行
 │   └── internal/
 │       ├── upload/   # 上传、校验、写入本地私有存储
 │       ├── queue/    # 任务队列与排队/限流
 │       ├── sandbox/  # 沙箱创建、执行、回收
 │       ├── redact/   # 结果脱敏
 │       ├── keys/     # BYOK 与平台密钥管理
+│       ├── cost/     # 实时价格、计费、单次与累计熔断、花费账本
+│       ├── dshrun/   # 读 dsh 事件流，按步计费并在超限时终止
 │       └── store/    # 任务与结果元数据
 ├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境
 ├── mcp-findings/     # Go MCP server：emit_finding 工具

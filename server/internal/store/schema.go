@@ -1,0 +1,45 @@
+package store
+
+const schema = `
+CREATE TABLE IF NOT EXISTS uploads (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL,
+	sha256 TEXT NOT NULL,
+	filename TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	path TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL,
+	deleted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS uploads_expiry ON uploads (expires_at) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS jobs (
+	id TEXT PRIMARY KEY,
+	upload_id TEXT NOT NULL REFERENCES uploads (id),
+	owner TEXT NOT NULL,
+	status TEXT NOT NULL,
+	visibility TEXT NOT NULL,
+	error TEXT NOT NULL DEFAULT '',
+	report TEXT NOT NULL DEFAULT '',
+	spent_usd REAL NOT NULL DEFAULT 0,
+	steps INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	started_at INTEGER,
+	finished_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (created_at) WHERE status = 'queued';
+
+CREATE TABLE IF NOT EXISTS findings (
+	job_id TEXT NOT NULL REFERENCES jobs (id),
+	seq INTEGER NOT NULL,
+	category TEXT NOT NULL,
+	label TEXT NOT NULL,
+	summary TEXT NOT NULL,
+	evidence TEXT NOT NULL,
+	confidence TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (job_id, seq)
+);
+`

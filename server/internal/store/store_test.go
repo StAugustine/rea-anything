@@ -1,0 +1,239 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+var base = time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
+
+func open(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return s
+}
+
+func seedUpload(t *testing.T, s *Store, id string, expires time.Time) {
+	t.Helper()
+	err := s.CreateUpload(context.Background(), Upload{ID: id, Owner: "owner-a", SHA256: "abc", Filename: "a.apk", Kind: "apk", Size: 10, Path: "/data/" + id, CreatedAt: base, ExpiresAt: expires})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedJob(t *testing.T, s *Store, id, upload string, created time.Time) {
+	t.Helper()
+	if err := s.CreateJob(context.Background(), Job{ID: id, UploadID: upload, Owner: "owner-a", CreatedAt: created}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUploadRoundTrip(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	got, err := s.GetUpload(ctx, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Owner != "owner-a" || got.Size != 10 || !got.ExpiresAt.Equal(base.Add(time.Hour)) || got.DeletedAt != nil {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := s.GetUpload(ctx, "missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestExpiredUploadsSkipActiveJobsAndDeleted(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "idle", base)
+	seedUpload(t, s, "busy", base)
+	seedUpload(t, s, "fresh", base.Add(time.Hour))
+	seedUpload(t, s, "gone", base)
+	seedJob(t, s, "j-busy", "busy", base)
+	if err := s.MarkUploadDeleted(ctx, "gone", base); err != nil {
+		t.Fatal(err)
+	}
+	expired, err := s.ExpiredUploads(ctx, base.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(expired) != 1 || expired[0].ID != "idle" {
+		t.Fatalf("%+v", expired)
+	}
+	if err := s.MarkUploadDeleted(ctx, "gone", base); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("double delete: %v", err)
+	}
+}
+
+func TestJobRequiresExistingUpload(t *testing.T) {
+	s := open(t)
+	if err := s.CreateJob(context.Background(), Job{ID: "j", UploadID: "nope", Owner: "o", CreatedAt: base}); err == nil {
+		t.Fatal("job without upload accepted")
+	}
+}
+
+func TestQueueOrderClaimAndFinish(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedJob(t, s, "second", "u1", base.Add(2*time.Second))
+	seedJob(t, s, "first", "u1", base.Add(time.Second))
+	for id, want := range map[string]int{"first": 1, "second": 2} {
+		if got, err := s.QueuePosition(ctx, id); err != nil || got != want {
+			t.Fatalf("%s position %d %v", id, got, err)
+		}
+	}
+	claimed, err := s.ClaimNextJob(ctx, base.Add(time.Minute))
+	if err != nil || claimed.ID != "first" || claimed.Status != StatusRunning || claimed.StartedAt == nil {
+		t.Fatalf("%+v %v", claimed, err)
+	}
+	if got, err := s.QueuePosition(ctx, "first"); err != nil || got != 0 {
+		t.Fatalf("running job position %d %v", got, err)
+	}
+	if got, err := s.QueuePosition(ctx, "second"); err != nil || got != 1 {
+		t.Fatalf("second position %d %v", got, err)
+	}
+	result := Result{Status: "budget_exceeded", Error: "limit", Report: "partial", SpentUSD: 0.5, Steps: 9}
+	if err := s.FinishJob(ctx, "first", result, base.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	done, err := s.GetJob(ctx, "first")
+	if err != nil || done.Status != "budget_exceeded" || done.Report != "partial" || done.SpentUSD != 0.5 || done.Steps != 9 || done.FinishedAt == nil {
+		t.Fatalf("%+v %v", done, err)
+	}
+	if err := s.FinishJob(ctx, "first", result, base); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("double finish: %v", err)
+	}
+	if err := s.FinishJob(ctx, "second", result, base); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("finish of queued job: %v", err)
+	}
+	if err := s.FinishJob(ctx, "second", Result{Status: StatusRunning}, base); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("finish with running status: %v", err)
+	}
+}
+
+func TestClaimIsExclusive(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	const jobs = 5
+	for i := range jobs {
+		seedJob(t, s, string(rune('a'+i)), "u1", base.Add(time.Duration(i)*time.Second))
+	}
+	var mu sync.Mutex
+	seen := map[string]int{}
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Go(func() {
+			job, err := s.ClaimNextJob(ctx, base)
+			if errors.Is(err, ErrNotFound) {
+				return
+			}
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			mu.Lock()
+			seen[job.ID]++
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	if len(seen) != jobs {
+		t.Fatalf("claimed %v", seen)
+	}
+	for id, count := range seen {
+		if count != 1 {
+			t.Errorf("%s claimed %d times", id, count)
+		}
+	}
+}
+
+func TestFailRunningJobs(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedJob(t, s, "a", "u1", base)
+	seedJob(t, s, "b", "u1", base.Add(time.Second))
+	if _, err := s.ClaimNextJob(ctx, base); err != nil {
+		t.Fatal(err)
+	}
+	failed, err := s.FailRunningJobs(ctx, "worker restarted", base)
+	if err != nil || failed != 1 {
+		t.Fatalf("%d %v", failed, err)
+	}
+	a, _ := s.GetJob(ctx, "a")
+	b, _ := s.GetJob(ctx, "b")
+	if a.Status != StatusFailed || a.Error != "worker restarted" || b.Status != StatusQueued {
+		t.Fatalf("a=%+v b=%+v", a, b)
+	}
+}
+
+func TestVisibilityIsOwnerOnlyAndNeedsCompletion(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedJob(t, s, "j", "u1", base)
+	if got, _ := s.GetJob(ctx, "j"); got.Visibility != VisibilityPrivate {
+		t.Fatalf("default visibility %q", got.Visibility)
+	}
+	if err := s.SetVisibility(ctx, "j", "owner-a", VisibilityPublic); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("published unfinished job: %v", err)
+	}
+	if _, err := s.ClaimNextJob(ctx, base); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishJob(ctx, "j", Result{Status: StatusCompleted}, base); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetVisibility(ctx, "j", "someone-else", VisibilityPublic); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("non-owner published: %v", err)
+	}
+	if err := s.SetVisibility(ctx, "j", "owner-a", "world"); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("unknown visibility: %v", err)
+	}
+	if err := s.SetVisibility(ctx, "j", "owner-a", VisibilityPublic); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetVisibility(ctx, "j", "owner-a", VisibilityPrivate); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFindingsAreSequencedPerJob(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedJob(t, s, "j1", "u1", base)
+	seedJob(t, s, "j2", "u1", base)
+	finding := Finding{Category: "permission", Label: "WAKE_LOCK", Summary: "s", Confidence: "observed", CreatedAt: base, Evidence: []Evidence{{Source: "manifest", Detail: "d"}}}
+	for _, want := range []int{1, 2, 3} {
+		if seq, err := s.AddFinding(ctx, "j1", finding); err != nil || seq != want {
+			t.Fatalf("seq %d %v", seq, err)
+		}
+	}
+	if seq, err := s.AddFinding(ctx, "j2", finding); err != nil || seq != 1 {
+		t.Fatalf("other job seq %d %v", seq, err)
+	}
+	later, err := s.Findings(ctx, "j1", 1)
+	if err != nil || len(later) != 2 || later[0].Seq != 2 || later[0].Evidence[0].Source != "manifest" || !later[0].CreatedAt.Equal(base) {
+		t.Fatalf("%+v %v", later, err)
+	}
+	if _, err := s.AddFinding(ctx, "missing", finding); err == nil {
+		t.Fatal("finding for unknown job accepted")
+	}
+}
