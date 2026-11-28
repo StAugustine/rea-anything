@@ -1,0 +1,61 @@
+name: 举报或申请下架一份公开报告 / Report or takedown request
+description: 公开报告里有不该公开的内容，或侵犯了你的权益。
+title: "[举报] "
+labels: ["report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这个 issue 是公开的，任何人都能看到。**
+
+        - **不要**把泄露的密钥、令牌、私钥、手机号、身份证号或其他个人信息贴在这里。只写报告链接和它在报告里的位置（例如「连接」镜头下的第 3 个节点），我们自己去看。
+        - 如果不贴出敏感内容就说不清楚，请改用[私密报告](https://github.com/wquguru/rea-anything/security/advisories/new)，只有维护者能看到。
+        - 核实属实后我们会下架该报告：它不再能被访问，同一个文件之后也不能再公开。
+
+        This issue is public. Do not paste leaked secrets or personal data here; give the report link and where to look. Use a private report if you must include sensitive details.
+  - type: input
+    id: report-url
+    attributes:
+      label: 报告链接
+      description: 公开报告页的完整地址。
+      placeholder: https://example.com/jobs/0123456789abcdef0123456789abcdef/report
+    validations:
+      required: true
+  - type: dropdown
+    id: reason
+    attributes:
+      label: 理由
+      options:
+        - 含有没被抹掉的密钥、令牌、私钥、证书或内部地址
+        - 含有个人信息
+        - 侵犯了我的著作权、商业秘密或其他权益
+        - 内容在教人绕过授权、破解或规避检测
+        - 其他违法或违反使用条款的内容
+    validations:
+      required: true
+  - type: dropdown
+    id: relationship
+    attributes:
+      label: 你与这个应用的关系
+      options:
+        - 我是开发者或权利人
+        - 我代表开发者或权利人
+        - 我是报告里出现的个人信息的当事人
+        - 我是这份报告的上传者
+        - 没有关系，只是看到了
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: 位置与说明
+      description: 问题出现在报告的哪里，为什么不该公开。描述位置即可，不要粘贴敏感内容本身。
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我没有在这个 issue 里粘贴任何密钥、令牌或个人信息。
+          required: true

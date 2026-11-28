@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 私密报告：泄露的密钥、个人信息或安全漏洞 / Private report
+    url: https://github.com/wquguru/rea-anything/security/advisories/new
+    about: 需要贴出敏感内容才能说清楚的举报，以及平台自身的安全漏洞，请走这里，只有维护者能看到。不要开公开 issue。
