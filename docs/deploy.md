@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | 沙箱隔离 | runc + 加固（只读根、非 root、无能力、断网） | gVisor（runsc）。上传文件可能是针对 Ghidra/JADX 解析器构造的，runc 下解析器被打穿就是宿主内核面 |
 | Docker 控制面 | socket-proxy 放开 `CONTAINERS` + `POST` | worker 被攻破等于能起任意容器。生产上沙箱机器只跑沙箱，且不放任何别的服务和密钥 |
-| 对外入口 | `127.0.0.1:3000` | TLS、Cloudflare、限流、上传大小限制 |
-| 数据 | 本地目录 | 备份、过期清理的监控、磁盘水位告警 |
+| 对外入口 | `edge` 监听 `127.0.0.1:3000`，`/api/` 直达 api，其余给 web | 前面再加 TLS 与 Cloudflare；edge 本身可以原样用 |
+| 数据 | 本地目录；`tools/backup.sh` 手动跑 | 定时备份与异地存放、监控抓取 `/metrics`、磁盘水位告警 |
 
 ## 拓扑
 
@@ -35,17 +35,30 @@
 
 ## 机器选型
 
-单次分析的实测：Ghidra/JADX 峰值内存约 2–3GB，墙钟 1–3 分钟，runner 镜像 3.2GB。gVisor 下 I/O 密集的反编译会慢，按 1.5–2 倍估。
+第二阶段之后的实测（都在 macOS Docker Desktop 上，runc）：小样本 1–3 分钟；20MB 的 Mach-O 要十几到二十几分钟，Ghidra 启动加导入就占掉大半；244MB 的 Electron 压缩包跑通过一次。runner 镜像 3.25GB。gVisor 下 I/O 密集的反编译会更慢，按 1.5–2 倍估。
+
+每个并发任务要留的资源：
+
+| 资源 | 一个任务最多占 | 来源 |
+| --- | --- | --- |
+| 内存 | 6GB | 原生程序最高一档的容器内存上限 |
+| 临时磁盘 | 2GB | 压缩包解到 `/scratch` 匿名卷，`unpack` 按写出的字节数封顶；卷随容器删除 |
+| 墙钟 | 60 分钟 | 原生程序最高一档；APK 最高 30 分钟 |
+
+另外，上传目录要放得下「上传上限 × 24 小时内的上传数」，分片上传中的临时文件也在这里；api 在剩余空间低于 `REA_MIN_FREE_BYTES`（默认 2GB）时拒绝新上传（507）。
 
 | 用途 | 规格 | 说明 |
 | --- | --- | --- |
-| 方案一（单机） | 4 vCPU / 8GB / 80GB SSD，x86_64 | 并发 1 个分析，留余量给 web/api。Hetzner CX32 或同级，约 €7–8/月 |
-| 方案二 A 机 | 2 vCPU / 4GB / 40GB | 约 €4–5/月 |
-| 方案二 B 机 | 4 vCPU / 8GB / 40GB | 约 €7–8/月 |
+| 方案一（单机），并发 1 | 4 vCPU / 16GB / 160GB SSD，x86_64 | 6GB 给沙箱，其余给 web/api、Docker 与页缓存。8GB 的机器跑最高一档会很紧 |
+| 方案一，并发 2 | 8 vCPU / 32GB / 240GB | `REA_CONCURRENCY=2` |
+| 方案二 A 机 | 2 vCPU / 4GB / 80GB | 磁盘主要给上传文件 |
+| 方案二 B 机 | 4 vCPU / 16GB / 80GB | 每加一个并发加 6GB 内存、2GB 磁盘 |
+
+- 价格没有重新核对，下单前看厂商页面。
+- Docker 自己的数据盘（镜像、匿名卷）和上传目录最好不在同一个分区：api 只看上传目录所在分区的水位，看不到 Docker 那边。
 
 - 选 x86_64：Ghidra 官方包自带 amd64 原生反编译器，镜像不用自己编译；gVisor 对 amd64 支持最成熟。
 - gVisor 不需要嵌套虚拟化（用 systrap 平台），普通云主机就行。Firecracker 需要 KVM，普通 VPS 多半没有，所以不选。
-- 价格是写文档时的量级，下单前以厂商页面为准。
 
 ## gVisor
 
@@ -76,8 +89,8 @@
   2. （未做）下架和取消公开时调 Cloudflare API 清掉对应 URL。否则下架后边缘最多还会再吐 5 分钟。
   3. （已做）可缓存的页面不含属主信息：公开报告的 HTML 永远按匿名视角渲染（不带文件名、不带「仅自己 / 公开」和删除按钮），属主的控件由浏览器再请求一次 `/api/jobs/{id}` 后补上。所以缓存键不需要带 `rea_owner` cookie，属主拿到边缘缓存的页面也能正常操作。`x-rea-view` 请求头由 proxy 每次覆盖，客户端伪造无效。
 - SSE（`/api/jobs/{id}/events`）经 Cloudflare 可以用，但要确认不被缓冲。Cloudflare 对空闲连接 100 秒断开，现有事件流每 15 秒发一次心跳，够用。
-- 上传目前经过 Next 的转发，Next 会把请求体整个缓冲在内存里，默认超过 10MB 就截断（表现为 500）。`web/next.config.ts` 已把上限提到 128MB，代价是每个进行中的上传占 web 进程一份等大的内存。生产上应让边缘代理把 `/api/*` 直接转给 api，不经过 web；M14 把上限提到 500MB 之前必须这样做。
-- 上传上限 100MB，Cloudflare 免费版单请求上限正好 100MB，没有余量。要么把产品上限定在 95MB，要么上传走不经代理的子域名（会暴露源站 IP，不推荐）。
+- 上传不再经过 Next：`edge` 把 `/api/` 的请求边收边转给 api，不缓冲。在 edge 前面再加的任何一层（Caddy、nginx）也必须关掉请求体缓冲，并把请求体上限放到 32MB 以上。
+- 上传上限默认 500MB（`REA_MAX_UPLOAD_BYTES`）。浏览器对大文件走分片上传（`/api/uploads/sessions`，每片 32MB，可续传，会话 1 小时过期），所以 Cloudflare 免费版单请求 100MB 的限制不再卡住产品上限。不走分片的单次上传（`POST /api/uploads`，脚本和小文件用）仍受那 100MB 限制。
 - 限流：应用层已有（每属主同时 1 个、每天 3 个，每 IP 每小时 10 个，队列上限 50）。Cloudflare 再加一层对 `POST /api/uploads` 的速率规则。客户端 IP 的取法：最外层是 `edge`（Go 反向代理），它把自己看到的对端地址追加到 `X-Forwarded-For` 末尾，`/api/` 的请求不经过 Next 直接到 api；api 只在 TCP 对端属于 `-trusted-proxies` 时才读 `-trusted-ip-header`（默认 `X-Forwarded-For`），从右往左跳过可信代理，取第一个不可信地址。compose 里可信代理只有 edge 的固定地址（`REA_EDGE_ADDRESS`），不是整个网段——网关也在网段里，信任整段会让伪造的头生效。生产上在 edge 前面每加一层代理（Caddy、Cloudflare），都要把它的出口地址或网段加进 `-trusted-proxies`，否则所有人会共用那层代理的 IP。
 - 分享图里的中文字形要从 web 服务器访问 Google Fonts；生产上改成把字体文件打进镜像，去掉这条出网依赖。
 
@@ -87,28 +100,47 @@
 | --- | --- | --- |
 | `ZENMUX_API_KEY` | 只在 worker 所在机器的环境文件（0600，root） | 给它单独建一个 key，设月度额度上限 |
 | `REA_KEY_SEAL_SECRET` | api 与 worker | 32 字节随机数，封存用户自带密钥。轮换会让排队中的 BYOK 任务失败，可接受 |
+| `REA_BACKUP_KEY` | 只在跑备份的地方，不放进服务的环境 | 64 位十六进制（32 字节）。只从环境变量读。**丢了备份就打不开**，要在机器之外另存一份 |
 | Cloudflare API token | api（清缓存用） | 权限只给单个 zone 的 Cache Purge |
 
-- 原生程序的时长与内存按上传文件大小分三档（`server/internal/profile`）：8MB 以内 25 分钟 / 4GB，40MB 以内 45 分钟 / 6GB，再大 60 分钟 / 6GB。沙箱机器的内存要按最高一档乘以并发数来留；一个 worker 同时只跑一个任务。
+- 原生程序的时长与内存按上传文件大小分三档（`server/internal/profile`）：8MB 以内 25 分钟 / 4GB，40MB 以内 45 分钟 / 6GB，再大 60 分钟 / 6GB。APK 只分时长：4MB 以内 10 分钟，40MB 以内 20 分钟，再大 30 分钟。
+- 并发由 `REA_CONCURRENCY` 定（同时传给 worker 的 `-concurrency` 和 api 的 `-worker-lanes`，后者只用来估排队时间），默认 1。沙箱机器的内存按最高一档乘以并发数来留。并发为 2 只有测试覆盖，没有用两个真实容器同时跑过。
+- 接受哪些格式由 `REA_ACCEPT` 定，api 启动时拒绝没有分析配置的类型。`/formats` 页面与 `GET /api/formats` 按这个设置如实显示支持程度。
 - 生产的费用上限：单次 `$0.50` 不变；worker 的 `-daily-limit`（默认 `$5.00`）按 UTC 自然日重置，只统计平台密钥的账本，当天用完后新任务以 `budget_exceeded` 结束并提示明天再试。`-total-limit` 是整本账的累计上限，默认 0（关闭），生产不设；compose 里默认仍是开发期的 `$2.00`（`REA_TOTAL_LIMIT_USD`），上线时设成 0 并用 `REA_DAILY_LIMIT_USD` 定每日额度。账本只追加，不随日期清空。
 - 密钥不进仓库、不进镜像、不进日志。
 
 ## 备份与数据保留
 
-- SQLite：每小时 `sqlite3 app.db ".backup"` 到本机，每天一份加密后传到异地对象存储，保留 30 天。数据库里有私有报告，备份必须加密。
+- SQLite：`tools/backup.sh` 对数据库做在线快照（不用停服务）并加密，写到 `$REA_DATA_DIR/backups/app-<UTC 时间>.db.enc`。加密分块带认证，截断、调换、追加、改动都会在恢复时被发现。数据库里有私有报告，所以只存加密后的文件。
+- 恢复：`tools/restore.sh <备份文件>`。它要求整套服务已停，把现有的库挪到 `before-restore-<时间>/`，解密并做完整性检查后才放到位，失败时把原库放回。
+- **脚本没有做的，要在部署时补**：定时（建议每小时一次，cron 或 systemd timer）；把备份传到异地；保留策略（建议 30 天，本机只留最近几份——备份目录和数据库在同一块盘上）。
+- 花费账本 `spend.jsonl` 与 `user-spend.jsonl` **不在备份里**，要另外拷。丢了账本不影响已有结果，但每日额度会从零算起。
 - 上传文件：不备份。它们 24 小时后就该删，备份反而延长了保留期。
-- 花费账本 `spend.jsonl`：随数据库一起备份。
-- 恢复演练：上线前做一次从备份恢复并跑 `tools/e2e.sh`。
+- 恢复演练：在本机做过一次（备份 → 恢复 → 行数一致 → 在恢复出来的库上 `tools/e2e.sh` 通过）。上线前要在目标机器上再做一次。
 - 用户删除或下架的内容会在备份里再留最多 30 天，隐私政策里要写明（草案已写）。
 
 ## 监控与告警
 
-最少要有：
+api 在单独的监听地址上提供 Prometheus 文本格式的 `/metrics`（`-metrics-addr`，compose 里是容器内的 9090，没有映射到宿主）。它没有鉴权，只能让内网的采集器访问，不能经 edge 或 Cloudflare 暴露。
 
-- 磁盘水位（这次本地开发就是磁盘写满停的）：70% 告警，85% 停止接受上传。
-- 队列深度与最老任务的等待时长。
-- 当日模型花费，接近额度时告警。
-- 过期清理是否在跑（最老上传文件的年龄不应超过 25 小时）。
+| 指标 | 建议的告警 |
+| --- | --- |
+| `rea_upload_disk_free_bytes` | 低于 `REA_MIN_FREE_BYTES` 的两倍时告警；到 `REA_MIN_FREE_BYTES` 时 api 已经在拒绝上传 |
+| `rea_queue_depth`、`rea_oldest_queued_seconds` | 最老的排队任务等了超过一小时 |
+| `rea_running_jobs` | 长时间等于并发数且队列在涨 |
+| `rea_spend_today_usd_platform`、`rea_spend_today_usd_user` | 平台密钥当日花费到每日额度的 80% |
+| `rea_oldest_upload_seconds` | 超过 25 小时说明过期清理没在跑 |
+| `rea_stored_uploads`、`rea_stored_upload_bytes`、`rea_open_upload_sessions` | 看趋势 |
+
+`/metrics` 看不到的，要用主机层面的监控补：
+
+- Docker 数据盘的水位（镜像与 `/scratch` 匿名卷在那里）。
+- 容器是否在重启、worker 是否活着。
+- 备份是否按时产生。
+
+不接监控时可以直接看：`server jobs [-status failed] [-limit N]` 列出最近的任务与失败原因，`server stats` 给出队列、当日花费、存储与按状态 / 类型 / 密钥来源的汇总。两个命令直接读数据库文件，不显示文件名和报告内容。
+
+另外：
 - 举报：走 GitHub Issues，通知靠 GitHub。要确认维护者的通知是开着的，`report` 标签的 issue 能被及时看到，否则下架通道形同虚设。
 
 ## 发布与回滚
@@ -116,7 +148,8 @@
 - 镜像在 CI 或本地构建，按 git commit 打 tag，推到私有镜像仓库；服务器只拉取，不在生产机上构建。
 - runner 镜像单独发布（大、变动少）。
 - 回滚：compose 里的镜像 tag 改回上一个 commit。数据库 schema 目前只增不改，回滚安全；以后有破坏性迁移要先备份。
-- CI 现在是停用的（账单问题），上线前要么恢复，要么约定发布前本地跑 `tools/check.sh` 和 `tools/e2e.sh`。
+- CI 的工作流在仓库里，但只能手动触发（账单问题），而且一次都没在 GitHub 的机器上跑过。上线前要么给它加上 `push` / `pull_request` 触发并跑通一次，要么约定发布前本地跑 `tools/check.sh`、`tools/e2e.sh`、`tools/e2e-formats.sh`。
+- 运维命令在 api 镜像里：`server takedown -job <id>` / `server restore -job <id>`（下架与撤销）、`server jobs`、`server stats`、`server backup` / `server recover`（后两个由 `tools/backup.sh`、`tools/restore.sh` 包着用）。
 
 ## 上线前必须补的代码
 
@@ -125,10 +158,21 @@
 1. 下架时清 Cloudflare 缓存（缓存头已做）。
 2. 分享图字体本地化。
 3. 条款、隐私政策、举报流程页面（草案在 `docs/legal/`，现有 `/terms` 页是更早的简版）。
-4. BYOK 在真实环境跑一次（目前只有单元测试）。
-5. 在目标 Linux 机器上以 runsc 跑通 `tools/e2e.sh`。
+4. 在目标 Linux 机器上以 runsc 跑通 `tools/e2e.sh`、`tools/e2e-formats.sh`、`tools/e2e-byok.sh`。`/scratch` 匿名卷在 runsc 下的属主与写入也要在那里确认。
+5. 定时备份、异地存放与保留策略（见上）。
 
-已经做完、不再列在这里的：真实客户端 IP、按天重置的费用额度、撤销下架、属主删除、公开报告的缓存头（M7）；举报改走 GitHub Issues（M8）。
+已经做完、不再列在这里的：真实客户端 IP、按天重置的费用额度、撤销下架、属主删除、公开报告的缓存头（M7）；举报改走 GitHub Issues（M8）；上传绕开 Next、分片续传、磁盘水位拒绝、并发设置（M14）；监控指标、加密备份与恢复、运维命令、自带密钥的真实运行（M15）。
+
+## 上线时要知道的局限
+
+这些不是待办，是现在的系统就是这样，公开之前应该心里有数：
+
+- **「没有发现」不等于没有**。结果只反映静态工具看到的东西。验收样本里出现过一次：代码里明明设置了开机自启，报告却写「没有发现开机自启」，因为工具没有抽出这条事实。页面上的免责说明要覆盖到这一点。
+- **同一个文件两次分析的结果不完全一样**，深浅也有差别；版本对比因此只能当参考。
+- **有一次原因不明的沙箱失败**（macOS 样本，退出码 1，重跑通过，离线复现不了）。失败的任务可以一键重试；诊断信息现在保留输出的末尾。
+- **`/scratch` 卷没有文件系统级的大小限制，也不带 noexec**，靠 `unpack` 按写出的字节数封顶，且沙箱里没有任何东西会执行样本目录里的文件。
+- **脱敏是按规则匹配的**：规则认得的形态（常见云厂商密钥、令牌、私钥、内网地址、邮箱、手机号等）会被抹掉，不认得的形态会原样留下。公开之前属主能看到自己的结果，这是最后一道人工检查。
+- **只接受一部分格式的完整分析**：dmg、msi、7z、aab、NSIS、Inno Setup 认得出但不分析，上传时会说明原因；加密的 iOS 程序只读包信息，不反编译。
 
 ## 分阶段
 
@@ -143,6 +187,6 @@
 3. 域名。
 4. 运营主体与联系邮箱：条款、隐私政策、举报流程里都留了占位，没有这个不能上线。
 5. 仓库公开与 GitHub 设置：举报入口依赖公开的仓库、Private vulnerability reporting 和 `report` 标签；web 的 `REPORT_URL` 设成仓库地址。
-6. 生产的每日或每月模型额度。
-7. 是否恢复 CI。
+6. 生产的每日或每月模型额度、并发数（决定机器内存）、上传上限。
+7. 是否启用 CI（工作流已就绪，只差触发条件）。
 8. `docs/progress.md`「待确认」里还没答复的项。
