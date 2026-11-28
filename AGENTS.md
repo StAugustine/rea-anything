@@ -74,7 +74,19 @@
 ```
 
 ## 约定
-- 文档与注释可用中文；代码标识符用英文。
+- **代码零注释**：代码即注释。意图靠命名、类型、小函数和结构表达；背景、取舍和安全理由写进本文件、`docs/` 或提交信息。
+  - 由 `tools/nocomments` 强制执行：本地 pre-commit hook 检查暂存内容，CI（`.github/workflows/checks.yml`）检查全仓库，两者都必须通过。
+  - 仅允许机器指令：Go 的 `//go:` / `//line` / `//export`、脚本首行 shebang、Dockerfile 开头的 `# syntax=` / `# check=` / `# escape=`。
+  - 生成文件（`// Code generated ... DO NOT EDIT.`）、`next-env.d.ts`、锁文件、`node_modules/`、`vendor/` 不检查。
+  - 不允许 `eslint-disable`、`@ts-ignore`、`nolint` 之类的抑制注释：遇到就修代码或调整配置。
+- 文档可用中文；代码标识符用英文。
+
+## 开发环境初始化
+```
+git config core.hooksPath .githooks
+npm ci --prefix tools/nocomments
+go -C tools/nocomments run .
+```
 - Go：`gofmt`、`go vet` 通过；错误显式处理，不吞错。
 - 前端：TypeScript strict。
 - 提交前确认无密钥、无样本文件进入版本库。
