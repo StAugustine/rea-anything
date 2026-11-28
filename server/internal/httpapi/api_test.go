@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"io"
 	"log"
@@ -567,6 +568,19 @@ func TestOwnerDeletesJobAndItsFile(t *testing.T) {
 	}
 }
 
+func installerWith(overlay string) []byte {
+	data := make([]byte, 512)
+	copy(data, "MZ")
+	data[0x3c] = 128
+	copy(data[128:], "PE\x00\x00")
+	data[128+6] = 1
+	section := data[128+24:]
+	copy(section, ".text")
+	binary.LittleEndian.PutUint32(section[16:], 64)
+	binary.LittleEndian.PutUint32(section[20:], 512)
+	return append(append(data, make([]byte, 64)...), overlay...)
+}
+
 func TestUnsupportedUploadNamesWhatWasSeenAndWhatIsAccepted(t *testing.T) {
 	f := newFixture(t)
 	exe := make([]byte, 256)
@@ -580,6 +594,9 @@ func TestUnsupportedUploadNamesWhatWasSeenAndWhatIsAccepted(t *testing.T) {
 		"windows program": {exe, "pe"},
 		"7z archive":      {append([]byte("7z\xbc\xaf\x27\x1c"), make([]byte, 64)...), "7z"},
 		"disk image":      {append(make([]byte, 1024), append([]byte("koly"), make([]byte, 508)...)...), "dmg"},
+		"msi installer":   {append([]byte("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"), make([]byte, 504)...), "msi"},
+		"nsis installer":  {installerWith("\x00\x00\x00\x00\xef\xbe\xad\xdeNullsoftInst" + strings.Repeat("d", 32)), "nsis"},
+		"inno installer":  {installerWith("zlb\x1a" + strings.Repeat("d", 32)), "inno"},
 		"plain text":      {[]byte("plain text"), ""},
 	}
 	for name, tc := range cases {
@@ -594,5 +611,20 @@ func TestUnsupportedUploadNamesWhatWasSeenAndWhatIsAccepted(t *testing.T) {
 	}
 	if n := f.stored(t); n != 0 {
 		t.Fatalf("rejected uploads were kept: %d", n)
+	}
+}
+
+func TestInstallersAreNotAnalyzedAsTheProgramsTheyWrap(t *testing.T) {
+	f := newFixture(t)
+	f.api.Uploads.Accept = filekind.NewSet(filekind.PE)
+	for kind, overlay := range map[string]string{"nsis": "\x00\x00\x00\x00\xef\xbe\xad\xdeNullsoftInst", "inno": "zlb\x1a"} {
+		resp, data := f.post(t, "", "file", "setup.exe", installerWith(overlay+strings.Repeat("d", 32)))
+		var body errorView
+		if err := json.Unmarshal(data, &body); err != nil || resp.StatusCode != http.StatusUnsupportedMediaType || body.Kind != kind {
+			t.Errorf("%s: %d %+v %v", kind, resp.StatusCode, body, err)
+		}
+	}
+	if resp, data := f.post(t, "", "file", "tool.exe", installerWith("")); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("an ordinary program is still accepted: %d %s", resp.StatusCode, data)
 	}
 }

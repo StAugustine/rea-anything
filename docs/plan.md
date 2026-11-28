@@ -143,7 +143,7 @@
 
 - [x] IPA：解包取主 Mach-O、Info.plist、权限声明、内嵌框架；检测到加密的二进制时只分析元数据并说明
 - [x] dmg、pkg：在 Linux 上评估可用的解包工具；能解就接入，不能就拒绝并给指引
-- [ ] msi、NSIS、Inno Setup：同上，逐个评估
+- [x] msi、NSIS、Inno Setup：同上，逐个评估
 - [ ] 上传说明页列出每种格式的支持程度（完整、仅元数据、不支持）
 
 验收：`tools/e2e-formats.sh --only ipa` 通过；dmg、pkg、msi、NSIS、Inno 每一种要么端到端通过，要么有测试证明上传时得到明确指引；支持程度表与实际行为一致（由测试对照）。
@@ -159,7 +159,7 @@
 | `Cicada-1.10.1-Linux.tar.gz` | 13MB | gzip → 选主程序 → elf 或别的 |
 | `Cicada-1.10.1-macOS-AppleSilicon.zip` | 18MB | zip 里的 `.app` → macho（非 Electron 的 mac 应用包第一次测） |
 | `Cicada-1.10.1-macOS-AppleSilicon.dmg` | 20MB | 上传时得到 dmg 的指引 |
-| `Cicada-1.10.1-Windows-x64.exe` | 90MB | 先看它是什么（安装器还是程序本体），与 M13 的 NSIS / Inno 评估合并做 |
+| `Cicada-1.10.1-Windows-x64.exe` | 90MB | 已看过文件头：不是安装器，是 .NET 单文件发布的程序（10MB 的原生外壳，带 `.CLR_UEF` 节，后面挂着约 80MB 的托管程序包）。现在会被当成普通 PE 只分析外壳，正是下面「.NET Core 单文件」那一项 |
 
 - [ ] 把上面五个文件记进 `samples.lock`（哈希取自发布页的 `checksums.txt`，并与 GitHub 给出的摘要核对）。它们是「回归集」，不是每种格式的默认样本：给 `samples.lock` 加一种区分办法（例如用途列的前缀），让 `tools/e2e-formats.sh` 默认跳过它们、`--set real` 才跑，避免每次全量验收多花钱、多下 160MB
 - [ ] 不调模型的一遍：五个文件各自的类型识别、解包、选主程序、准备阶段在最终镜像里跑通（或得到明确的拒绝），把主程序的类型、大小、解出的文件数和耗时写进 `docs/progress.md`。先看这一步再决定哪些值得花钱跑

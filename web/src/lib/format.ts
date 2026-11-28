@@ -28,6 +28,8 @@ const kindNames: Record<string, string> = {
   appimage: "AppImage",
   pe: "Windows 可执行文件（EXE / DLL）",
   dotnet: ".NET 程序集（EXE / DLL）",
+  nsis: "Windows 安装程序（NSIS）",
+  inno: "Windows 安装程序（Inno Setup）",
   macho: "macOS 可执行文件（Mach-O）",
   tar: "TAR 归档",
   gzip: "GZIP 压缩文件",
@@ -46,6 +48,9 @@ export function kindName(kind: string): string {
 
 const unsupportedAdvice: Record<string, string> = {
   "7z": "这里解不了 7z；请先在自己电脑上解压，把里面的程序单独上传，或者重新打包成 zip 或 tar.gz",
+  nsis: "这里拆不开这种安装程序，分析它本身只能看到安装器的外壳；请先在自己的电脑上安装（或用解压工具打开它），把装出来的主程序 exe 单独上传，或者把安装目录打成 zip 上传",
+  inno: "这里拆不开这种安装程序，分析它本身只能看到安装器的外壳；请先在自己的电脑上安装（或用解压工具打开它），把装出来的主程序 exe 单独上传，或者把安装目录打成 zip 上传",
+  msi: "这里拆不开 MSI 安装包；请先安装（或用 msiexec /a 解出文件），把里面的主程序 exe 单独上传，或者把解出的目录打成 zip 上传",
   dmg: "这里读不了磁盘映像里的文件系统；请在 Mac 上打开它，把里面的 .app 压成 zip 上传，或者上传厂商提供的 pkg 安装包",
   aab: "AAB 是提交给应用商店的发布格式，里面不是可以直接安装的 APK；请上传由它生成的 APK，或者 XAPK、APKS 拆分包",
 };
@@ -70,6 +75,8 @@ const platforms: Record<string, string> = {
   pe: "Windows 程序",
   dotnet: ".NET 程序",
   msi: "Windows 安装包",
+  nsis: "Windows 安装包",
+  inno: "Windows 安装包",
   macho: "macOS 程序",
   dmg: "macOS 安装包",
   pkg: "macOS 安装包",

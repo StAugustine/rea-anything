@@ -31,6 +31,18 @@ describe("unsupportedText", () => {
     expect(text).toContain("macOS 安装包（PKG）");
   });
 
+  it("explains that an installer has to be unpacked before its program can be analyzed", () => {
+    for (const kind of ["nsis", "inno"]) {
+      const text = unsupportedText(kind, ["pe", "zip"]);
+      expect(text).toContain("Windows 安装程序");
+      expect(text).toContain("只能看到安装器的外壳");
+      expect(text).toContain("主程序 exe 单独上传");
+    }
+    const msi = unsupportedText("msi", ["pe", "zip"]);
+    expect(msi).toContain("Windows 安装包（MSI）");
+    expect(msi).toContain("msiexec /a");
+  });
+
   it("says so when the type is unknown", () => {
     expect(unsupportedText(undefined, ["apk", "elf"])).toBe("认不出这是什么文件。目前支持：Android 安装包（APK）、Linux 可执行文件（ELF）。");
   });

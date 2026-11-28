@@ -29,6 +29,8 @@ const (
 	AppImage Kind = "appimage"
 	PE       Kind = "pe"
 	DotNet   Kind = "dotnet"
+	NSIS     Kind = "nsis"
+	Inno     Kind = "inno"
 	MachO    Kind = "macho"
 	TAR      Kind = "tar"
 	GZIP     Kind = "gzip"
@@ -55,7 +57,7 @@ const (
 
 var ErrUnknown = errors.New("unrecognized file type")
 
-var all = []Kind{APK, AAB, XAPK, APKS, IPA, JAR, WAR, Electron, ZIP, ASAR, ELF, AppImage, PE, DotNet, MachO, TAR, GZIP, XZ, DEB, RPM, SevenZip, DMG, XAR, MSI}
+var all = []Kind{APK, AAB, XAPK, APKS, IPA, JAR, WAR, Electron, ZIP, ASAR, ELF, AppImage, PE, DotNet, NSIS, Inno, MachO, TAR, GZIP, XZ, DEB, RPM, SevenZip, DMG, XAR, MSI}
 
 func Known(kind string) bool {
 	for _, known := range all {
@@ -169,6 +171,81 @@ func isManagedPE(file io.ReaderAt, head []byte) bool {
 	}
 	entry := header[directories+cliDirectory*8:]
 	return binary.LittleEndian.Uint32(entry) != 0 && binary.LittleEndian.Uint32(entry[4:]) != 0
+}
+
+const (
+	peSectionCountAt   = 6
+	peOptionalSizeAt   = 20
+	peSectionBytes     = 40
+	peMaxSections      = 96
+	peSectionRawAt     = 16
+	installerHeadBytes = 4096
+	maxResourceBytes   = 8 << 20
+	nsisSignature      = "\xef\xbe\xad\xdeNullsoftInst"
+	innoLoaderTable    = "rDlPtS"
+)
+
+var innoDataMarkers = []string{"zlb\x1a", "idska32\x1a"}
+
+type peLayout struct {
+	overlay        int64
+	resourceOffset int64
+	resourceBytes  int64
+}
+
+func readPELayout(file io.ReaderAt, head []byte) (peLayout, bool) {
+	if !isPE(file, head) {
+		return peLayout{}, false
+	}
+	start := int64(binary.LittleEndian.Uint32(head[peOffsetField:]))
+	fixed := make([]byte, peOptionalStart)
+	if _, err := file.ReadAt(fixed, start); err != nil {
+		return peLayout{}, false
+	}
+	sections := int(binary.LittleEndian.Uint16(fixed[peSectionCountAt:]))
+	if sections == 0 || sections > peMaxSections {
+		return peLayout{}, false
+	}
+	table := make([]byte, sections*peSectionBytes)
+	if _, err := file.ReadAt(table, start+peOptionalStart+int64(binary.LittleEndian.Uint16(fixed[peOptionalSizeAt:]))); err != nil {
+		return peLayout{}, false
+	}
+	var layout peLayout
+	for i := 0; i < sections; i++ {
+		section := table[i*peSectionBytes:]
+		size, offset := int64(binary.LittleEndian.Uint32(section[peSectionRawAt:])), int64(binary.LittleEndian.Uint32(section[peSectionRawAt+4:]))
+		layout.overlay = max(layout.overlay, offset+size)
+		if string(bytes.TrimRight(section[:8], "\x00")) == ".rsrc" {
+			layout.resourceOffset, layout.resourceBytes = offset, min(size, maxResourceBytes)
+		}
+	}
+	return layout, true
+}
+
+func readUpTo(file io.ReaderAt, offset, length int64) []byte {
+	data := make([]byte, length)
+	read, _ := file.ReadAt(data, offset)
+	return data[:read]
+}
+
+func installerKind(file io.ReaderAt, head []byte) (Kind, bool) {
+	layout, ok := readPELayout(file, head)
+	if !ok {
+		return "", false
+	}
+	overlay := readUpTo(file, layout.overlay, installerHeadBytes)
+	if bytes.Contains(overlay, []byte(nsisSignature)) {
+		return NSIS, true
+	}
+	for _, marker := range innoDataMarkers {
+		if bytes.HasPrefix(overlay, []byte(marker)) {
+			return Inno, true
+		}
+	}
+	if layout.resourceBytes > 0 && bytes.Contains(readUpTo(file, layout.resourceOffset, layout.resourceBytes), []byte(innoLoaderTable)) {
+		return Inno, true
+	}
+	return "", false
 }
 
 func isASAR(head []byte) bool {
@@ -290,6 +367,9 @@ func Detect(path string) (kind Kind, err error) {
 	case isManagedPE(file, head):
 		return DotNet, nil
 	case isPE(file, head):
+		if installer, found := installerKind(file, head); found {
+			return installer, nil
+		}
 		return PE, nil
 	case isMachO(head):
 		return MachO, nil
