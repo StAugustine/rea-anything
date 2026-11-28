@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -701,5 +702,104 @@ func TestImplausibleProgramSizeFallsBackToTheUploadSize(t *testing.T) {
 	}
 	if box.specs[1].MemoryBytes != 4<<30 {
 		t.Fatalf("a claimed size the upload could not contain chose the limits: %d", box.specs[1].MemoryBytes)
+	}
+}
+
+type sharedSandbox struct {
+	mu      sync.Mutex
+	active  int
+	peak    int
+	specs   []sandbox.Spec
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *sharedSandbox) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Reader)) (sandbox.Exit, error) {
+	s.mu.Lock()
+	s.active++
+	s.peak = max(s.peak, s.active)
+	s.specs = append(s.specs, spec)
+	s.mu.Unlock()
+	s.started <- struct{}{}
+	select {
+	case <-s.release:
+	case <-ctx.Done():
+	}
+	job := spec.Labels["job"]
+	label := fmt.Sprintf(`{"category":"identity","label":%q,"summary":"Seen only by its own job.","confidence":"observed","evidence":[{"source":%q}]}`, "from-"+job, job)
+	handle(strings.NewReader(strings.Join([]string{call("c-"+job, label), result("c-"+job, "completed"), stepEvent, finalEvent}, "\n") + "\n"))
+	s.mu.Lock()
+	s.active--
+	s.mu.Unlock()
+	return sandbox.Exit{}, nil
+}
+
+func TestTwoLanesRunTwoJobsAtOnceAndKeepThemApart(t *testing.T) {
+	h := newHarness(t, &fakeSandbox{})
+	shared := &sharedSandbox{started: make(chan struct{}, 8), release: make(chan struct{})}
+	h.worker.Sandbox = shared
+	h.worker.Concurrency = 2
+	for _, id := range []string{"j1", "j2", "j3"} {
+		h.enqueue(t, id)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan error, 1)
+	go func() { finished <- h.worker.Run(ctx) }()
+	for i := 0; i < 2; i++ {
+		select {
+		case <-shared.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the second job did not start while the first was still running")
+		}
+	}
+	select {
+	case <-shared.started:
+		t.Fatal("a third job started with only two lanes")
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(shared.release)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		done := 0
+		for _, id := range []string{"j1", "j2", "j3"} {
+			job, err := h.worker.Store.GetJob(context.Background(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if job.Status == store.StatusCompleted {
+				done++
+			}
+		}
+		if done == 3 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of 3 jobs completed", done)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if shared.peak != 2 {
+		t.Fatalf("most jobs running at once: %d", shared.peak)
+	}
+	names := map[string]bool{}
+	for _, spec := range shared.specs {
+		names[spec.Name] = true
+	}
+	if len(names) != 3 {
+		t.Fatalf("each job needs its own container: %v", names)
+	}
+	for _, id := range []string{"j1", "j2", "j3"} {
+		findings, err := h.worker.Store.Findings(context.Background(), id, 0)
+		if err != nil || len(findings) != 1 || findings[0].Label != "from-"+id {
+			t.Fatalf("%s holds %+v %v", id, findings, err)
+		}
+	}
+	h.worker.Concurrency = maxConcurrency + 1
+	if err := h.worker.Run(context.Background()); err == nil {
+		t.Fatal("an absurd concurrency was accepted")
 	}
 }

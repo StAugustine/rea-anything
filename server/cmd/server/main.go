@@ -194,7 +194,7 @@ type workerOptions struct {
 	dockerHost, runnerProxy, hostUploads               string
 	ledger, userLedger, model, modelsURL               string
 	runLimit, dailyLimit, totalLimit, cpus             float64
-	maxSteps                                           int
+	maxSteps, concurrency                              int
 	maxTokens, memoryBytes, pids                       int64
 	timeout, poll                                      time.Duration
 }
@@ -226,6 +226,7 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 	flags.Int64Var(&o.memoryBytes, "memory-bytes", 4<<30, "runner memory limit")
 	flags.Float64Var(&o.cpus, "cpus", 2, "runner CPU limit")
 	flags.Int64Var(&o.pids, "pids", 512, "runner process limit")
+	flags.IntVar(&o.concurrency, "concurrency", 1, "analyses run at the same time, each in its own one-shot container with its own memory and CPU limits")
 	return o, flags.Parse(args)
 }
 
@@ -279,7 +280,7 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 		APIKey: apiKey, Sealer: sealer, UserLedger: cost.OpenLedger(o.userLedger),
 		UserLimits:  cost.Limits{RunUSD: o.runLimit, TotalUSD: userSpendCeiling},
 		RunnerProxy: o.runnerProxy, HostUploads: o.hostUploads,
-		Poll: o.poll, Log: logger, Now: time.Now,
+		Poll: o.poll, Log: logger, Now: time.Now, Concurrency: o.concurrency,
 	}
 	runErr := runner.Run(ctx)
 	if runErr != nil {

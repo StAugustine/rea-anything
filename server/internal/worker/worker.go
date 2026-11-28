@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"rea-anything/server/internal/cost"
@@ -24,6 +25,7 @@ const (
 	keyVariable      = "ZENMUX_API_KEY"
 	maxFindings      = 200
 	diagnosticsShown = 2000
+	maxConcurrency   = 16
 	finishTimeout    = 30 * time.Second
 	maxExpansion     = 1000
 )
@@ -48,6 +50,7 @@ type Worker struct {
 	APIKey      string
 	Sealer      *keys.Sealer
 	UserLedger  *cost.Ledger
+	Concurrency int
 	UserLimits  cost.Limits
 	RunnerProxy string
 	HostUploads string
@@ -272,6 +275,23 @@ func (w *Worker) Run(ctx context.Context) error {
 	if w.APIKey == "" || w.Image == "" || w.Poll <= 0 {
 		return errors.New("worker needs an API key, a runner image and a poll interval")
 	}
+	if w.Concurrency < 0 || w.Concurrency > maxConcurrency {
+		return fmt.Errorf("concurrency must be between 1 and %d, got %d", maxConcurrency, w.Concurrency)
+	}
+	lanes := max(w.Concurrency, 1)
+	var running sync.WaitGroup
+	for lane := 0; lane < lanes; lane++ {
+		running.Add(1)
+		go func() {
+			defer running.Done()
+			w.drain(ctx)
+		}()
+	}
+	running.Wait()
+	return nil
+}
+
+func (w *Worker) drain(ctx context.Context) {
 	for {
 		job, err := w.Store.ClaimNextJob(ctx, w.Now())
 		switch {
@@ -279,13 +299,13 @@ func (w *Worker) Run(ctx context.Context) error {
 			w.process(ctx, job)
 			continue
 		case ctx.Err() != nil:
-			return nil
+			return
 		case !errors.Is(err, store.ErrNotFound):
 			w.Log.Printf("claim job: %v", err)
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return
 		case <-time.After(w.Poll):
 		}
 	}
