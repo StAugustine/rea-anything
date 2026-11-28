@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { ApiError, reportJob, setVisibility } from "@/lib/api";
 import { formatBytes, formatDate, initialOf, platformOf, stoppedReason } from "@/lib/format";
@@ -7,6 +8,7 @@ import { buildLenses, inLens, type LensId } from "@/lib/lenses";
 import { toMapNodes } from "@/lib/nodes";
 import type { Job, Visibility } from "@/lib/types";
 import { AppMap } from "./AppMap";
+import { DeleteJob } from "./DeleteJob";
 import { FindingDetail } from "./FindingDetail";
 import jobStyles from "./job.module.css";
 import styles from "./report.module.css";
@@ -49,6 +51,7 @@ function ReportForm({ jobId }: { jobId: string }) {
 }
 
 export function ReportView({ initial }: { initial: Job }) {
+  const router = useRouter();
   const [job, setJob] = useState(initial);
   const [lensId, setLensId] = useState<LensId>("all");
   const [selected, setSelected] = useState<number>();
@@ -107,6 +110,7 @@ export function ReportView({ initial }: { initial: Job }) {
           <button type="button" className={siteStyles.buttonDark} onClick={() => void copyLink()}>
             复制分享链接
           </button>
+          {job.mine ? <DeleteJob jobId={job.id} name={name} onDeleted={() => router.replace("/mine")} /> : null}
         </div>
       </Header>
 

@@ -153,3 +153,51 @@
 .mono {
   font-family: var(--font-mono);
 }
+
+.deleteGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.deleteNote {
+  font-size: 13px;
+  color: var(--warn-deep);
+}
+
+.buttonQuiet,
+.buttonDanger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.buttonQuiet {
+  background: transparent;
+  border: 1px solid var(--card-border);
+  color: var(--ink-3);
+}
+
+.buttonQuiet:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.buttonDanger {
+  background: var(--warn);
+  border: 1px solid var(--warn);
+  color: #ffffff;
+}
+
+.buttonQuiet:disabled,
+.buttonDanger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

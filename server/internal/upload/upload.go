@@ -158,6 +158,20 @@ func (s *Service) Receive(ctx context.Context, owner, filename string, body io.R
 	return record, nil
 }
 
+func (s *Service) removeFile(item store.Upload) error {
+	if filepath.Dir(item.Path) != filepath.Clean(s.Dir) {
+		return fmt.Errorf("upload %s is stored outside the upload directory", item.ID)
+	}
+	return removeIfPresent(item.Path)
+}
+
+func (s *Service) Discard(ctx context.Context, item store.Upload) error {
+	if err := s.removeFile(item); err != nil {
+		return err
+	}
+	return s.Store.DeleteUpload(ctx, item.ID)
+}
+
 func (s *Service) Sweep(ctx context.Context) (int, error) {
 	expired, err := s.Store.ExpiredUploads(ctx, s.Now())
 	if err != nil {
@@ -165,10 +179,7 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 	}
 	removed := 0
 	for _, item := range expired {
-		if filepath.Dir(item.Path) != filepath.Clean(s.Dir) {
-			return removed, fmt.Errorf("upload %s is stored outside the upload directory", item.ID)
-		}
-		if err := removeIfPresent(item.Path); err != nil {
+		if err := s.removeFile(item); err != nil {
 			return removed, err
 		}
 		if err := s.Store.MarkUploadDeleted(ctx, item.ID, s.Now()); err != nil {

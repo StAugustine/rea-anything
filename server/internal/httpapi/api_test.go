@@ -531,3 +531,51 @@ func TestQueueDepth(t *testing.T) {
 		t.Fatalf("%d %s", resp.StatusCode, data)
 	}
 }
+
+func TestOwnerDeletesJobAndItsFile(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	other := f.upload(t, "")
+	path := "/api/jobs/" + created.JobID
+	if resp, _ := f.do(t, http.MethodDelete, path, "", "", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("anonymous delete: %d", resp.StatusCode)
+	}
+	if resp, _ := f.do(t, http.MethodDelete, path, other.OwnerToken, "", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("another owner's delete: %d", resp.StatusCode)
+	}
+	if _, err := f.api.Store.ClaimNextJob(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := f.do(t, http.MethodDelete, path, created.OwnerToken, "", nil); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("delete while running: %d", resp.StatusCode)
+	}
+	if err := f.api.Store.FinishJob(context.Background(), created.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.stored(t); n != 2 {
+		t.Fatalf("stored before delete: %d", n)
+	}
+	if resp, data := f.do(t, http.MethodDelete, path, created.OwnerToken, "", nil); resp.StatusCode != http.StatusNoContent || len(data) != 0 {
+		t.Fatalf("delete: %d %s", resp.StatusCode, data)
+	}
+	if n := f.stored(t); n != 1 {
+		t.Fatalf("stored after delete: %d", n)
+	}
+	for _, target := range []string{path, path + "/events"} {
+		if resp, _ := f.do(t, http.MethodGet, target, created.OwnerToken, "", nil); resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s after delete: %d", target, resp.StatusCode)
+		}
+	}
+	if resp, _ := f.do(t, http.MethodDelete, path, created.OwnerToken, "", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("second delete: %d", resp.StatusCode)
+	}
+	if resp, data := f.do(t, http.MethodGet, "/api/mine", created.OwnerToken, "", nil); resp.StatusCode != http.StatusOK || strings.Contains(string(data), created.JobID) {
+		t.Fatalf("mine after delete: %d %s", resp.StatusCode, data)
+	}
+	if resp, _ := f.do(t, http.MethodDelete, "/api/jobs/"+other.JobID, other.OwnerToken, "", nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete a queued job: %d", resp.StatusCode)
+	}
+	if n := f.stored(t); n != 0 {
+		t.Fatalf("stored at the end: %d", n)
+	}
+}

@@ -462,3 +462,73 @@ func TestListingsReportsAndTakedown(t *testing.T) {
 		t.Fatalf("takedown of unknown job: %v", err)
 	}
 }
+
+func TestDeleteJobRemovesEverythingTheOwnerStored(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedUpload(t, s, "u2", base.Add(time.Hour))
+	if err := s.CreateJob(ctx, Job{ID: "j1", UploadID: "u1", Owner: "owner-a", CreatedAt: base}, []byte("sealed")); err != nil {
+		t.Fatal(err)
+	}
+	seedJob(t, s, "j2", "u2", base.Add(time.Second))
+	seedJob(t, s, "j3", "u2", base.Add(2*time.Second))
+
+	if _, err := s.DeleteJob(ctx, "j1", "owner-b", base); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another owner: %v", err)
+	}
+	if _, err := s.DeleteJob(ctx, "missing", "owner-a", base); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing job: %v", err)
+	}
+
+	claimed, err := s.ClaimNextJob(ctx, base)
+	if err != nil || claimed.ID != "j1" {
+		t.Fatalf("%+v %v", claimed, err)
+	}
+	if _, err := s.DeleteJob(ctx, "j1", "owner-a", base); !errors.Is(err, ErrJobRunning) {
+		t.Fatalf("running job: %v", err)
+	}
+	if _, err := s.AddFinding(ctx, "j1", Finding{Category: "network", Label: "l", Summary: "s", Evidence: []Evidence{{Source: "x"}}, Confidence: "observed", CreatedAt: base}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishJob(ctx, "j1", Result{Status: StatusCompleted}, base); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetVisibility(ctx, "j1", "owner-a", VisibilityPublic); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddReport(ctx, "j1", "reason", base); err != nil {
+		t.Fatal(err)
+	}
+
+	orphan, err := s.DeleteJob(ctx, "j1", "owner-a", base)
+	if err != nil || orphan == nil || orphan.ID != "u1" || orphan.ExpiresAt.After(base) {
+		t.Fatalf("%+v %v", orphan, err)
+	}
+	if _, err := s.GetJob(ctx, "j1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("job survived: %v", err)
+	}
+	for table, column := range map[string]string{"findings": "job_id", "job_keys": "job_id", "reports": "job_id"} {
+		left, err := s.count(ctx, "count", `SELECT COUNT(*) FROM `+table+` WHERE `+column+` = ?`, "j1")
+		if err != nil || left != 0 {
+			t.Fatalf("%s rows left: %d %v", table, left, err)
+		}
+	}
+	if err := s.DeleteUpload(ctx, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetUpload(ctx, "u1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("upload survived: %v", err)
+	}
+
+	shared, err := s.DeleteJob(ctx, "j2", "owner-a", base)
+	if err != nil || shared != nil {
+		t.Fatalf("upload still used by j3: %+v %v", shared, err)
+	}
+	if err := s.DeleteUpload(ctx, "u2"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted an upload a job still needs: %v", err)
+	}
+	if kept, err := s.GetUpload(ctx, "u2"); err != nil || !kept.ExpiresAt.Equal(base.Add(time.Hour)) {
+		t.Fatalf("%+v %v", kept, err)
+	}
+}

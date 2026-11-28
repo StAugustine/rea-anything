@@ -79,7 +79,7 @@
 ## M7 修掉已知缺陷（不调用模型）
 - [x] api 取真实客户端 IP：只信任来自可信代理网段的 `X-Forwarded-For` / `CF-Connecting-IP`，可信网段由参数给出，默认不信任任何转发头；compose 里配成 web 所在网络
 - [x] 费用总额改成按自然日重置的额度（`-daily-limit`），保留累计账本；开发期的 $2.00 累计上限仍由 `.loop/spend.jsonl` 把关
-- [ ] 属主可以删除自己的任务：`DELETE /api/jobs/{id}` 删除结果、发现和未过期的原始文件；前端在报告页和「我的地图」加删除，带二次确认
+- [x] 属主可以删除自己的任务：`DELETE /api/jobs/{id}` 删除结果、发现和未过期的原始文件；前端在报告页和「我的地图」加删除，带二次确认
 - [ ] 下架时记录样本 sha256；同一 sha256 的任务不能再公开；补 `server restore -job` 撤销下架
 - [ ] 公开报告响应带 `Cache-Control: public, s-maxage=300`，私有与属主视角的响应带 `private, no-store`
 - [ ] 脱敏补规则：中国大陆手机号、身份证号、常见云厂商密钥格式（阿里云、腾讯云、AWS、GitHub、Slack）；每条规则有正反例测试

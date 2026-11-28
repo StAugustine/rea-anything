@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { fetchMine } from "@/lib/api";
 import { formatDate, platformOf, stoppedReason } from "@/lib/format";
 import { isTerminal, type Listing } from "@/lib/types";
+import { DeleteJob } from "./DeleteJob";
 import styles from "./report.module.css";
 
 function statusText(item: Listing): string {
@@ -42,15 +43,24 @@ export function MineList() {
         </p>
       ) : null}
       {items?.map((item) => (
-        <Link key={item.id} href={isTerminal(item.status) ? `/jobs/${item.id}/report` : `/jobs/${item.id}`} className={styles.row}>
-          <span className={styles.rowText}>
-            <span className={styles.rowName}>{item.app_name ?? "还没有名字"}</span>
-            <span className={styles.rowLine}>{item.headline ?? `${item.categories.length} 个发现`}</span>
-          </span>
-          <span className={styles.rowMeta}>
-            {platformOf(item.kind)} · {formatDate(item.created_at)} · {statusText(item)}
-          </span>
-        </Link>
+        <div key={item.id} className={styles.rowWrap}>
+          <Link href={isTerminal(item.status) ? `/jobs/${item.id}/report` : `/jobs/${item.id}`} className={styles.row}>
+            <span className={styles.rowText}>
+              <span className={styles.rowName}>{item.app_name ?? "还没有名字"}</span>
+              <span className={styles.rowLine}>{item.headline ?? `${item.categories.length} 个发现`}</span>
+            </span>
+            <span className={styles.rowMeta}>
+              {platformOf(item.kind)} · {formatDate(item.created_at)} · {statusText(item)}
+            </span>
+          </Link>
+          {item.status === "running" ? null : (
+            <DeleteJob
+              jobId={item.id}
+              name={item.app_name ?? "还没有名字"}
+              onDeleted={() => setItems((current) => current?.filter((other) => other.id !== item.id))}
+            />
+          )}
+        </div>
       ))}
     </main>
   );

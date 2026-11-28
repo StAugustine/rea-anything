@@ -32,6 +32,7 @@ const (
 var (
 	ErrNotFound          = errors.New("not found")
 	ErrInvalidTransition = errors.New("invalid state transition")
+	ErrJobRunning        = errors.New("job is running")
 )
 
 type Upload struct {
@@ -475,6 +476,62 @@ func (s *Store) ListPublic(ctx context.Context, limit int) ([]Listing, error) {
 
 func (s *Store) ListByOwner(ctx context.Context, owner string, limit int) ([]Listing, error) {
 	return s.list(ctx, "list owner jobs", `j.owner = ?`, `j.created_at DESC, j.id`, owner, limit)
+}
+
+func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) (orphan *Upload, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("delete job: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, tx.Rollback())
+		}
+	}()
+	var status, uploadID string
+	err = tx.QueryRowContext(ctx, `SELECT status, upload_id FROM jobs WHERE id = ? AND owner = ?`, id, owner).Scan(&status, &uploadID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("delete job: %w", ErrNotFound)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("delete job: %w", err)
+	}
+	if status == StatusRunning {
+		return nil, fmt.Errorf("delete job: %w", ErrJobRunning)
+	}
+	for _, statement := range []string{
+		`DELETE FROM findings WHERE job_id = ?`,
+		`DELETE FROM job_keys WHERE job_id = ?`,
+		`DELETE FROM reports WHERE job_id = ?`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement, id); err != nil {
+			return nil, fmt.Errorf("delete job: %w", err)
+		}
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE id = ? AND owner = ? AND status <> ?`, id, owner, StatusRunning)
+	if err := expectOneRow(result, err, "delete job", ErrJobRunning); err != nil {
+		return nil, err
+	}
+	upload, err := scanUpload(tx.QueryRowContext(ctx,
+		`UPDATE uploads SET expires_at = MIN(expires_at, ?) WHERE id = ?
+		 AND NOT EXISTS (SELECT 1 FROM jobs WHERE upload_id = uploads.id) RETURNING `+uploadColumns, millis(now), uploadID))
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return nil, fmt.Errorf("delete job: %w", err)
+	default:
+		orphan = &upload
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("delete job: %w", err)
+	}
+	return orphan, nil
+}
+
+func (s *Store) DeleteUpload(ctx context.Context, id string) error {
+	result, err := s.db.ExecContext(ctx,
+		`DELETE FROM uploads WHERE id = ? AND NOT EXISTS (SELECT 1 FROM jobs WHERE upload_id = uploads.id)`, id)
+	return expectOneRow(result, err, "delete upload", ErrNotFound)
 }
 
 func (s *Store) Takedown(ctx context.Context, id string) error {

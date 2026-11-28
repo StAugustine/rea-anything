@@ -86,6 +86,7 @@ type errorView struct {
 func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/uploads", a.createUpload)
 	mux.HandleFunc("GET /api/jobs/{id}", a.getJob)
+	mux.HandleFunc("DELETE /api/jobs/{id}", a.deleteJob)
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
 	mux.HandleFunc("POST /api/jobs/{id}/visibility", a.setVisibility)
 	mux.HandleFunc("POST /api/jobs/{id}/reports", a.reportJob)
@@ -315,4 +316,32 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: findings,
 		Redactions: job.Redactions, Overview: json.RawMessage(job.Overview),
 	})
+}
+
+func (a *API) deleteJob(w http.ResponseWriter, r *http.Request) {
+	owner, known := knownOwner(r)
+	if !known {
+		a.fail(w, http.StatusNotFound, "job not found")
+		return
+	}
+	orphan, err := a.Store.DeleteJob(r.Context(), r.PathValue("id"), owner, a.Now())
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		a.fail(w, http.StatusNotFound, "job not found")
+		return
+	case errors.Is(err, store.ErrJobRunning):
+		a.fail(w, http.StatusConflict, "a running analysis cannot be deleted; wait until it ends")
+		return
+	case err != nil:
+		a.Log.Printf("delete job: %v", err)
+		a.fail(w, http.StatusInternalServerError, "job could not be deleted")
+		return
+	}
+	if orphan != nil {
+		if err := a.Uploads.Discard(r.Context(), *orphan); err != nil {
+			a.Log.Printf("discard upload %s, left to the sweeper: %v", orphan.ID, err)
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }

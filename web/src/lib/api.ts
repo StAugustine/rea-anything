@@ -53,6 +53,11 @@ export async function setVisibility(id: string, visibility: Visibility): Promise
   );
 }
 
+export async function deleteJob(id: string): Promise<void> {
+  const response = await fetch(`/api/jobs/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!response.ok) await parse<never>(response);
+}
+
 export async function reportJob(id: string, reason: string): Promise<void> {
   await parse<{ status: string }>(
     await fetch(`/api/jobs/${encodeURIComponent(id)}/reports`, {
