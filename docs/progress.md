@@ -21,6 +21,9 @@
 4. **仓库公开时要你在 GitHub 上手动做的两件事**（循环不改仓库设置，不阻塞）。
    - 打开 Settings → Code security → Private vulnerability reporting。`SECURITY.md` 和 issue 模板都把敏感举报指到 `/security/advisories/new`，不打开的话那个链接是 404。
    - 建两个标签 `report` 和 `bug`。模板里写了自动打标签，标签不存在时 GitHub 会静默忽略。
+5. **提交作者邮箱会随仓库公开**（不阻塞）。全部提交用的是同一个作者邮箱；仓库公开后任何人都能在提交记录里看到它。循环不改写历史。
+   - A（推荐）：能接受就不用动。
+   - B：不想公开这个邮箱的话，需要你在公开前自己改写历史（例如换成 GitHub 的 noreply 地址）并强制推送；之后的提交改用新地址。
 
 ## 记录
 - 2026-11-27 初始化仓库、零注释检查、本地 lint 与单元测试门禁、构建计划与循环协议
@@ -164,3 +167,8 @@
   - 根治上一轮只修了一处的偶发失败：`httpapi` 测试夹具的时钟改成严格递增，两次上传不会再落在同一毫秒（这次是 `TestStreamFollowsJobFromQueueToCompletion` 撞上）。生产行为没变：同一毫秒到达的两个任务仍按 id 排先后
 - 2026-11-28 M8：文档同步为 GitHub Issues 流程 — `report-process.md`（对外：从报告页跳到预填的 issue、issue 是公开的不要贴敏感内容、敏感的走私密报告、没有 GitHub 账号的发邮件；内部：先清掉 issue 里被贴出的敏感内容、issue 即处理记录、滥用时屏蔽账号或收紧 issue 权限）、`terms.md` 第 8 节、`privacy.md`（去掉举报内容与举报人 IP 两行，新增「被下架文件的 sha256」一行，说明举报由 GitHub 处理且公开；删除一节改成已有的属主删除）、`deploy.md`（上线前要补的代码从 9 项减到 5 项）
   - 仍是占位：联系邮箱、处理时限、运营主体。法律文本未经律师审阅
+- 2026-11-28 M8：公开前审计 — 新增 `tools/audit-history.sh`：gitleaks 8.30.1（按平台写死 sha256，下载后校验，装到 `.tools/bin/`）扫描全部分支的每个提交；再查历史里出现过的所有路径有没有样本、安装包、`.env`、密钥文件、`samples/` 与 `data/` 目录；再查有没有超过 5MB 的对象
+  - 结果（45 个提交）：路径与大对象两项干净。gitleaks 首次报 10 处，全部在 `server/internal/redact/redact_test.go`，逐条核对都是喂给脱敏器的编造值（`sk_live_abcdefghijklmnop1234`、`glpat-abcdefghij0123456789` 这类），不是真实密钥；在 `.gitleaks.toml` 里只对这一个文件放行后，全历史无命中
+  - 另外单独确认：当前环境里的 `ZENMUX_API_KEY` 原文不在任何提交里
+  - 提醒：仓库公开后 GitHub 自带的密钥扫描可能对上面这些测试值报警，属于误报
+  - 提交作者邮箱会随仓库公开，写进「待确认」第 5 项；没有改写历史

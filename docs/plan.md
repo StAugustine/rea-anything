@@ -93,7 +93,7 @@
 - [x] 报告页的「举报」改成跳转到预填好报告链接的 issue 模板；仓库地址由 `REPORT_URL` 配置，未配置时不显示举报入口并在启动日志里告警
 - [x] 移除站内举报接口 `POST /api/jobs/{id}/reports`、`reports` 表的写入路径和 `server reports` 命令；保留 `server takedown` / `server restore`
 - [x] `docs/legal/report-process.md`、`privacy.md`、`terms.md`、`docs/deploy.md` 同步改成 GitHub Issues 流程
-- [ ] 公开前审计：用 gitleaks（固定版本、校验 sha256）扫描全部 git 历史；确认历史里没有样本文件、`.env`、真实密钥；结果写入 `docs/progress.md`。发现问题就写进「待确认」，**不改写历史**
+- [x] 公开前审计：用 gitleaks（固定版本、校验 sha256）扫描全部 git 历史；确认历史里没有样本文件、`.env`、真实密钥；结果写入 `docs/progress.md`。发现问题就写进「待确认」，**不改写历史**
 - [ ] `README.md`：这是什么、合规边界、本地跑起来的最短步骤（构建 runner、`docker compose up`、`tools/e2e.sh`）、目录说明
 - [ ] `SECURITY.md`、`CONTRIBUTING.md`（零注释约定、质量门禁、样本规则）
 - [ ] 许可证：按「待确认」里用户的选择添加 `LICENSE`；没有答复就跳过这一项，不自行决定

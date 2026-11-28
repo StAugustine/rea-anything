@@ -1,0 +1,8 @@
+title = "rea-anything"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fabricated values that the redaction tests feed to the redactor"
+paths = ['''^server/internal/redact/redact_test\.go$''']
