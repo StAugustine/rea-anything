@@ -349,3 +349,23 @@
     border-bottom: 0;
   }
 }
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.prose h3 {
+  margin-top: 20px;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.prose ul {
+  padding-left: 1.2em;
+}
