@@ -1,0 +1,74 @@
+- id: llm-pi-ai
+  config:
+    providers:
+      zenmux:
+        displayName: ZenMux
+        apiKeyEnv: ZENMUX_API_KEY
+        api: openai-completions
+        baseURL: https://zenmux.ai/api/v1
+        models:
+          - id: deepseek/deepseek-v4.1-flash
+            name: DeepSeek V4.1 Flash (ZenMux)
+            contextWindow: 1000000
+            maxTokens: 384000
+            input: [text, image]
+            reasoningEfforts:
+              off:
+              high: high
+- id: agent-default-model
+  config:
+    provider: zenmux
+    model: deepseek/deepseek-v4.1-flash
+    reasoningEffort: high
+- insert:
+    - id: mcp-rea
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: rea
+        transport: stdio
+        command: /usr/local/bin/mcp-gate
+        args:
+          - -allow
+          - inspect_android_package,search_android_classes,inspect_android_class,inspect_android_method,trace_android_references,inspect_android_jni_bindings
+          - --
+          - /opt/rea/node_modules/.bin/rea
+          - mcp
+        env:
+          REA_MCP_TOOL_FAMILIES: android
+          REA_JADX_MCP_JAR: !!js process.env.REA_JADX_MCP_JAR
+          JAVA_HOME: !!js process.env.JAVA_HOME
+          GHIDRA_INSTALL_DIR: !!js process.env.GHIDRA_INSTALL_DIR
+          PATH: !!js process.env.PATH
+          HOME: !!js process.env.HOME
+        toolCallTimeoutMs: 180000
+        failOnStartupError: true
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent-list-agents
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-skill
+  disabled: true
+- id: tool-ralph
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-plugin-manager
+  disabled: true

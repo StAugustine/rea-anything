@@ -2,7 +2,7 @@
 
 ## 当前
 - 里程碑：M1 费用熔断 + 首次模型调用
-- 累计模型花费：$0.00 / $2.00
+- 累计模型花费：$0.0007 / $2.00
 
 ## 待确认
 （暂无）
@@ -20,3 +20,9 @@
   - 取舍：超限的那次调用仍记入账本后才返回熔断错误，账本反映真实花费
 - 2026-11-27 M1：新增 `mcp-gate/`（计划外）— stdio MCP 白名单代理，过滤 `tools/list` 并在本地拒绝未放行的 `tools/call`
   - 原因：rea 的 `REA_MCP_TOOL_FAMILIES` 只到"族"粒度，分析必需的 `session` 族里含 `capture_process_scenario`（会启动进程）；dsh 也没有按工具名的配置级白名单。合规边界"只做静态分析"不能靠"镜像里没装所以跑不了"
+- 2026-11-27 M1：runner 镜像加入 dsh 0.2.0-rc.2（lockfile 锁定）、`mcp-gate`、`/etc/runner/dsh.patch.yml`（ZenMux provider；rea 经 gate 注册为 MCP，仅放行 6 个 Android 静态工具；禁用 bash、文件、联网、子代理、workflow、skill 等内置工具）。镜像 3.24GB，构建上下文改为仓库根（`docker build -f runner/Dockerfile .`）
+  - 首次真实调用（探针，"回复 ok"）：输入 4968、输出 3 token，按最高档计 $0.000747，已记入 `.loop/spend.jsonl`
+  - dsh `--json` 事件：`status`/`step_end` 带 `usage{inputTokens,outputTokens,totalTokens}`，不区分缓存命中，计费时全部按输入价算
+  - 坑：dsh 的原生绑定默认拷到 `/tmp` 再加载，noexec 的 tmpfs 下失败；设 `NARB_DISABLE_NATIVE_CACHE=1` 直接从只读镜像加载，tmpfs 保持 noexec
+  - 坑：dsh patch 新增条目要用 `- insert: [...]`，直接写新 id 只会告警跳过；已有条目的 `config` 是整体替换
+  - 未完成：此次运行容器走默认 bridge 网络（未限制出网），egress 白名单在 M5

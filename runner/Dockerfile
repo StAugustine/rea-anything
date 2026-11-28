@@ -34,9 +34,20 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then \
 
 FROM base AS rea
 WORKDIR /opt/rea
-COPY rea-package.json package.json
-COPY rea-package-lock.json package-lock.json
+COPY runner/rea-package.json package.json
+COPY runner/rea-package-lock.json package-lock.json
 RUN npm ci --omit=optional --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM base AS dsh
+WORKDIR /opt/dsh
+COPY runner/dsh-package.json package.json
+COPY runner/dsh-package-lock.json package-lock.json
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS gate
+WORKDIR /src
+COPY mcp-gate/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/mcp-gate .
 
 FROM base
 RUN apt-get update \
@@ -47,10 +58,14 @@ COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
 COPY --from=natives /opt/ghidra /opt/ghidra
 COPY --from=fetch /opt/jadx /opt/jadx
 COPY --from=rea /opt/rea /opt/rea
+COPY --from=dsh /opt/dsh /opt/dsh
+COPY --from=gate /out/mcp-gate /usr/local/bin/mcp-gate
+COPY runner/dsh.patch.yml /etc/runner/dsh.patch.yml
 ENV JAVA_HOME=/opt/java/openjdk \
     GHIDRA_INSTALL_DIR=/opt/ghidra \
     REA_JADX_MCP_JAR=/opt/jadx/jadx-headless-mcp-0.7.1-all.jar \
-    PATH=/opt/rea/node_modules/.bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PATH=/opt/rea/node_modules/.bin:/opt/dsh/node_modules/.bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    NARB_DISABLE_NATIVE_CACHE=1 \
     HOME=/home/runner
 USER 10001:10001
 WORKDIR /work
