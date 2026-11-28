@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ReportView } from "@/components/ReportView";
+import { viewHeader } from "@/lib/cache";
 import { loadJob } from "@/lib/server-api";
 import { isTerminal } from "@/lib/types";
 
@@ -26,7 +28,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ReportPage({ params }: Props) {
   const { id } = await params;
-  const job = await loadJob(id, true);
+  const asOwner = (await headers()).get(viewHeader) !== "public";
+  const job = await loadJob(id, asOwner);
   if (!job) notFound();
   if (!isTerminal(job.status)) redirect(`/jobs/${id}`);
   return <ReportView initial={job} />;

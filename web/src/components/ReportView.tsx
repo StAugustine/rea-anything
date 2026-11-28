@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useState, type FormEvent } from "react";
-import { ApiError, reportJob, setVisibility } from "@/lib/api";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { ApiError, fetchJob, reportJob, setVisibility } from "@/lib/api";
 import { formatBytes, formatDate, initialOf, platformOf, stoppedReason } from "@/lib/format";
 import { buildLenses, inLens, type LensId } from "@/lib/lenses";
 import { toMapNodes } from "@/lib/nodes";
@@ -57,6 +57,19 @@ export function ReportView({ initial }: { initial: Job }) {
   const [selected, setSelected] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (initial.mine) return;
+    let cancelled = false;
+    fetchJob(initial.id)
+      .then((mine) => {
+        if (!cancelled && mine.mine) setJob(mine);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [initial.id, initial.mine]);
 
   const name = job.overview?.app_name ?? job.upload.filename ?? "未命名应用";
   const lenses = useMemo(() => buildLenses(job.findings, job.overview), [job.findings, job.overview]);

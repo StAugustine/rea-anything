@@ -136,3 +136,9 @@
 - 2026-11-28 M7：下架跟随样本 — 新表 `takedowns(sha256, job_id, created_at)`。`server takedown -job` 把该 sha256 的所有任务改回私有并标记；之后上传的同一文件在建任务时就带上标记，不能公开；属主删除任务不解除。新增 `server restore -job`：删掉记录并清标记，任务保持私有，由属主自己重新公开；被下架的那个任务即使已被属主删除，也能凭它的 id 撤销
   - 局限：按 sha256 精确匹配，改一个字节重新打包就绕过，只能靠再次举报
   - 顺手修掉一个偶发失败的测试：`TestSecondUploadReusesOwnerAndQueuesBehind` 两次上传落在同一毫秒时排队顺序由随机 id 决定（改动前就有，约 1/30 的概率），测试改为推进时钟
+- 2026-11-28 M7：缓存头 — 新增 `web/src/proxy.ts`（Next 16 的请求拦截）：报告页与分享图在匿名可读且公开时带 `Cache-Control: public, s-maxage=300`，其余带 `private, no-store`；api 的 JSON 响应从 `no-store` 改为 `private, no-store`
+  - 为了让公开页能被共享缓存，公开报告的 HTML 改成永远按匿名视角渲染，属主的控件在浏览器里再取一次任务后补上（属主会看到控件晚一拍出现）
+  - 验证（本机 api + web，库里手工把一个任务标成完成）：私有报告匿名 404、属主 200，均为 `private, no-store`；公开后匿名与属主都是 `public, s-maxage=300`，且带属主 cookie 请求到的 HTML 里没有文件名；伪造 `x-rea-view: owner` 无效；浏览器里属主打开公开报告能看到切换与删除，并在报告页删除成功后跳到「我的地图」（补上了上一项没验证的部分）
+  - 代价：每次打开报告页，web 会多向 api 发一次匿名查询
+  - 没做：公开报告的 JSON（`/api/jobs/{id}`）不做共享缓存，因为属主靠它拿到自己的视角
+  - 注意：在宿主机上用 sqlite3 直接改 compose 数据目录里的库，容器里的 api 不一定立刻看到（WAL 的共享内存不跨虚拟机），要重启 api
