@@ -17,7 +17,8 @@ import (
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/httpapi"
-	"rea-anything/server/internal/redact"
+	"rea-anything/server/internal/keys"
+	"rea-anything/server/internal/queue"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
 	"rea-anything/server/internal/upload"
@@ -33,6 +34,8 @@ const (
 	defaultUploadTTL  = 24 * time.Hour
 	pricingTimeout    = 30 * time.Second
 	keyVariable       = "ZENMUX_API_KEY"
+	sealVariable      = "REA_KEY_SEAL_SECRET"
+	userSpendCeiling  = 1_000_000
 )
 
 type command func(ctx context.Context, args []string, stderr io.Writer) error
@@ -67,6 +70,14 @@ func serve(ctx context.Context, listener net.Listener, handler http.Handler) err
 	return nil
 }
 
+func sealerFromEnv() (*keys.Sealer, error) {
+	secret := os.Getenv(sealVariable)
+	if secret == "" {
+		return nil, nil
+	}
+	return keys.NewSealer(secret)
+}
+
 func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	flags := flag.NewFlagSet("api", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -75,7 +86,17 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	uploadDir := flags.String("uploads", "data/uploads", "private directory for uploaded files")
 	maxUpload := flags.Int64("max-upload-bytes", defaultMaxUpload, "largest accepted upload")
 	uploadTTL := flags.Duration("upload-ttl", defaultUploadTTL, "how long an uploaded file is kept")
+	limits := queue.DefaultLimits()
+	flags.IntVar(&limits.MaxQueued, "max-queued", limits.MaxQueued, "most jobs waiting at once")
+	flags.IntVar(&limits.OwnerActive, "owner-active", limits.OwnerActive, "platform-key jobs one owner may have queued or running")
+	flags.IntVar(&limits.OwnerDaily, "owner-daily", limits.OwnerDaily, "platform-key jobs one owner may start per day")
+	flags.IntVar(&limits.IPHourly, "ip-hourly", limits.IPHourly, "uploads one address may make per hour")
+	trustedIPHeader := flags.String("trusted-ip-header", "", "header carrying the client address when behind a trusted proxy")
 	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	sealer, err := sealerFromEnv()
+	if err != nil {
 		return err
 	}
 	if *maxUpload <= 0 || *uploadTTL <= 0 {
@@ -96,6 +117,10 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 		Log:     logger,
 		Now:     time.Now,
 		Events:  httpapi.DefaultEventSettings(),
+		Limiter: &queue.Limiter{Store: db, Limits: limits, Now: time.Now},
+		Sealer:  sealer,
+
+		TrustedIPHeader: *trustedIPHeader,
 	}
 	mux := newMux()
 	api.Routes(mux)
@@ -105,7 +130,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 
 type workerOptions struct {
 	dbPath, uploadDir, socket, image, network, runtime string
-	ledger, model, modelsURL                           string
+	ledger, userLedger, model, modelsURL               string
 	runLimit, totalLimit, cpus                         float64
 	maxSteps                                           int
 	maxTokens, memoryBytes, pids                       int64
@@ -123,6 +148,7 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 	flags.StringVar(&o.network, "network", "none", "container network for the runner")
 	flags.StringVar(&o.runtime, "runtime", "", "container runtime, for example runsc")
 	flags.StringVar(&o.ledger, "ledger", "data/spend.jsonl", "spend ledger path")
+	flags.StringVar(&o.userLedger, "user-ledger", "data/user-spend.jsonl", "spend ledger for jobs run with user keys")
 	flags.StringVar(&o.model, "model", "deepseek/deepseek-v4.1-flash", "model id in the pricing catalog")
 	flags.StringVar(&o.modelsURL, "models-url", "https://zenmux.ai/api/v1/models", "pricing catalog URL")
 	flags.Float64Var(&o.runLimit, "run-limit", 0.50, "USD limit for one analysis")
@@ -146,6 +172,10 @@ func liveRates(modelsURL, model string) func(context.Context) (cost.Rates, error
 
 func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 	o, err := parseWorkerFlags(args, stderr)
+	if err != nil {
+		return err
+	}
+	sealer, err := sealerFromEnv()
 	if err != nil {
 		return err
 	}
@@ -174,7 +204,9 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 		RunLimits:  dshrun.Limits{MaxSteps: o.maxSteps, MaxTokens: o.maxTokens, Timeout: o.timeout},
 		Image:      o.image, Network: o.network, Runtime: o.runtime,
 		MemoryBytes: o.memoryBytes, CPUs: o.cpus, PIDs: o.pids,
-		APIKey: apiKey, Redactor: redact.New(apiKey), Poll: o.poll, Log: logger, Now: time.Now,
+		APIKey: apiKey, Sealer: sealer, UserLedger: cost.OpenLedger(o.userLedger),
+		UserLimits: cost.Limits{RunUSD: o.runLimit, TotalUSD: userSpendCeiling},
+		Poll:       o.poll, Log: logger, Now: time.Now,
 	}
 	runErr := runner.Run(ctx)
 	if runErr != nil {
@@ -193,6 +225,9 @@ func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logg
 			logger.Printf("sweep expired uploads: %v", err)
 		} else if removed > 0 {
 			logger.Printf("removed %d expired uploads", removed)
+		}
+		if _, err := uploads.Store.DeleteOrphanKeys(context.WithoutCancel(ctx)); err != nil {
+			logger.Printf("delete orphan keys: %v", err)
 		}
 		select {
 		case <-ctx.Done():

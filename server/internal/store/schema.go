@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 	owner TEXT NOT NULL,
 	status TEXT NOT NULL,
 	visibility TEXT NOT NULL,
+	key_source TEXT NOT NULL,
 	error TEXT NOT NULL DEFAULT '',
 	report TEXT NOT NULL DEFAULT '',
 	spent_usd REAL NOT NULL DEFAULT 0,
@@ -42,4 +43,16 @@ CREATE TABLE IF NOT EXISTS findings (
 	created_at INTEGER NOT NULL,
 	PRIMARY KEY (job_id, seq)
 );
+
+CREATE TABLE IF NOT EXISTS job_keys (
+	job_id TEXT PRIMARY KEY REFERENCES jobs (id),
+	sealed BLOB NOT NULL,
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rate_events (
+	subject TEXT NOT NULL,
+	at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rate_events_lookup ON rate_events (subject, at);
 `

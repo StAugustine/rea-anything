@@ -22,6 +22,9 @@ const (
 	VisibilityPrivate = "private"
 	VisibilityPublic  = "public"
 
+	KeyPlatform = "platform"
+	KeyUser     = "user"
+
 	schemaWait  = 15 * time.Second
 	schemaRetry = 50 * time.Millisecond
 )
@@ -50,6 +53,7 @@ type Job struct {
 	Owner      string
 	Status     string
 	Visibility string
+	KeySource  string
 	Error      string
 	Report     string
 	SpentUSD   float64
@@ -209,23 +213,98 @@ func expectOneRow(result sql.Result, err error, action string, otherwise error) 
 	return nil
 }
 
-func (s *Store) CreateJob(ctx context.Context, j Job) error {
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO jobs (id, upload_id, owner, status, visibility, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		j.ID, j.UploadID, j.Owner, StatusQueued, VisibilityPrivate, millis(j.CreatedAt))
+func (s *Store) CreateJob(ctx context.Context, j Job, sealedKey []byte) (err error) {
+	source := KeyPlatform
+	if sealedKey != nil {
+		source = KeyUser
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		return fmt.Errorf("create job: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, tx.Rollback())
+		}
+	}()
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO jobs (id, upload_id, owner, status, visibility, key_source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		j.ID, j.UploadID, j.Owner, StatusQueued, VisibilityPrivate, source, millis(j.CreatedAt)); err != nil {
+		return fmt.Errorf("create job: %w", err)
+	}
+	if sealedKey != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO job_keys (job_id, sealed, created_at) VALUES (?, ?, ?)`, j.ID, sealedKey, millis(j.CreatedAt)); err != nil {
+			return fmt.Errorf("store sealed key: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("create job: %w", err)
 	}
 	return nil
 }
 
-const jobColumns = `id, upload_id, owner, status, visibility, error, report, spent_usd, steps, created_at, started_at, finished_at`
+func (s *Store) TakeJobKey(ctx context.Context, jobID string) ([]byte, error) {
+	var sealed []byte
+	err := s.db.QueryRowContext(ctx, `DELETE FROM job_keys WHERE job_id = ? RETURNING sealed`, jobID).Scan(&sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("take job key: %w", err)
+	}
+	return sealed, nil
+}
+
+func (s *Store) DeleteOrphanKeys(ctx context.Context) (int64, error) {
+	result, err := s.db.ExecContext(ctx,
+		`DELETE FROM job_keys WHERE job_id IN (SELECT id FROM jobs WHERE status <> ?)`, StatusQueued)
+	if err != nil {
+		return 0, fmt.Errorf("delete orphan keys: %w", err)
+	}
+	return result.RowsAffected()
+}
+
+func (s *Store) count(ctx context.Context, action, query string, args ...any) (int, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("%s: %w", action, err)
+	}
+	return n, nil
+}
+
+func (s *Store) ActiveJobs(ctx context.Context, owner string) (int, error) {
+	return s.count(ctx, "count active jobs", `SELECT COUNT(*) FROM jobs WHERE owner = ? AND status IN (?, ?)`, owner, StatusQueued, StatusRunning)
+}
+
+func (s *Store) QueuedJobs(ctx context.Context) (int, error) {
+	return s.count(ctx, "count queued jobs", `SELECT COUNT(*) FROM jobs WHERE status = ?`, StatusQueued)
+}
+
+func (s *Store) RecordEvent(ctx context.Context, subject string, at time.Time) error {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO rate_events (subject, at) VALUES (?, ?)`, subject, millis(at)); err != nil {
+		return fmt.Errorf("record rate event: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) EventsSince(ctx context.Context, subject string, since time.Time) (int, error) {
+	return s.count(ctx, "count rate events", `SELECT COUNT(*) FROM rate_events WHERE subject = ? AND at > ?`, subject, millis(since))
+}
+
+func (s *Store) PruneEvents(ctx context.Context, before time.Time) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM rate_events WHERE at <= ?`, millis(before)); err != nil {
+		return fmt.Errorf("prune rate events: %w", err)
+	}
+	return nil
+}
+
+const jobColumns = `id, upload_id, owner, status, visibility, key_source, error, report, spent_usd, steps, created_at, started_at, finished_at`
 
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
 	var created int64
 	var started, finished sql.NullInt64
-	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &created, &started, &finished); err != nil {
+	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.KeySource, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &created, &started, &finished); err != nil {
 		return Job{}, err
 	}
 	j.CreatedAt, j.StartedAt, j.FinishedAt = fromMillis(created), optionalTime(started), optionalTime(finished)

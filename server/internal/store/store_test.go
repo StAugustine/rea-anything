@@ -35,7 +35,7 @@ func seedUpload(t *testing.T, s *Store, id string, expires time.Time) {
 
 func seedJob(t *testing.T, s *Store, id, upload string, created time.Time) {
 	t.Helper()
-	if err := s.CreateJob(context.Background(), Job{ID: id, UploadID: upload, Owner: "owner-a", CreatedAt: created}); err != nil {
+	if err := s.CreateJob(context.Background(), Job{ID: id, UploadID: upload, Owner: "owner-a", CreatedAt: created}, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -81,7 +81,7 @@ func TestExpiredUploadsSkipActiveJobsAndDeleted(t *testing.T) {
 
 func TestJobRequiresExistingUpload(t *testing.T) {
 	s := open(t)
-	if err := s.CreateJob(context.Background(), Job{ID: "j", UploadID: "nope", Owner: "o", CreatedAt: base}); err == nil {
+	if err := s.CreateJob(context.Background(), Job{ID: "j", UploadID: "nope", Owner: "o", CreatedAt: base}, nil); err == nil {
 		t.Fatal("job without upload accepted")
 	}
 }
@@ -274,4 +274,90 @@ func TestConcurrentOpenOnFreshDatabase(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestUserKeyIsStoredSealedAndTakenOnce(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	if err := s.CreateJob(ctx, Job{ID: "byok", UploadID: "u1", Owner: "owner-a", CreatedAt: base}, []byte("sealed-bytes")); err != nil {
+		t.Fatal(err)
+	}
+	seedJob(t, s, "plain", "u1", base.Add(time.Second))
+	byok, _ := s.GetJob(ctx, "byok")
+	plain, _ := s.GetJob(ctx, "plain")
+	if byok.KeySource != KeyUser || plain.KeySource != KeyPlatform {
+		t.Fatalf("%q %q", byok.KeySource, plain.KeySource)
+	}
+	sealed, err := s.TakeJobKey(ctx, "byok")
+	if err != nil || string(sealed) != "sealed-bytes" {
+		t.Fatalf("%q %v", sealed, err)
+	}
+	if _, err := s.TakeJobKey(ctx, "byok"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("key taken twice: %v", err)
+	}
+	if _, err := s.TakeJobKey(ctx, "plain"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("platform job has a key: %v", err)
+	}
+}
+
+func TestOrphanKeysAreDeleted(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	for i, id := range []string{"ran", "waiting"} {
+		if err := s.CreateJob(ctx, Job{ID: id, UploadID: "u1", Owner: "o", CreatedAt: base.Add(time.Duration(i) * time.Second)}, []byte("k")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.ClaimNextJob(ctx, base); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.FailRunningJobs(ctx, "restart", base); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := s.DeleteOrphanKeys(ctx)
+	if err != nil || removed != 1 {
+		t.Fatalf("%d %v", removed, err)
+	}
+	if _, err := s.TakeJobKey(ctx, "waiting"); err != nil {
+		t.Fatalf("queued job lost its key: %v", err)
+	}
+}
+
+func TestCountsAndRateEvents(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedJob(t, s, "a", "u1", base)
+	seedJob(t, s, "b", "u1", base.Add(time.Second))
+	if _, err := s.ClaimNextJob(ctx, base); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.ActiveJobs(ctx, "owner-a"); err != nil || n != 2 {
+		t.Fatalf("active %d %v", n, err)
+	}
+	if n, err := s.ActiveJobs(ctx, "nobody"); err != nil || n != 0 {
+		t.Fatalf("active %d %v", n, err)
+	}
+	if n, err := s.QueuedJobs(ctx); err != nil || n != 1 {
+		t.Fatalf("queued %d %v", n, err)
+	}
+	for _, offset := range []time.Duration{0, time.Minute, 2 * time.Hour} {
+		if err := s.RecordEvent(ctx, "ip:x", base.Add(offset)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := s.EventsSince(ctx, "ip:x", base.Add(30*time.Second)); err != nil || n != 2 {
+		t.Fatalf("events %d %v", n, err)
+	}
+	if n, err := s.EventsSince(ctx, "ip:y", base.Add(-time.Hour)); err != nil || n != 0 {
+		t.Fatalf("events %d %v", n, err)
+	}
+	if err := s.PruneEvents(ctx, base.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.EventsSince(ctx, "ip:x", base.Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("after prune %d %v", n, err)
+	}
 }

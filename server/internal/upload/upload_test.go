@@ -158,7 +158,7 @@ func TestSweepDeletesOnlyExpiredIdleUploads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Store.CreateJob(ctx, store.Job{ID: "j", UploadID: busy.ID, Owner: "o", CreatedAt: c.now}); err != nil {
+	if err := s.Store.CreateJob(ctx, store.Job{ID: "j", UploadID: busy.ID, Owner: "o", CreatedAt: c.now}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := s.Sweep(ctx); err != nil || n != 0 {

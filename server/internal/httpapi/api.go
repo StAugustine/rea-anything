@@ -6,9 +6,14 @@ import (
 	"io"
 	"log"
 	"mime/multipart"
+	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"time"
 
+	"rea-anything/server/internal/keys"
+	"rea-anything/server/internal/queue"
 	"rea-anything/server/internal/store"
 	"rea-anything/server/internal/upload"
 )
@@ -16,6 +21,7 @@ import (
 const (
 	fileField         = "file"
 	multipartOverhead = 1 << 20
+	modelKeyHeader    = "X-Model-Key"
 )
 
 type API struct {
@@ -24,6 +30,10 @@ type API struct {
 	Log     *log.Logger
 	Now     func() time.Time
 	Events  EventSettings
+	Limiter *queue.Limiter
+	Sealer  *keys.Sealer
+
+	TrustedIPHeader string
 }
 
 type uploadView struct {
@@ -36,6 +46,7 @@ type uploadView struct {
 
 type createdView struct {
 	JobID      string     `json:"job_id"`
+	KeySource  string     `json:"key_source"`
 	Upload     uploadView `json:"upload"`
 	OwnerToken string     `json:"owner_token,omitempty"`
 }
@@ -109,8 +120,78 @@ func (a *API) uploadFailure(w http.ResponseWriter, err error) {
 	}
 }
 
+func (a *API) clientIP(r *http.Request) string {
+	if a.TrustedIPHeader != "" {
+		if addr, err := netip.ParseAddr(r.Header.Get(a.TrustedIPHeader)); err == nil {
+			return addr.String()
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func (a *API) admit(w http.ResponseWriter, r *http.Request, req queue.Request) bool {
+	err := a.Limiter.Check(r.Context(), req)
+	var limited *queue.LimitedError
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, queue.ErrQueueFull):
+		w.Header().Set("Retry-After", "60")
+		a.fail(w, http.StatusServiceUnavailable, "the analysis queue is full, try again shortly")
+	case errors.As(err, &limited):
+		w.Header().Set("Retry-After", strconv.Itoa(int(limited.RetryAfter.Seconds())))
+		a.fail(w, http.StatusTooManyRequests, limited.Reason)
+	default:
+		a.Log.Printf("rate check: %v", err)
+		a.fail(w, http.StatusInternalServerError, "upload could not be accepted")
+	}
+	return false
+}
+
+func (a *API) sealUserKey(w http.ResponseWriter, userKey, jobID string) ([]byte, bool) {
+	if userKey == "" {
+		return nil, true
+	}
+	sealed, err := a.Sealer.Seal(userKey, jobID)
+	if err != nil {
+		a.Log.Printf("seal user key: %v", err)
+		a.fail(w, http.StatusInternalServerError, "the supplied key could not be accepted")
+		return nil, false
+	}
+	return sealed, true
+}
+
+func (a *API) userKey(w http.ResponseWriter, r *http.Request) (string, bool) {
+	userKey := r.Header.Get(modelKeyHeader)
+	if userKey == "" {
+		return "", true
+	}
+	if a.Sealer == nil {
+		a.fail(w, http.StatusBadRequest, "bring-your-own-key is not enabled on this server")
+		return "", false
+	}
+	if err := keys.ValidateUserKey(userKey); err != nil {
+		a.fail(w, http.StatusBadRequest, "the supplied model key is not valid")
+		return "", false
+	}
+	return userKey, true
+}
+
 func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, a.Uploads.MaxBytes+multipartOverhead)
+	userKey, ok := a.userKey(w, r)
+	if !ok {
+		return
+	}
+	owner, known := knownOwner(r)
+	request := queue.Request{Owner: owner, ClientIP: a.clientIP(r), PlatformKey: userKey == ""}
+	if !a.admit(w, r, request) {
+		return
+	}
 	part, err := filePart(r)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
@@ -121,7 +202,6 @@ func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusBadRequest, `expected multipart form data with a "file" field`)
 		return
 	}
-	owner, known := knownOwner(r)
 	issued := ""
 	if !known {
 		if owner, issued, err = issueOwner(w, r); err != nil {
@@ -129,6 +209,7 @@ func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, http.StatusInternalServerError, "could not start a session")
 			return
 		}
+		request.Owner = owner
 	}
 	saved, err := a.Uploads.Receive(r.Context(), owner, part.FileName(), part)
 	if err != nil {
@@ -139,16 +220,30 @@ func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
 		a.Log.Printf("drain upload body: %v", err)
 	}
 	jobID, err := upload.NewID()
-	if err == nil {
-		err = a.Store.CreateJob(r.Context(), store.Job{ID: jobID, UploadID: saved.ID, Owner: owner, CreatedAt: a.Now()})
-	}
 	if err != nil {
 		a.Log.Printf("enqueue job: %v", err)
 		a.fail(w, http.StatusInternalServerError, "analysis could not be queued")
 		return
 	}
+	sealed, ok := a.sealUserKey(w, userKey, jobID)
+	if !ok {
+		return
+	}
+	if err := a.Store.CreateJob(r.Context(), store.Job{ID: jobID, UploadID: saved.ID, Owner: owner, CreatedAt: a.Now()}, sealed); err != nil {
+		a.Log.Printf("enqueue job: %v", err)
+		a.fail(w, http.StatusInternalServerError, "analysis could not be queued")
+		return
+	}
+	if err := a.Limiter.Record(r.Context(), request); err != nil {
+		a.Log.Printf("record rate event: %v", err)
+	}
+	source := store.KeyPlatform
+	if sealed != nil {
+		source = store.KeyUser
+	}
 	a.respond(w, http.StatusCreated, createdView{
 		JobID:      jobID,
+		KeySource:  source,
 		OwnerToken: issued,
 		Upload:     uploadView{SHA256: saved.SHA256, Filename: saved.Filename, Kind: saved.Kind, Size: saved.Size, ExpiresAt: saved.ExpiresAt.UTC()},
 	})

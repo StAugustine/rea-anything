@@ -14,7 +14,7 @@ import (
 
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
-	"rea-anything/server/internal/redact"
+	"rea-anything/server/internal/keys"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
 )
@@ -88,6 +88,10 @@ func newHarness(t *testing.T, box *fakeSandbox) *harness {
 		t.Fatal(err)
 	}
 	logs := &strings.Builder{}
+	sealer, err := keys.NewSealer(strings.Repeat("cd", keys.SecretBytes))
+	if err != nil {
+		t.Fatal(err)
+	}
 	w := &Worker{
 		Store: db, Sandbox: box,
 		Rates: func(context.Context) (cost.Rates, error) {
@@ -97,7 +101,8 @@ func newHarness(t *testing.T, box *fakeSandbox) *harness {
 		CostLimits: cost.Limits{RunUSD: 0.5, TotalUSD: 2},
 		RunLimits:  dshrun.Limits{MaxSteps: 50, MaxTokens: 1 << 40, Timeout: 5 * time.Second},
 		Image:      "rea-runner", Network: "bridge", MemoryBytes: 1 << 30, CPUs: 1, PIDs: 64,
-		APIKey: testKey, Redactor: redact.New(testKey), Poll: 10 * time.Millisecond, Log: log.New(logs, "", 0), Now: time.Now,
+		APIKey: testKey, Sealer: sealer, UserLedger: cost.OpenLedger(filepath.Join(root, "user-spend.jsonl")), UserLimits: cost.Limits{RunUSD: 0.5, TotalUSD: 1000},
+		Poll: 10 * time.Millisecond, Log: log.New(logs, "", 0), Now: time.Now,
 	}
 	return &harness{worker: w, box: box, logs: logs, sample: sample}
 }
@@ -112,7 +117,7 @@ func (h *harness) enqueue(t *testing.T, id string) {
 			t.Fatal(err)
 		}
 	}
-	if err := h.worker.Store.CreateJob(ctx, store.Job{ID: id, UploadID: "u", Owner: "o", CreatedAt: now}); err != nil {
+	if err := h.worker.Store.CreateJob(ctx, store.Job{ID: id, UploadID: "u", Owner: "o", CreatedAt: now}, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -297,5 +302,105 @@ func TestSecretsAreRedactedBeforeStorage(t *testing.T) {
 	}
 	if !strings.Contains(f.Label, "Embedded key [redacted:aws-key]") || !strings.Contains(f.Evidence[0].Source, "com.app.Config") {
 		t.Errorf("context lost: %+v", f)
+	}
+}
+
+const ownKey = "sk-own-key-abcdefghijklmnop"
+
+func (h *harness) enqueueWithKey(t *testing.T, id string, sealed []byte) store.Job {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Now()
+	upload := store.Upload{ID: "u-" + id, Owner: "o", SHA256: "s", Filename: "f.apk", Kind: "apk", Size: 3, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	if err := h.worker.Store.CreateUpload(ctx, upload); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.worker.Store.CreateJob(ctx, store.Job{ID: id, UploadID: upload.ID, Owner: "o", CreatedAt: now}, sealed); err != nil {
+		t.Fatal(err)
+	}
+	job, err := h.worker.Store.ClaimNextJob(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.worker.process(ctx, job)
+	done, err := h.worker.Store.GetJob(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return done
+}
+
+func TestUserKeyJobUsesThatKeyAndASeparateLedger(t *testing.T) {
+	leak := `{"type":"final","text":"model echoed ` + ownKey + `"}`
+	box := &fakeSandbox{lines: []string{stepEvent, leak}}
+	h := newHarness(t, box)
+	sealed, err := h.worker.Sealer.Seal(ownKey, "byok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := h.enqueueWithKey(t, "byok", sealed)
+	if job.Status != store.StatusCompleted || strings.Contains(job.Report, ownKey) {
+		t.Fatalf("%+v", job)
+	}
+	if box.specs[0].Env[0] != "ZENMUX_API_KEY="+ownKey {
+		t.Fatalf("sandbox got %q", box.specs[0].Env)
+	}
+	if strings.Contains(h.logs.String(), ownKey) {
+		t.Fatal("log leaks the user key")
+	}
+	platform, err := h.worker.Ledger.Total()
+	if err != nil || platform != 0 {
+		t.Fatalf("platform ledger charged %v %v", platform, err)
+	}
+	user, err := h.worker.UserLedger.Total()
+	if err != nil || user <= 0 {
+		t.Fatalf("user ledger %v %v", user, err)
+	}
+	if _, err := h.worker.Store.TakeJobKey(context.Background(), "byok"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("sealed key kept after the run: %v", err)
+	}
+}
+
+func TestUserKeyJobIgnoresExhaustedPlatformBudget(t *testing.T) {
+	box := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+	h := newHarness(t, box)
+	if err := h.worker.Ledger.Append(cost.Entry{Time: time.Now(), Task: "earlier", Model: "m", CostUSD: 2}); err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := h.worker.Sealer.Seal(ownKey, "byok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job := h.enqueueWithKey(t, "byok", sealed); job.Status != store.StatusCompleted {
+		t.Fatalf("%+v", job)
+	}
+}
+
+func TestUnusableUserKeyNeverFallsBackToPlatformKey(t *testing.T) {
+	cases := map[string]func(h *harness) []byte{
+		"sealed for another job": func(h *harness) []byte {
+			sealed, err := h.worker.Sealer.Seal(ownKey, "someone-else")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return sealed
+		},
+		"garbage": func(*harness) []byte { return []byte("garbage-not-a-sealed-key-blob-000000") },
+		"sealer disabled": func(h *harness) []byte {
+			sealed, err := h.worker.Sealer.Seal(ownKey, "byok")
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.worker.Sealer = nil
+			return sealed
+		},
+	}
+	for name, build := range cases {
+		box := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+		h := newHarness(t, box)
+		job := h.enqueueWithKey(t, "byok", build(h))
+		if job.Status != store.StatusFailed || len(box.specs) != 0 {
+			t.Errorf("%s: %+v, sandbox runs %d", name, job, len(box.specs))
+		}
 	}
 }

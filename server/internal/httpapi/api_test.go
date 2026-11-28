@@ -16,14 +16,18 @@ import (
 	"testing"
 	"time"
 
+	"rea-anything/server/internal/keys"
+	"rea-anything/server/internal/queue"
 	"rea-anything/server/internal/store"
 	"rea-anything/server/internal/upload"
 )
 
 type fixture struct {
-	api    *API
-	server *httptest.Server
-	dir    string
+	api     *API
+	server  *httptest.Server
+	dir     string
+	headers map[string]string
+	logs    *strings.Builder
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -34,10 +38,17 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(root, "uploads")
+	logs := &strings.Builder{}
+	sealer, err := keys.NewSealer(strings.Repeat("ab", keys.SecretBytes))
+	if err != nil {
+		t.Fatal(err)
+	}
 	api := &API{
+		Limiter: &queue.Limiter{Store: db, Limits: queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 500}, Now: time.Now},
+		Sealer:  sealer,
 		Store:   db,
 		Uploads: &upload.Service{Store: db, Dir: dir, MaxBytes: 64 << 10, TTL: time.Hour, Now: time.Now},
-		Log:     log.New(io.Discard, "", 0),
+		Log:     log.New(logs, "", 0),
 		Now:     time.Now,
 		Events:  EventSettings{Poll: 10 * time.Millisecond, Heartbeat: 50 * time.Millisecond, MaxStream: 10 * time.Second},
 	}
@@ -50,7 +61,7 @@ func newFixture(t *testing.T) *fixture {
 			t.Error(err)
 		}
 	})
-	return &fixture{api: api, server: server, dir: dir}
+	return &fixture{api: api, server: server, dir: dir, logs: logs}
 }
 
 func apk(t *testing.T) []byte {
@@ -70,6 +81,7 @@ func apk(t *testing.T) []byte {
 
 type reply struct {
 	StatusCode int
+	RetryAfter string
 	cookies    []*http.Cookie
 }
 
@@ -80,6 +92,9 @@ func (f *fixture) do(t *testing.T, method, path, token, contentType string, body
 	req, err := http.NewRequest(method, f.server.URL+path, body)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for name, value := range f.headers {
+		req.Header.Set(name, value)
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -98,7 +113,7 @@ func (f *fixture) do(t *testing.T, method, path, token, contentType string, body
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
-	return reply{StatusCode: resp.StatusCode, cookies: resp.Cookies()}, data
+	return reply{StatusCode: resp.StatusCode, RetryAfter: resp.Header.Get("Retry-After"), cookies: resp.Cookies()}, data
 }
 
 func (f *fixture) post(t *testing.T, token, field, filename string, content []byte) (reply, []byte) {
@@ -251,5 +266,97 @@ func TestRejectedUploads(t *testing.T) {
 	}
 	if n := f.stored(t); n != 0 {
 		t.Errorf("%d files left after rejected uploads", n)
+	}
+}
+
+const userKey = "sk-user-supplied-key-0123456789"
+
+func TestUserKeyIsSealedNeverEchoedOrLogged(t *testing.T) {
+	f := newFixture(t)
+	f.headers = map[string]string{modelKeyHeader: userKey}
+	resp, data := f.post(t, "", "file", "app.apk", apk(t))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("%d %s", resp.StatusCode, data)
+	}
+	var created createdView
+	if err := json.Unmarshal(data, &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.KeySource != store.KeyUser {
+		t.Fatalf("%+v", created)
+	}
+	if strings.Contains(string(data), userKey) || strings.Contains(f.logs.String(), userKey) {
+		t.Fatal("user key echoed or logged")
+	}
+	sealed, err := f.api.Store.TakeJobKey(context.Background(), created.JobID)
+	if err != nil || bytes.Contains(sealed, []byte(userKey)) {
+		t.Fatalf("stored key is not sealed: %v", err)
+	}
+	opened, err := f.api.Sealer.Open(sealed, created.JobID)
+	if err != nil || opened != userKey {
+		t.Fatalf("%q %v", opened, err)
+	}
+	_, jobData := f.do(t, http.MethodGet, "/api/jobs/"+created.JobID, created.OwnerToken, "", nil)
+	if strings.Contains(string(jobData), userKey) {
+		t.Fatal("job view contains the user key")
+	}
+}
+
+func TestInvalidOrUnsupportedUserKeyIsRejected(t *testing.T) {
+	f := newFixture(t)
+	f.headers = map[string]string{modelKeyHeader: "short"}
+	if resp, _ := f.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("short key: %d", resp.StatusCode)
+	}
+	f.headers = map[string]string{modelKeyHeader: userKey}
+	f.api.Sealer = nil
+	if resp, _ := f.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("sealer disabled: %d", resp.StatusCode)
+	}
+	if n := f.stored(t); n != 0 {
+		t.Errorf("%d files stored for rejected keys", n)
+	}
+}
+
+func TestPlatformKeyUploadsAreRateLimited(t *testing.T) {
+	f := newFixture(t)
+	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 1, OwnerDaily: 50, IPHourly: 500}
+	first := f.upload(t, "")
+	resp, data := f.post(t, first.OwnerToken, "file", "app.apk", apk(t))
+	if resp.StatusCode != http.StatusTooManyRequests || resp.RetryAfter == "" {
+		t.Fatalf("%d %q %s", resp.StatusCode, resp.RetryAfter, data)
+	}
+	if n := f.stored(t); n != 1 {
+		t.Fatalf("limited upload was stored: %d files", n)
+	}
+	f.headers = map[string]string{modelKeyHeader: userKey}
+	if resp, data := f.post(t, first.OwnerToken, "file", "app.apk", apk(t)); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("own-key upload limited: %d %s", resp.StatusCode, data)
+	}
+}
+
+func TestAddressLimitAndFullQueue(t *testing.T) {
+	f := newFixture(t)
+	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 2}
+	f.upload(t, "")
+	f.upload(t, "")
+	if resp, _ := f.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("third upload from one address: %d", resp.StatusCode)
+	}
+	f.api.TrustedIPHeader = "CF-Connecting-IP"
+	f.headers = map[string]string{"CF-Connecting-IP": "203.0.113.77"}
+	if resp, data := f.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("other address blocked: %d %s", resp.StatusCode, data)
+	}
+	f.headers = map[string]string{"CF-Connecting-IP": "not-an-address"}
+	if resp, _ := f.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("malformed forwarded address bypassed the limit: %d", resp.StatusCode)
+	}
+
+	full := newFixture(t)
+	full.api.Limiter.Limits = queue.Limits{MaxQueued: 1, OwnerActive: 50, OwnerDaily: 50, IPHourly: 500}
+	full.upload(t, "")
+	if resp, _ := full.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusServiceUnavailable || resp.RetryAfter == "" {
+		t.Fatalf("full queue: %d", resp.StatusCode)
 	}
 }

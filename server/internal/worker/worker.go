@@ -12,6 +12,7 @@ import (
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/finding"
+	"rea-anything/server/internal/keys"
 	"rea-anything/server/internal/redact"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
@@ -44,7 +45,9 @@ type Worker struct {
 	CPUs        float64
 	PIDs        int64
 	APIKey      string
-	Redactor    *redact.Redactor
+	Sealer      *keys.Sealer
+	UserLedger  *cost.Ledger
+	UserLimits  cost.Limits
 	Poll        time.Duration
 	Log         *log.Logger
 	Now         func() time.Time
@@ -54,10 +57,34 @@ func (w *Worker) command() []string {
 	return []string{"dsh", "--profile", "headless", "--patch", "/etc/runner/dsh.patch.yml", "--json", analysisTask}
 }
 
-func (w *Worker) spec(job store.Job, samplePath string) sandbox.Spec {
+type credentials struct {
+	key    string
+	ledger *cost.Ledger
+	limits cost.Limits
+}
+
+func (w *Worker) credentials(ctx context.Context, job store.Job) (credentials, error) {
+	if job.KeySource != store.KeyUser {
+		return credentials{key: w.APIKey, ledger: w.Ledger, limits: w.CostLimits}, nil
+	}
+	sealed, err := w.Store.TakeJobKey(ctx, job.ID)
+	if err != nil {
+		return credentials{}, err
+	}
+	if w.Sealer == nil || w.UserLedger == nil {
+		return credentials{}, errors.New("user keys are not enabled on this worker")
+	}
+	key, err := w.Sealer.Open(sealed, job.ID)
+	if err != nil {
+		return credentials{}, err
+	}
+	return credentials{key: key, ledger: w.UserLedger, limits: w.UserLimits}, nil
+}
+
+func (w *Worker) spec(job store.Job, samplePath, key string) sandbox.Spec {
 	return sandbox.Spec{
 		Name: "rea-job-" + job.ID, Image: w.Image, Command: w.command(),
-		Env:        []string{keyVariable + "=" + w.APIKey},
+		Env:        []string{keyVariable + "=" + key},
 		SamplePath: samplePath, SampleTarget: sampleTarget,
 		Network: w.Network, Runtime: w.Runtime,
 		MemoryBytes: w.MemoryBytes, CPUs: w.CPUs, PIDs: w.PIDs,
@@ -65,23 +92,28 @@ func (w *Worker) spec(job store.Job, samplePath string) sandbox.Spec {
 	}
 }
 
-func (w *Worker) clean(text string, redactions *int) string {
-	cleaned, found := w.Redactor.Text(text)
-	*redactions += found
+type scrubber struct {
+	redactor *redact.Redactor
+	found    int
+}
+
+func (s *scrubber) clean(text string) string {
+	cleaned, found := s.redactor.Text(text)
+	s.found += found
 	return cleaned
 }
 
-func (w *Worker) storeFinding(ctx context.Context, jobID string, count, redactions *int) func(finding.Finding) error {
+func (w *Worker) storeFinding(ctx context.Context, jobID string, count *int, scrub *scrubber) func(finding.Finding) error {
 	return func(parsed finding.Finding) error {
 		if *count >= maxFindings {
 			return nil
 		}
 		evidence := make([]store.Evidence, 0, len(parsed.Evidence))
 		for _, item := range parsed.Evidence {
-			evidence = append(evidence, store.Evidence{Source: w.clean(item.Source, redactions), Detail: w.clean(item.Detail, redactions)})
+			evidence = append(evidence, store.Evidence{Source: scrub.clean(item.Source), Detail: scrub.clean(item.Detail)})
 		}
 		_, err := w.Store.AddFinding(ctx, jobID, store.Finding{
-			Category: parsed.Category, Label: w.clean(parsed.Label, redactions), Summary: w.clean(parsed.Summary, redactions),
+			Category: parsed.Category, Label: scrub.clean(parsed.Label), Summary: scrub.clean(parsed.Summary),
 			Evidence: evidence, Confidence: parsed.Confidence, CreatedAt: w.Now(),
 		})
 		if err != nil {
@@ -118,7 +150,12 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 		w.Log.Printf("job %s: pricing unavailable: %v", job.ID, err)
 		return failed("model pricing could not be confirmed, so the analysis was not started")
 	}
-	meter, err := cost.NewMeter(job.ID, rates, w.CostLimits, w.Ledger, w.Now)
+	creds, err := w.credentials(ctx, job)
+	if err != nil {
+		w.Log.Printf("job %s: model key unavailable: %v", job.ID, err)
+		return failed("the supplied model key is no longer available")
+	}
+	meter, err := cost.NewMeter(job.ID, rates, creds.limits, creds.ledger, w.Now)
 	if errors.Is(err, cost.ErrTotalBudgetExceeded) {
 		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "the platform budget is exhausted"}
 	}
@@ -129,18 +166,19 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 
 	runCtx, cancel := context.WithTimeout(ctx, w.RunLimits.Timeout)
 	defer cancel()
-	stored, redactions := 0, 0
-	events := newCollector(w.storeFinding(context.WithoutCancel(ctx), job.ID, &stored, &redactions), func(steps int) {
+	stored := 0
+	scrub := &scrubber{redactor: redact.New(w.APIKey, creds.key)}
+	events := newCollector(w.storeFinding(context.WithoutCancel(ctx), job.ID, &stored, scrub), func(steps int) {
 		if err := w.Store.UpdateProgress(context.WithoutCancel(ctx), job.ID, steps, meter.Spent()); err != nil {
 			w.Log.Printf("job %s: progress not recorded: %v", job.ID, err)
 		}
 	})
 	var outcome dshrun.Outcome
 	var streamErr error
-	exit, runErr := w.Sandbox.Run(runCtx, w.spec(job, path), func(stdout io.Reader) {
+	exit, runErr := w.Sandbox.Run(runCtx, w.spec(job, path, creds.key), func(stdout io.Reader) {
 		outcome, streamErr = dshrun.Consume(stdout, meter, w.RunLimits, events.handle)
 	})
-	result := store.Result{Report: w.clean(events.report, &redactions), SpentUSD: meter.Spent(), Steps: outcome.Steps}
+	result := store.Result{Report: scrub.clean(events.report), SpentUSD: meter.Spent(), Steps: outcome.Steps}
 	switch {
 	case outcome.Status == dshrun.StatusFailed:
 		w.Log.Printf("job %s: run failed: %s", job.ID, outcome.Detail)
@@ -157,7 +195,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	default:
 		result.Status = store.StatusCompleted
 	}
-	w.Log.Printf("job %s: %s, %d steps, %d findings stored, %d rejected, %d redactions, $%.4f", job.ID, result.Status, result.Steps, stored, events.rejected, redactions, result.SpentUSD)
+	w.Log.Printf("job %s: %s, %d steps, %d findings stored, %d rejected, %d redactions, $%.4f", job.ID, result.Status, result.Steps, stored, events.rejected, scrub.found, result.SpentUSD)
 	return result
 }
 
@@ -174,8 +212,8 @@ func (w *Worker) Run(ctx context.Context) error {
 	if err := w.RunLimits.Validate(); err != nil {
 		return err
 	}
-	if w.APIKey == "" || w.Image == "" || w.Poll <= 0 || w.Redactor == nil {
-		return errors.New("worker needs an API key, a runner image, a poll interval and a redactor")
+	if w.APIKey == "" || w.Image == "" || w.Poll <= 0 {
+		return errors.New("worker needs an API key, a runner image and a poll interval")
 	}
 	for {
 		job, err := w.Store.ClaimNextJob(ctx, w.Now())

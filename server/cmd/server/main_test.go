@@ -65,7 +65,7 @@ func TestWorkerFailsStaleJobsOnStart(t *testing.T) {
 	if err := db.CreateUpload(setup, store.Upload{ID: "u", Owner: "o", SHA256: "s", Filename: "f", Kind: "apk", Size: 1, Path: "p", CreatedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateJob(setup, store.Job{ID: "j", UploadID: "u", Owner: "o", CreatedAt: now}); err != nil {
+	if err := db.CreateJob(setup, store.Job{ID: "j", UploadID: "u", Owner: "o", CreatedAt: now}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ClaimNextJob(setup, now); err != nil {
