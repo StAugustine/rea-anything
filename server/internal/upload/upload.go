@@ -1,0 +1,176 @@
+package upload
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+
+	"rea-anything/server/internal/store"
+)
+
+const (
+	KindAPK = "apk"
+
+	maxFilenameRunes  = 200
+	maxArchiveEntries = 200_000
+	fallbackFilename  = "upload"
+)
+
+var (
+	ErrTooLarge        = errors.New("upload exceeds the size limit")
+	ErrEmpty           = errors.New("upload is empty")
+	ErrUnsupportedType = errors.New("unsupported file type")
+)
+
+type Service struct {
+	Store    *store.Store
+	Dir      string
+	MaxBytes int64
+	TTL      time.Duration
+	Now      func() time.Time
+}
+
+func NewID() (string, error) {
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("generate id: %w", err)
+	}
+	return hex.EncodeToString(raw), nil
+}
+
+func DisplayName(name string) string {
+	name = strings.ReplaceAll(name, "\\", "/")
+	name = name[strings.LastIndex(name, "/")+1:]
+	cleaned := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == unicode.ReplacementChar {
+			return -1
+		}
+		return r
+	}, name)
+	cleaned = strings.TrimSpace(cleaned)
+	if runes := []rune(cleaned); len(runes) > maxFilenameRunes {
+		cleaned = string(runes[:maxFilenameRunes])
+	}
+	if cleaned == "" || cleaned == "." || cleaned == ".." {
+		return fallbackFilename
+	}
+	return cleaned
+}
+
+func detectKind(path string) (kind string, err error) {
+	archive, err := zip.OpenReader(path)
+	if err != nil {
+		return "", ErrUnsupportedType
+	}
+	defer func() { err = errors.Join(err, archive.Close()) }()
+	if len(archive.File) > maxArchiveEntries {
+		return "", ErrUnsupportedType
+	}
+	hasManifest, hasDex := false, false
+	for _, entry := range archive.File {
+		switch entry.Name {
+		case "AndroidManifest.xml":
+			hasManifest = true
+		case "classes.dex":
+			hasDex = true
+		}
+	}
+	if hasManifest && hasDex {
+		return KindAPK, nil
+	}
+	return "", ErrUnsupportedType
+}
+
+func (s *Service) spool(body io.Reader) (path, digest string, size int64, err error) {
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return "", "", 0, fmt.Errorf("prepare storage: %w", err)
+	}
+	file, err := os.CreateTemp(s.Dir, "incoming-*")
+	if err != nil {
+		return "", "", 0, fmt.Errorf("create upload file: %w", err)
+	}
+	hash := sha256.New()
+	size, copyErr := io.Copy(io.MultiWriter(file, hash), io.LimitReader(body, s.MaxBytes+1))
+	closeErr := file.Close()
+	switch {
+	case copyErr != nil:
+		err = fmt.Errorf("receive upload: %w", copyErr)
+	case closeErr != nil:
+		err = fmt.Errorf("store upload: %w", closeErr)
+	case size > s.MaxBytes:
+		err = ErrTooLarge
+	case size == 0:
+		err = ErrEmpty
+	}
+	if err != nil {
+		return "", "", 0, errors.Join(err, removeIfPresent(file.Name()))
+	}
+	return file.Name(), hex.EncodeToString(hash.Sum(nil)), size, nil
+}
+
+func removeIfPresent(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove %s: %w", filepath.Base(path), err)
+	}
+	return nil
+}
+
+func (s *Service) Receive(ctx context.Context, owner, filename string, body io.Reader) (store.Upload, error) {
+	temp, digest, size, err := s.spool(body)
+	if err != nil {
+		return store.Upload{}, err
+	}
+	kind, err := detectKind(temp)
+	if err != nil {
+		return store.Upload{}, errors.Join(err, removeIfPresent(temp))
+	}
+	id, err := NewID()
+	if err != nil {
+		return store.Upload{}, errors.Join(err, removeIfPresent(temp))
+	}
+	final := filepath.Join(s.Dir, id)
+	if err := os.Rename(temp, final); err != nil {
+		return store.Upload{}, errors.Join(fmt.Errorf("store upload: %w", err), removeIfPresent(temp))
+	}
+	now := s.Now()
+	record := store.Upload{
+		ID: id, Owner: owner, SHA256: digest, Filename: DisplayName(filename), Kind: kind,
+		Size: size, Path: final, CreatedAt: now, ExpiresAt: now.Add(s.TTL),
+	}
+	if err := s.Store.CreateUpload(ctx, record); err != nil {
+		return store.Upload{}, errors.Join(err, removeIfPresent(final))
+	}
+	return record, nil
+}
+
+func (s *Service) Sweep(ctx context.Context) (int, error) {
+	expired, err := s.Store.ExpiredUploads(ctx, s.Now())
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, item := range expired {
+		if filepath.Dir(item.Path) != filepath.Clean(s.Dir) {
+			return removed, fmt.Errorf("upload %s is stored outside the upload directory", item.ID)
+		}
+		if err := removeIfPresent(item.Path); err != nil {
+			return removed, err
+		}
+		if err := s.Store.MarkUploadDeleted(ctx, item.ID, s.Now()); err != nil {
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
+}

@@ -35,3 +35,6 @@
 - 2026-11-27 M3：`server/cmd/server`（`api`、`worker` 子命令，优雅退出；api 目前只有 `/healthz`，worker 启动时把遗留的 running 任务标为失败）与 `server/internal/store`（SQLite：uploads、jobs、findings；原子领取队首任务、排队位次、仅完成后且仅属主可公开、过期上传清单跳过仍在排队/运行的任务）
   - 依赖：`modernc.org/sqlite`（纯 Go，免 cgo，单二进制可静态构建）
   - 取舍：每任务花费记在 `jobs.spent_usd`；跨任务累计花费暂沿用 JSONL 账本（`cost.Ledger`），未迁入 SQLite
+- 2026-11-27 M3：上传 — `server/internal/upload`（流式落盘并计算 sha256、上限默认 100MB、仅接受根目录含 `AndroidManifest.xml` 与 `classes.dex` 的 ZIP、存储名用随机 id 不用用户文件名、目录 0700 文件 0600、默认 24 小时过期；worker 每分钟清理一次，不删仍在排队/运行任务的样本，也拒绝删除上传目录之外的路径）与 `server/internal/httpapi`（`POST /api/uploads` 上传即入队，`GET /api/jobs/{id}` 仅属主或已公开可见，其余一律 404）
+  - 身份：匿名属主令牌（32 字节随机数；HttpOnly + SameSite=Strict cookie，或 `Authorization: Bearer`），库里只存其 sha256。无账号体系
+  - 范围：目前只接受 APK，与 `mcp-gate` 白名单只放行 Android 工具一致；其他格式待后续扩展

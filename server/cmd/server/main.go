@@ -14,13 +14,18 @@ import (
 	"syscall"
 	"time"
 
+	"rea-anything/server/internal/httpapi"
 	"rea-anything/server/internal/store"
+	"rea-anything/server/internal/upload"
 )
 
 const (
 	shutdownGrace     = 10 * time.Second
 	readHeaderTimeout = 10 * time.Second
 	staleJobReason    = "worker restarted while the job was running"
+	sweepInterval     = time.Minute
+	defaultMaxUpload  = 100 << 20
+	defaultUploadTTL  = 24 * time.Hour
 )
 
 type command func(ctx context.Context, args []string, stderr io.Writer) error
@@ -60,8 +65,14 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	addr := flags.String("addr", "127.0.0.1:8080", "listen address")
 	dbPath := flags.String("db", "data/app.db", "SQLite database path")
+	uploadDir := flags.String("uploads", "data/uploads", "private directory for uploaded files")
+	maxUpload := flags.Int64("max-upload-bytes", defaultMaxUpload, "largest accepted upload")
+	uploadTTL := flags.Duration("upload-ttl", defaultUploadTTL, "how long an uploaded file is kept")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *maxUpload <= 0 || *uploadTTL <= 0 {
+		return errors.New("max-upload-bytes and upload-ttl must be positive")
 	}
 	db, err := store.Open(ctx, *dbPath)
 	if err != nil {
@@ -71,14 +82,24 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return errors.Join(fmt.Errorf("listen: %w", err), db.Close())
 	}
-	log.New(stderr, "", log.LstdFlags).Printf("api listening on %s", listener.Addr())
-	return errors.Join(serve(ctx, listener, newMux()), db.Close())
+	logger := log.New(stderr, "", log.LstdFlags)
+	api := &httpapi.API{
+		Store:   db,
+		Uploads: &upload.Service{Store: db, Dir: *uploadDir, MaxBytes: *maxUpload, TTL: *uploadTTL, Now: time.Now},
+		Log:     logger,
+		Now:     time.Now,
+	}
+	mux := newMux()
+	api.Routes(mux)
+	logger.Printf("api listening on %s", listener.Addr())
+	return errors.Join(serve(ctx, listener, mux), db.Close())
 }
 
 func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 	flags := flag.NewFlagSet("worker", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	dbPath := flags.String("db", "data/app.db", "SQLite database path")
+	uploadDir := flags.String("uploads", "data/uploads", "private directory for uploaded files")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -91,9 +112,29 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return errors.Join(err, db.Close())
 	}
-	log.New(stderr, "", log.LstdFlags).Printf("worker started, %d stale jobs marked failed", recovered)
-	<-ctx.Done()
+	logger := log.New(stderr, "", log.LstdFlags)
+	logger.Printf("worker started, %d stale jobs marked failed", recovered)
+	sweeper := &upload.Service{Store: db, Dir: *uploadDir, Now: time.Now}
+	sweepExpired(ctx, sweeper, logger, sweepInterval)
 	return db.Close()
+}
+
+func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logger, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		removed, err := uploads.Sweep(context.WithoutCancel(ctx))
+		if err != nil {
+			logger.Printf("sweep expired uploads: %v", err)
+		} else if removed > 0 {
+			logger.Printf("removed %d expired uploads", removed)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func dispatch(ctx context.Context, args []string, stderr io.Writer) error {
