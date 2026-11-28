@@ -437,3 +437,9 @@
   - **根因不在我们的分档**：我们给的 45 分钟时限和 40 分钟的工具超时都没用上，卡住的是 rea 内部的 `REA_GHIDRA_STARTUP_TIMEOUT_MS`（默认 330 秒，它的 README 写明大文件要调高）。之前的小样本最慢的一个 220 秒，一直没碰到这条线。M10 记的「8MB 以上一次都没跑过」的风险就是这个
   - 暴露的两个缺口：（1）三份原生程序的配置都要把这个期限调到与工具超时相称；（2）macOS 的 `.app` 目录里有 `Info.plist`，IPA 那套读法（名称、版本、权限说明、URL scheme）对它同样适用，现在只对 `Payload/*.app` 生效
   - 正在不调模型地实测：把期限放到 40 分钟、6GB 内存，Ghidra 分析这个文件到底要多久、吃多少内存
+- 2026-11-28 M13b：针对 macOS 包那次运行的两处修复（不调模型）
+  - **Ghidra 的启动期限**：三份原生程序的配置（elf、pe、macho）把 `REA_GHIDRA_STARTUP_TIMEOUT_MS` 设为 35 分钟。测试要求三层时限逐层嵌套：启动期限 < 工具调用超时（40 分钟）< 该类型最长的任务时限（60 分钟）
+  - 实测数据点（断网容器、2 核、6GB 上限、期限放宽后）：这个 19.8MB 的 Swift Mach-O，Ghidra 导入加自动分析用了 **460 秒，内存峰值 3.9GB**，得到 22217 个函数、65935 个字符串。也就是说它只比默认的 330 秒多 130 秒，之前是差一点没过线。按这个数，40MB 以内 45 分钟 / 6GB 的档位够用；8MB 以内 4GB 的那一档对接近 8MB 的 Swift 程序可能偏紧，没有数据
+  - **macOS 应用包的声明**：zip（或 tar）里恰好有一个顶层的 `xxx.app/Contents/Info.plist` 时，按 IPA 同样的办法生成发现，区别是主程序在 `Contents/MacOS/`、最低系统读 `LSMinimumSystemVersion`、描述文件叫 `embedded.provisionprofile`、签名里有应用沙盒时注明。嵌在别的 `.app` 里的辅助应用不算；`Info.plist` 读不了或主程序对不上时**不拒绝**这个包（它只是个普通压缩包，不像 IPA 是一种格式），只是不生成这些发现。补了 8 个 macOS 特有的隐私权限名
+  - 在真实样本上：Cicada 读出名称、1.10.1、要求 macOS 14.4、9 项隐私权限（麦克风、系统播放的声音、语音识别、本地网络、桌面 / 文稿 / 下载文件夹等）、有签名但签名里没有 entitlements；Caprine（Electron）读出 4 项权限、5 项 entitlements（含 `allow-jit`、`allow-unsigned-executable-memory`）、4 个内嵌框架——Electron 应用也因此多了这几条
+  - 下一步：重建镜像后重跑 macOS 包，看放宽期限后模型能不能读到代码

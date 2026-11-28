@@ -18,6 +18,7 @@
           REA_JADX_MCP_JAR: !!js process.env.REA_JADX_MCP_JAR
           JAVA_HOME: !!js process.env.JAVA_HOME
           GHIDRA_INSTALL_DIR: !!js process.env.GHIDRA_INSTALL_DIR
+          REA_GHIDRA_STARTUP_TIMEOUT_MS: "2100000"
           PATH: !!js process.env.PATH
           HOME: !!js process.env.HOME
         toolCallTimeoutMs: 2400000

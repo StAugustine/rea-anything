@@ -14,11 +14,16 @@ import (
 )
 
 const (
-	FormatIPA = "ipa"
+	FormatIPA    = "ipa"
+	FormatMacApp = "app"
 
 	ipaPayload             = "Payload"
 	ipaInfoName            = "Info.plist"
 	ipaProvisionName       = "embedded.mobileprovision"
+	macProvisionName       = "embedded.provisionprofile"
+	macContents            = "Contents"
+	macExecutables         = "MacOS"
+	maxBundleDepth         = 4
 	loadEncryptionInfo     = 0x21
 	loadEncryptionInfo64   = 0x2c
 	loadCodeSignature      = 0x1d
@@ -54,10 +59,19 @@ var usageMeanings = map[string]string{
 	"NSAppleMusicUsageDescription":                 "媒体资料库",
 	"NSSiriUsageDescription":                       "Siri",
 	"NFCReaderUsageDescription":                    "NFC",
+	"NSAudioCaptureUsageDescription":               "系统播放的声音",
+	"NSDesktopFolderUsageDescription":              "桌面文件夹",
+	"NSDocumentsFolderUsageDescription":            "文稿文件夹",
+	"NSDownloadsFolderUsageDescription":            "下载文件夹",
+	"NSNetworkVolumesUsageDescription":             "网络磁盘",
+	"NSRemovableVolumesUsageDescription":           "可移动磁盘",
+	"NSAppleEventsUsageDescription":                "控制其他应用",
+	"NSSystemAdministrationUsageDescription":       "系统管理",
 }
 
 type Bundle struct {
 	Directory     string   `json:"directory"`
+	Desktop       bool     `json:"desktop"`
 	Identifier    string   `json:"identifier"`
 	Name          string   `json:"name"`
 	Version       string   `json:"version"`
@@ -97,6 +111,9 @@ func texts(value any) []string {
 func (b *Bundle) readInfo(info map[string]any) {
 	b.Identifier, b.Version, b.Build = text(info, "CFBundleIdentifier"), text(info, "CFBundleShortVersionString"), text(info, "CFBundleVersion")
 	b.MinimumOS, b.Executable = text(info, "MinimumOSVersion"), text(info, "CFBundleExecutable")
+	if b.Desktop {
+		b.MinimumOS = text(info, "LSMinimumSystemVersion")
+	}
 	b.Name = text(info, "CFBundleDisplayName")
 	if b.Name == "" {
 		b.Name = text(info, "CFBundleName")
@@ -122,13 +139,13 @@ func (b *Bundle) readInfo(info map[string]any) {
 func (b *Bundle) readLayout(files []File) {
 	frameworks, extensions := map[string]bool{}, map[string]bool{}
 	for _, file := range files {
-		inside, found := strings.CutPrefix(file.Path, b.Directory+"/")
+		inside, found := strings.CutPrefix(file.Path, b.contents()+"/")
 		if !found {
 			continue
 		}
 		parts := strings.Split(inside, "/")
 		switch {
-		case inside == ipaProvisionName:
+		case inside == ipaProvisionName || inside == macProvisionName:
 			b.Provisioned = true
 		case len(parts) >= 2 && parts[0] == "Frameworks" && (strings.HasSuffix(parts[1], ".framework") || strings.HasSuffix(parts[1], ".dylib")):
 			frameworks[plain(parts[1])] = true
@@ -137,6 +154,20 @@ func (b *Bundle) readLayout(files []File) {
 		}
 	}
 	b.Frameworks, b.Extensions = sortedNames(frameworks), sortedNames(extensions)
+}
+
+func (b *Bundle) contents() string {
+	if b.Desktop {
+		return b.Directory + "/" + macContents
+	}
+	return b.Directory
+}
+
+func (b *Bundle) executablePath() string {
+	if b.Desktop {
+		return b.contents() + "/" + macExecutables + "/" + b.Executable
+	}
+	return b.contents() + "/" + b.Executable
 }
 
 func sortedNames(set map[string]bool) []string {
@@ -258,9 +289,13 @@ func usageNames(keys []string) []string {
 }
 
 func (b *Bundle) findings(encrypted bool) []Finding {
-	infoSource := b.Directory + "/" + ipaInfoName
-	identity := fmt.Sprintf("这是一个 iOS 应用包（IPA）：%s，包标识 %s，版本 %s（构建号 %s），要求 iOS %s 或更高，主程序是 %s。这些都是包自己的声明，没有核实。",
-		b.Name, b.Identifier, b.Version, b.Build, b.MinimumOS, b.Executable)
+	infoSource := b.contents() + "/" + ipaInfoName
+	form, system, unsigned := "iOS 应用包（IPA）", "iOS", "这样的包不能直接装到未越狱的设备上。"
+	if b.Desktop {
+		form, system, unsigned = "macOS 应用包（.app）", "macOS", "没有签名的应用，系统默认会拦下来。"
+	}
+	identity := fmt.Sprintf("这是一个 %s：%s，包标识 %s，版本 %s（构建号 %s），要求 %s %s 或更高，主程序是 %s。这些都是包自己的声明，没有核实。",
+		form, b.Name, b.Identifier, b.Version, b.Build, system, b.MinimumOS, b.Executable)
 	found := []Finding{{
 		Category: "identity", Label: clip(b.Name+" "+b.Version, labelRunes), Summary: clip(identity, summaryRunes),
 		Evidence:   []Evidence{{Source: clip(infoSource, sourceRunes), Detail: clip("CFBundleIdentifier: "+b.Identifier+"; CFBundleShortVersionString: "+b.Version+"; MinimumOSVersion: "+b.MinimumOS, summaryRunes)}},
@@ -278,8 +313,8 @@ func (b *Bundle) findings(encrypted bool) []Finding {
 	}
 	found = append(found, usage)
 	signature := Finding{Category: "signature", Label: "没有代码签名", Confidence: "observed",
-		Summary:  "主程序里没有代码签名，也就没有权限声明（entitlements）。这样的包不能直接装到未越狱的设备上。",
-		Evidence: []Evidence{{Source: clip(b.Directory+"/"+b.Executable, sourceRunes), Detail: "没有 LC_CODE_SIGNATURE 加载命令"}},
+		Summary:  "主程序里没有代码签名，也就没有权限声明（entitlements）。" + unsigned,
+		Evidence: []Evidence{{Source: clip(b.executablePath(), sourceRunes), Detail: "没有 LC_CODE_SIGNATURE 加载命令"}},
 	}
 	if b.Signed {
 		signature.Label = fmt.Sprintf("签名带 %d 项权限", len(b.Entitlements))
@@ -292,11 +327,17 @@ func (b *Bundle) findings(encrypted bool) []Finding {
 		if b.Debuggable {
 			summary += "其中 get-task-allow 为真，说明这是允许调试器附加的开发构建。"
 		}
-		if b.Provisioned {
+		switch {
+		case b.Provisioned && b.Desktop:
+			summary += "包里带有描述文件（embedded.provisionprofile），说明它用到了需要苹果单独授权的能力。"
+		case b.Provisioned:
 			summary += "包里带有描述文件（embedded.mobileprovision），是开发、测试或企业分发的包；App Store 下载的包没有这个文件。"
 		}
+		if b.Desktop && sandboxed(b.Entitlements) {
+			summary += "声明了应用沙盒（com.apple.security.app-sandbox）。"
+		}
 		signature.Summary = clip(summary, summaryRunes)
-		signature.Evidence = []Evidence{{Source: clip(b.Directory+"/"+b.Executable, sourceRunes), Detail: clip("LC_CODE_SIGNATURE 中的 entitlements："+strings.Join(b.Entitlements, ", "), summaryRunes)}}
+		signature.Evidence = []Evidence{{Source: clip(b.executablePath(), sourceRunes), Detail: clip("LC_CODE_SIGNATURE 中的 entitlements："+strings.Join(b.Entitlements, ", "), summaryRunes)}}
 	}
 	found = append(found, signature)
 	if len(b.Frameworks)+len(b.Extensions) > 0 {
@@ -310,7 +351,7 @@ func (b *Bundle) findings(encrypted bool) []Finding {
 		summary += "这次只分析主程序，没有分析它们的代码。"
 		found = append(found, Finding{
 			Category: "component", Label: fmt.Sprintf("%d 个框架与扩展", len(b.Frameworks)+len(b.Extensions)), Summary: clip(summary, summaryRunes),
-			Evidence:   []Evidence{{Source: clip(b.Directory, sourceRunes), Detail: clip(strings.Join(append(append([]string{}, b.Frameworks...), b.Extensions...), ", "), summaryRunes)}},
+			Evidence:   []Evidence{{Source: clip(b.contents(), sourceRunes), Detail: clip(strings.Join(append(append([]string{}, b.Frameworks...), b.Extensions...), ", "), summaryRunes)}},
 			Confidence: "observed",
 		})
 	}
@@ -335,36 +376,71 @@ func (b *Bundle) findings(encrypted bool) []Finding {
 		found = append(found, Finding{
 			Category: "packer", Label: "主程序已加密",
 			Summary:    "主程序的代码段是加密的（App Store 分发的应用都这样，只有在设备上运行时才解密）。代码本身读不到，这次只能分析包的元数据、加载命令和未加密的部分。",
-			Evidence:   []Evidence{{Source: clip(b.Directory+"/"+b.Executable, sourceRunes), Detail: "LC_ENCRYPTION_INFO 的 cryptid 不为 0"}},
+			Evidence:   []Evidence{{Source: clip(b.executablePath(), sourceRunes), Detail: "LC_ENCRYPTION_INFO 的 cryptid 不为 0"}},
 			Confidence: "observed",
 		})
 	}
 	return found
 }
 
-func bundleDirectory(files []File) string {
-	var candidates []string
-	for _, file := range files {
-		parts := strings.Split(file.Path, "/")
-		if len(parts) == 3 && parts[0] == ipaPayload && strings.HasSuffix(parts[1], ".app") && parts[2] == ipaInfoName {
-			candidates = append(candidates, path.Dir(file.Path))
+func sandboxed(entitlements []string) bool {
+	for _, entitlement := range entitlements {
+		if entitlement == "com.apple.security.app-sandbox" {
+			return true
 		}
 	}
-	if len(candidates) != 1 {
-		return ""
+	return false
+}
+
+func insideAnotherBundle(parts []string) bool {
+	for _, part := range parts {
+		if strings.HasSuffix(part, ".app") {
+			return true
+		}
 	}
-	return candidates[0]
+	return false
+}
+
+func bundleDirectory(files []File) (directory string, desktop bool) {
+	var phone, mac []string
+	for _, file := range files {
+		parts := strings.Split(file.Path, "/")
+		count := len(parts)
+		switch {
+		case count == 3 && parts[0] == ipaPayload && strings.HasSuffix(parts[1], ".app") && parts[2] == ipaInfoName:
+			phone = append(phone, path.Dir(file.Path))
+		case count >= 3 && count <= maxBundleDepth+2 && parts[count-1] == ipaInfoName && parts[count-2] == macContents &&
+			strings.HasSuffix(parts[count-3], ".app") && !insideAnotherBundle(parts[:count-3]):
+			mac = append(mac, strings.Join(parts[:count-2], "/"))
+		}
+	}
+	switch {
+	case len(phone) == 1 && len(mac) == 0:
+		return phone[0], false
+	case len(mac) == 1 && len(phone) == 0:
+		return mac[0], true
+	}
+	return "", false
 }
 
 func (e *extractor) describeBundle() error {
-	if e.manifest.Format != FormatZIP {
+	if e.manifest.Package != nil {
 		return nil
 	}
-	directory := bundleDirectory(e.manifest.Files)
+	directory, desktop := bundleDirectory(e.manifest.Files)
 	if directory == "" {
 		return nil
 	}
-	data, size, err := readCapped(filepath.Join(e.root, filepath.FromSlash(directory), ipaInfoName), plistMaxBytes)
+	err := e.describeBundleAt(directory, desktop)
+	if desktop && errors.Is(err, ErrBadPackage) {
+		return nil
+	}
+	return err
+}
+
+func (e *extractor) describeBundleAt(directory string, desktop bool) error {
+	bundle := &Bundle{Directory: directory, Desktop: desktop, Usage: []string{}, Schemes: []string{}, Background: []string{}, Entitlements: []string{}}
+	data, size, err := readCapped(filepath.Join(e.root, filepath.FromSlash(bundle.contents()), ipaInfoName), plistMaxBytes)
 	if err != nil {
 		return err
 	}
@@ -375,23 +451,26 @@ func (e *extractor) describeBundle() error {
 	if err != nil {
 		return errors.Join(ErrBadPackage, err)
 	}
-	bundle := &Bundle{Directory: directory, Usage: []string{}, Schemes: []string{}, Background: []string{}, Entitlements: []string{}}
 	bundle.readInfo(info)
 	if bundle.Identifier == "" || bundle.Executable == "" || strings.ContainsAny(bundle.Executable, "/\\") {
 		return fmt.Errorf("%w: Info.plist names no bundle identifier or executable", ErrBadPackage)
 	}
 	bundle.readLayout(e.manifest.Files)
-	if !e.seen[directory+"/"+bundle.Executable] {
+	if !e.seen[bundle.executablePath()] {
 		return fmt.Errorf("%w: the executable Info.plist names is not in the bundle", ErrBadPackage)
 	}
-	found, err := inspectSigning(filepath.Join(e.root, filepath.FromSlash(directory), bundle.Executable))
+	found, err := inspectSigning(filepath.Join(e.root, filepath.FromSlash(bundle.executablePath())))
 	if err != nil {
 		return err
 	}
 	bundle.readSigning(found)
+	format := FormatIPA
+	if desktop {
+		format = FormatMacApp
+	}
 	e.manifest.Package = &Package{
-		Format: FormatIPA, Name: bundle.Identifier, Version: bundle.Version, Depends: []string{}, Scripts: []Script{},
-		Bundle: bundle, Encrypted: found.encrypted, MainProgram: directory + "/" + bundle.Executable, Findings: bundle.findings(found.encrypted),
+		Format: format, Name: bundle.Identifier, Version: bundle.Version, Depends: []string{}, Scripts: []Script{},
+		Bundle: bundle, Encrypted: found.encrypted, MainProgram: bundle.executablePath(), Findings: bundle.findings(found.encrypted),
 	}
 	return nil
 }

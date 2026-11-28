@@ -326,6 +326,28 @@ func TestSupportLevelsOfTheDefaultDeploymentAreTheOnesWePublish(t *testing.T) {
 	}
 }
 
+func TestNativeProfilesLetTheDecompilerUseTheTimeTheToolCallAllows(t *testing.T) {
+	startup := regexp.MustCompile(`(?m)^\s*REA_GHIDRA_STARTUP_TIMEOUT_MS: "(\d+)"$`)
+	toolCall := regexp.MustCompile(`(?m)^\s*toolCallTimeoutMs: (\d+)$`)
+	for _, kind := range []string{"elf", "pe", "macho"} {
+		patch, err := os.ReadFile(filepath.Join(runnerProfiles(t), kind, toolPatch))
+		if err != nil {
+			t.Fatal(err)
+		}
+		deadline, call := startup.FindSubmatch(patch), toolCall.FindSubmatch(patch)
+		if deadline == nil || call == nil {
+			t.Fatalf("%s: the decompiler's startup deadline or the tool call timeout is not set", kind)
+		}
+		startupMS, _ := strconv.Atoi(string(deadline[1]))
+		callMS, _ := strconv.Atoi(string(call[1]))
+		p, _ := For(kind)
+		longest, _ := p.Budget(1 << 40)
+		if startupMS < 20*60*1000 || startupMS >= callMS || time.Duration(callMS)*time.Millisecond >= longest {
+			t.Errorf("%s: startup %dms, tool call %dms, longest job %s: each must fit inside the next", kind, startupMS, callMS, longest)
+		}
+	}
+}
+
 func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
 	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron", "ipa", "pkg"} {
 		if !IsArchive(kind) {

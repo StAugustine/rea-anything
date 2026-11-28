@@ -212,3 +212,80 @@ func TestAppBundleGoesThroughThePipelineWithItsMainProgramChosen(t *testing.T) {
 		t.Fatalf("prepared: %q", got)
 	}
 }
+
+func macBundle(program string, extra ...entry) []entry {
+	w := &plistWriter{}
+	top := w.dictionary(
+		w.text("CFBundleIdentifier"), w.text("org.example.desk"),
+		w.text("CFBundleName"), w.text("Desk"),
+		w.text("CFBundleShortVersionString"), w.text("4.0"),
+		w.text("CFBundleVersion"), w.text("400"),
+		w.text("LSMinimumSystemVersion"), w.text("13.0"),
+		w.text("MinimumOSVersion"), w.text("99.0"),
+		w.text("CFBundleExecutable"), w.text("Desk"),
+		w.text("NSMicrophoneUsageDescription"), w.text("to listen"),
+	)
+	return append([]entry{
+		{name: "Desk.app/Contents/Info.plist", body: string(w.bytes(top))},
+		{name: "Desk.app/Contents/MacOS/Desk", body: program},
+	}, extra...)
+}
+
+func TestDesktopAppBundleIsDescribedTheSameWayFromItsOwnLayout(t *testing.T) {
+	sandbox := `<plist><dict><key>com.apple.security.app-sandbox</key><true/><key>com.apple.security.device.audio-input</key><true/></dict></plist>`
+	manifest, out, err := extractBundle(t, macBundle(iosProgram(0, signatureBlob(sandbox)),
+		entry{name: "Desk.app/Contents/Frameworks/Sparkle.framework/Sparkle", body: machoBytes(64)},
+		entry{name: "Desk.app/Contents/Frameworks/Desk Helper.app/Contents/Info.plist", body: "not a plist"},
+		entry{name: "Desk.app/Contents/Frameworks/Desk Helper.app/Contents/MacOS/Desk Helper", body: machoBytes(64)},
+		entry{name: "Desk.app/Contents/PlugIns/Share.appex/Contents/MacOS/Share", body: machoBytes(64)},
+		entry{name: "Desk.app/Contents/embedded.provisionprofile", body: "profile"})...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := manifest.Package
+	if pkg == nil || pkg.Format != FormatMacApp || pkg.MainProgram != "Desk.app/Contents/MacOS/Desk" || !pkg.Bundle.Desktop || pkg.Bundle.MinimumOS != "13.0" ||
+		!pkg.Bundle.Signed || !pkg.Bundle.Provisioned || strings.Join(pkg.Bundle.Frameworks, ",") != "Sparkle.framework" || strings.Join(pkg.Bundle.Extensions, ",") != "Share.appex" {
+		t.Fatalf("%+v", pkg)
+	}
+	for category, expected := range map[string][]string{
+		"identity":   {"macOS 应用包", "org.example.desk", "macOS 13.0"},
+		"permission": {"麦克风"},
+		"signature":  {"com.apple.security.app-sandbox", "声明了应用沙盒", "embedded.provisionprofile"},
+		"component":  {"Sparkle.framework", "Share.appex"},
+	} {
+		finding := findingBy(t, pkg.Findings, category)
+		for _, want := range expected {
+			if !strings.Contains(finding.Summary, want) {
+				t.Errorf("%s lacks %q: %s", category, want, finding.Summary)
+			}
+		}
+		if strings.Contains(finding.Summary, "越狱") || strings.Contains(finding.Summary, "iOS") {
+			t.Errorf("%s talks about phones: %s", category, finding.Summary)
+		}
+	}
+	choice, err := Choose(out, manifest.Files)
+	if err != nil || choice.Primary.Path != pkg.MainProgram {
+		t.Fatalf("%+v %v", choice.Primary, err)
+	}
+	nested, _, err := extractBundle(t, append([]entry{{name: "release/v4/Desk.app/Contents/Info.plist", body: "x"}}, macBundle(iosProgram(0, nil))...)...)
+	if err != nil || nested.Package != nil {
+		t.Fatalf("two candidate bundles leave the archive undescribed: %+v %v", nested.Package, err)
+	}
+}
+
+func TestDesktopBundleThatCannotBeReadIsAnalyzedWithoutADescription(t *testing.T) {
+	for name, entries := range map[string][]entry{
+		"info is not a plist":      {{name: "Desk.app/Contents/Info.plist", body: "hello"}, {name: "Desk.app/Contents/MacOS/Desk", body: machoBytes(64)}},
+		"executable is elsewhere":  append(macBundle(iosProgram(0, nil))[:1], entry{name: "Desk.app/Contents/MacOS/Other", body: machoBytes(64)}),
+		"executable is not mach-o": macBundle("#!/bin/sh\nexec ./real\n", entry{name: "Desk.app/Contents/MacOS/real", body: machoBytes(64)}),
+	} {
+		manifest, out, err := extractBundle(t, entries...)
+		if err != nil || manifest.Package != nil {
+			t.Errorf("%s: %+v %v", name, manifest.Package, err)
+			continue
+		}
+		if _, err := Choose(out, manifest.Files); err != nil {
+			t.Errorf("%s: the program in it is still analyzed: %v", name, err)
+		}
+	}
+}
