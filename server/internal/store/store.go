@@ -438,13 +438,6 @@ type Listing struct {
 	Categories []string
 }
 
-type Report struct {
-	ID        int64
-	JobID     string
-	Reason    string
-	CreatedAt time.Time
-}
-
 func (s *Store) list(ctx context.Context, action, where, order string, args ...any) (listings []Listing, err error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT j.id, j.status, j.visibility, j.overview, j.created_at, j.finished_at, u.kind, u.size,
@@ -587,29 +580,4 @@ func (s *Store) Restore(ctx context.Context, id string) (sha256 string, err erro
 		return err
 	})
 	return sha256, err
-}
-
-func (s *Store) AddReport(ctx context.Context, jobID, reason string, at time.Time) error {
-	result, err := s.db.ExecContext(ctx,
-		`INSERT INTO reports (job_id, reason, created_at) SELECT id, ?, ? FROM jobs WHERE id = ? AND visibility = ?`,
-		reason, millis(at), jobID, VisibilityPublic)
-	return expectOneRow(result, err, "add report", ErrNotFound)
-}
-
-func (s *Store) Reports(ctx context.Context, limit int) (reports []Report, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, job_id, reason, created_at FROM reports ORDER BY id DESC LIMIT ?`, limit)
-	if err != nil {
-		return nil, fmt.Errorf("list reports: %w", err)
-	}
-	defer func() { err = errors.Join(err, rows.Close()) }()
-	for rows.Next() {
-		var item Report
-		var created int64
-		if err := rows.Scan(&item.ID, &item.JobID, &item.Reason, &created); err != nil {
-			return nil, fmt.Errorf("list reports: %w", err)
-		}
-		item.CreatedAt = fromMillis(created)
-		reports = append(reports, item)
-	}
-	return reports, rows.Err()
 }

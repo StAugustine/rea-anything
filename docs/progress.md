@@ -159,3 +159,6 @@
 - 2026-11-28 M8：举报入口改为 GitHub — 报告页底部的站内表单换成一个链接，指向 `REPORT_URL/issues/new?template=report.yml&report-url=<本报告地址>`；`REPORT_URL` 必须是 `https://主机/属主/仓库` 形式，否则不显示入口，web 启动时打一行告警（`web/src/instrumentation.ts`）。compose 里由 `REA_REPORT_URL` 传入；报告地址用 `SITE_URL` 拼
   - 验证（本机 api + web，手工标成公开的任务）：配置后页面里的链接带上了模板名和编码过的报告地址；不配置时没有入口，日志里有告警
   - `tools/e2e.sh` 增加「report link」一段，并默认设置 `REA_SITE_URL` 与 `REA_REPORT_URL`；这一段还断言站内举报接口已经不存在（下一项移除）
+- 2026-11-28 M8：移除站内举报 — 删掉 `POST /api/jobs/{id}/reports`、举报的限流、`store.AddReport` / `Reports` 与 `server reports` 命令；`server takedown` / `restore` 保留。`reports` 表留在建表语句里不再写入（老库里可能有旧行，删除任务时仍会一并清掉）
+  - 测试：接口与命令都断言已不存在；`tools/e2e.sh` 里对应的那条断言现在成立
+  - 根治上一轮只修了一处的偶发失败：`httpapi` 测试夹具的时钟改成严格递增，两次上传不会再落在同一毫秒（这次是 `TestStreamFollowsJobFromQueueToCompletion` 撞上）。生产行为没变：同一毫秒到达的两个任务仍按 id 排先后

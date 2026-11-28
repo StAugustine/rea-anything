@@ -89,7 +89,6 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/jobs/{id}", a.deleteJob)
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
 	mux.HandleFunc("POST /api/jobs/{id}/visibility", a.setVisibility)
-	mux.HandleFunc("POST /api/jobs/{id}/reports", a.reportJob)
 	mux.HandleFunc("GET /api/public", a.listPublic)
 	mux.HandleFunc("GET /api/mine", a.listMine)
 	mux.HandleFunc("GET /api/queue", a.queueDepth)

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func newFixture(t *testing.T) *fixture {
 		Store:   db,
 		Uploads: &upload.Service{Store: db, Dir: dir, MaxBytes: 64 << 10, TTL: time.Hour, Now: time.Now},
 		Log:     log.New(logs, "", 0),
-		Now:     time.Now,
+		Now:     strictlyIncreasingClock(),
 		Events:  EventSettings{Poll: 10 * time.Millisecond, Heartbeat: 50 * time.Millisecond, MaxStream: 10 * time.Second},
 	}
 	mux := http.NewServeMux()
@@ -62,6 +63,21 @@ func newFixture(t *testing.T) *fixture {
 		}
 	})
 	return &fixture{api: api, server: server, dir: dir, logs: logs}
+}
+
+func strictlyIncreasingClock() func() time.Time {
+	var mu sync.Mutex
+	var last time.Time
+	return func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		now := time.Now()
+		if !now.After(last.Add(time.Millisecond)) {
+			now = last.Add(2 * time.Millisecond)
+		}
+		last = now
+		return now
+	}
 }
 
 func apk(t *testing.T) []byte {
@@ -195,8 +211,6 @@ func TestUploadIssuesOwnerAndQueuesJob(t *testing.T) {
 func TestSecondUploadReusesOwnerAndQueuesBehind(t *testing.T) {
 	f := newFixture(t)
 	first := f.upload(t, "")
-	arrival := time.Now().Add(time.Second)
-	f.api.Now = func() time.Time { return arrival }
 	second := f.upload(t, first.OwnerToken)
 	if second.OwnerToken != "" {
 		t.Fatalf("token reissued: %+v", second)
@@ -467,28 +481,16 @@ func TestPublicAndOwnListings(t *testing.T) {
 	}
 }
 
-func TestReportsAndTakedown(t *testing.T) {
+func TestTakedownHidesAndBlocksRepublishing(t *testing.T) {
 	f := newFixture(t)
 	created := f.upload(t, "")
 	path := "/api/jobs/" + created.JobID
-	if resp, _ := f.postJSON(t, path+"/reports", "", `{"reason":"this exposes my company"}`); resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("report on private job: %d", resp.StatusCode)
-	}
 	f.finish(t, created.JobID)
 	if resp, _ := f.postJSON(t, path+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
 		t.Fatal(resp.StatusCode)
 	}
-	for _, bad := range []string{`{"reason":"hm"}`, `{"reason":"` + strings.Repeat("x", 1001) + `"}`, `{}`, `[]`} {
-		if resp, _ := f.postJSON(t, path+"/reports", "", bad); resp.StatusCode != http.StatusBadRequest {
-			t.Errorf("%.30s: %d", bad, resp.StatusCode)
-		}
-	}
-	if resp, data := f.postJSON(t, path+"/reports", "", `{"reason":"this exposes my company\u0000 secrets"}`); resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("%d %s", resp.StatusCode, data)
-	}
-	reports, err := f.api.Store.Reports(context.Background(), 10)
-	if err != nil || len(reports) != 1 || reports[0].Reason != "this exposes my company secrets" {
-		t.Fatalf("%+v %v", reports, err)
+	if resp, _ := f.postJSON(t, path+"/reports", "", `{"reason":"on-site reports moved to GitHub"}`); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("on-site report endpoint still answers: %d", resp.StatusCode)
 	}
 	if _, err := f.api.Store.Takedown(context.Background(), created.JobID, time.Now()); err != nil {
 		t.Fatal(err)
@@ -503,24 +505,6 @@ func TestReportsAndTakedown(t *testing.T) {
 	var mine jobView
 	if err := json.Unmarshal(data, &mine); err != nil || !mine.TakenDown {
 		t.Fatalf("%s %v", data, err)
-	}
-}
-
-func TestReportsAreRateLimitedByAddress(t *testing.T) {
-	f := newFixture(t)
-	created := f.upload(t, "")
-	f.finish(t, created.JobID)
-	if resp, _ := f.postJSON(t, "/api/jobs/"+created.JobID+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
-		t.Fatal(resp.StatusCode)
-	}
-	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 3}
-	last := 0
-	for range 4 {
-		resp, _ := f.postJSON(t, "/api/jobs/"+created.JobID+"/reports", "", `{"reason":"same complaint again"}`)
-		last = resp.StatusCode
-	}
-	if last != http.StatusTooManyRequests {
-		t.Fatalf("report flood allowed: %d", last)
 	}
 }
 

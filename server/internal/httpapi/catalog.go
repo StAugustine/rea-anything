@@ -6,12 +6,8 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
-	"rea-anything/server/internal/queue"
 	"rea-anything/server/internal/store"
 )
 
@@ -19,8 +15,6 @@ const (
 	defaultListLimit = 24
 	maxListLimit     = 60
 	maxRequestBody   = 8 << 10
-	maxReasonRunes   = 1000
-	minReasonRunes   = 5
 )
 
 type listingView struct {
@@ -144,60 +138,6 @@ func (a *API) setVisibility(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.getJob(w, r)
-}
-
-func cleanReason(reason string) (string, bool) {
-	if !utf8.ValidString(reason) {
-		return "", false
-	}
-	cleaned := strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' {
-			return -1
-		}
-		return r
-	}, reason))
-	count := utf8.RuneCountInString(cleaned)
-	return cleaned, count >= minReasonRunes && count <= maxReasonRunes
-}
-
-func (a *API) reportJob(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Reason string `json:"reason"`
-	}
-	if err := decodeBody(w, r, &body); err != nil {
-		a.fail(w, http.StatusBadRequest, `expected {"reason": "..."}`)
-		return
-	}
-	reason, ok := cleanReason(body.Reason)
-	if !ok {
-		a.fail(w, http.StatusBadRequest, "please describe the problem in 5 to 1000 characters")
-		return
-	}
-	clientIP := a.clientIP(r)
-	var limited *queue.LimitedError
-	if err := a.Limiter.CheckReport(r.Context(), clientIP); errors.As(err, &limited) {
-		w.Header().Set("Retry-After", strconv.Itoa(int(limited.RetryAfter.Seconds())))
-		a.fail(w, http.StatusTooManyRequests, limited.Reason)
-		return
-	} else if err != nil {
-		a.Log.Printf("report rate check: %v", err)
-		a.fail(w, http.StatusInternalServerError, "the report could not be recorded")
-		return
-	}
-	err := a.Store.AddReport(r.Context(), r.PathValue("id"), reason, a.Now())
-	if errors.Is(err, store.ErrNotFound) {
-		a.fail(w, http.StatusNotFound, "job not found")
-		return
-	}
-	if err != nil {
-		a.Log.Printf("add report: %v", err)
-		a.fail(w, http.StatusInternalServerError, "the report could not be recorded")
-		return
-	}
-	if err := a.Limiter.RecordReport(r.Context(), clientIP); err != nil {
-		a.Log.Printf("record rate event: %v", err)
-	}
-	a.respond(w, http.StatusAccepted, map[string]string{"status": "received"})
 }
 
 func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {

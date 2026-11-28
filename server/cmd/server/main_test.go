@@ -131,8 +131,8 @@ func TestTakedownCommand(t *testing.T) {
 	if err := dispatch(ctx, []string{"takedown", "-db", path, "-job", "j"}, &stderr); err != nil {
 		t.Fatal(err)
 	}
-	if err := dispatch(ctx, []string{"reports", "-db", path}, &stderr); err != nil {
-		t.Fatal(err)
+	if err := dispatch(ctx, []string{"reports", "-db", path}, &stderr); err == nil {
+		t.Error("the removed reports command still runs")
 	}
 	db, err = store.Open(ctx, path)
 	if err != nil {

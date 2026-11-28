@@ -35,7 +35,6 @@
 ### 现有工具
 
 ```
-server reports  -db <app.db> [-limit 50]   # 列出最近的举报（时间、任务 id、理由）
 server takedown -db <app.db> -job <id>     # 下架：该样本（按 sha256）的所有报告改回私有，且之后都不能公开
 server restore  -db <app.db> -job <id>     # 撤销下架：解除该样本的限制；报告保持私有，由属主自己重新公开
 ```
@@ -59,7 +58,7 @@ server restore  -db <app.db> -job <id>     # 撤销下架：解除该样本的�
 
 ### 上线前要补的
 
-- **通知**：举报现在只写进数据库，没有任何提醒，得有人主动跑 `server reports` 才看得到。要接邮件或 webhook。
+- **通知**：举报走 GitHub Issues，由 GitHub 的通知提醒维护者；站内不再收举报。
 - **状态**：举报没有"已处理"标记，处理过的还会列出来。
 - **缓存清理**：下架后要调 Cloudflare 清对应 URL。
 - **处理记录**：目前没有地方记，建议加一张表而不是另开文档。

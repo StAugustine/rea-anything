@@ -403,7 +403,7 @@ func complete(t *testing.T, s *Store, at time.Time) string {
 	return job.ID
 }
 
-func TestListingsReportsAndTakedown(t *testing.T) {
+func TestListingsAndTakedown(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
 	seedUpload(t, s, "u1", base.Add(time.Hour))
@@ -446,16 +446,6 @@ func TestListingsReportsAndTakedown(t *testing.T) {
 		t.Fatalf("%+v %v", other, err)
 	}
 
-	if err := s.AddReport(ctx, "private", "bad", base); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("report on private job: %v", err)
-	}
-	if err := s.AddReport(ctx, "new", "contains my data", base); err != nil {
-		t.Fatal(err)
-	}
-	reports, err := s.Reports(ctx, 10)
-	if err != nil || len(reports) != 1 || reports[0].JobID != "new" || reports[0].Reason != "contains my data" {
-		t.Fatalf("%+v %v", reports, err)
-	}
 	if sha256, err := s.Takedown(ctx, "new", base); err != nil || sha256 != "abc" {
 		t.Fatalf("%q %v", sha256, err)
 	}
@@ -507,7 +497,7 @@ func TestDeleteJobRemovesEverythingTheOwnerStored(t *testing.T) {
 	if err := s.SetVisibility(ctx, "j1", "owner-a", VisibilityPublic); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddReport(ctx, "j1", "reason", base); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO reports (job_id, reason, created_at) VALUES ('j1', 'kept from before reports moved to GitHub', 0)`); err != nil {
 		t.Fatal(err)
 	}
 

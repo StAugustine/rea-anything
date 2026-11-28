@@ -153,25 +153,3 @@ func TestRecordedSubjectsDoNotContainTheAddress(t *testing.T) {
 		t.Fatalf("subject %q", subject)
 	}
 }
-
-func TestReportLimitIsSeparateFromUploadsAndQueue(t *testing.T) {
-	l, _ := newLimiter(t, Limits{MaxQueued: 1, OwnerActive: 5, OwnerDaily: 50, IPHourly: 2})
-	ctx := context.Background()
-	addJob(t, l, "a")
-	const ip = "203.0.113.40"
-	for range 2 {
-		if err := l.CheckReport(ctx, ip); err != nil {
-			t.Fatalf("report blocked by a full queue or early: %v", err)
-		}
-		if err := l.RecordReport(ctx, ip); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := l.CheckReport(ctx, ip); !limited(err) {
-		t.Fatalf("third report allowed: %v", err)
-	}
-	fromIP, err := l.Store.EventsSince(ctx, ipSubject(ip), l.Now().Add(-time.Hour))
-	if err != nil || fromIP != 0 {
-		t.Fatalf("reports consumed the upload quota: %d %v", fromIP, err)
-	}
-}

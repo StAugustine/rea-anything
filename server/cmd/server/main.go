@@ -41,7 +41,7 @@ const (
 type command func(ctx context.Context, args []string, stderr io.Writer) error
 
 func commands() map[string]command {
-	return map[string]command{"api": runAPI, "worker": runWorker, "reports": runReports,
+	return map[string]command{"api": runAPI, "worker": runWorker,
 		"takedown": moderate("takedown", "every job for sample %s is now private and cannot be published", takedown),
 		"restore":  moderate("restore", "sample %s may be published again; its jobs stay private until their owners publish them", restore),
 	}
@@ -78,30 +78,6 @@ func takedown(ctx context.Context, db *store.Store, jobID string) (string, error
 
 func restore(ctx context.Context, db *store.Store, jobID string) (string, error) {
 	return db.Restore(ctx, jobID)
-}
-
-func runReports(ctx context.Context, args []string, stderr io.Writer) error {
-	flags := flag.NewFlagSet("reports", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	dbPath := flags.String("db", "data/app.db", "SQLite database path")
-	limit := flags.Int("limit", 50, "most recent reports to show")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	db, err := store.Open(ctx, *dbPath)
-	if err != nil {
-		return err
-	}
-	reports, err := db.Reports(ctx, *limit)
-	if err != nil {
-		return errors.Join(err, db.Close())
-	}
-	out := log.New(stderr, "", 0)
-	for _, report := range reports {
-		out.Printf("%s  job %s  %q", report.CreatedAt.Format(time.RFC3339), report.JobID, report.Reason)
-	}
-	out.Printf("%d reports", len(reports))
-	return db.Close()
 }
 
 func newMux() *http.ServeMux {
@@ -317,11 +293,11 @@ func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logg
 
 func dispatch(ctx context.Context, args []string, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: server <api|worker|reports|takedown|restore> [flags]")
+		return errors.New("usage: server <api|worker|takedown|restore> [flags]")
 	}
 	run, ok := commands()[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown command %q, want api, worker, reports, takedown or restore", args[0])
+		return fmt.Errorf("unknown command %q, want api, worker, takedown or restore", args[0])
 	}
 	return run(ctx, args[1:], stderr)
 }
