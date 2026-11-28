@@ -100,7 +100,7 @@
 
 验收：`tools/check.sh` 通过；`tools/e2e.sh` 里验证报告页的举报链接指向配置的仓库并带上报告地址；gitleaks 扫描全历史无命中。**把仓库设为公开由用户自己操作，循环不做。**
 
-## M9 多格式的地基
+## M9 多格式的地基 ✅ 已完成
 - [x] spike（不调模型）：用 `tools/fetch-samples.sh` 取 ELF、PE、Mach-O、Electron、jar 各一个开源样本，在现有镜像里跑 rea 的 `inspect-artifact` / `inspect` / `decompile` 等静态命令，把每种格式实际可用的工具、输出结构、耗时、内存写进 `docs/spike.md`
 - [x] `samples.lock` + `tools/fetch-samples.sh`（下载、校验 sha256、失败即退出）
 - [x] 上传按文件内容识别类型（魔数与结构，不看扩展名），`kind` 扩成枚举；不认识的类型在上传时拒绝并说明支持什么
@@ -109,7 +109,7 @@
 - [x] 解包后选主程序的规则（按类型与大小打分），选择结果作为一条 finding 写出来
 - [x] finding 分类扩展到非 Android：导入的系统接口、签名与公证、自启动与持久化、安装脚本、打包器与加壳；`mcp-findings`、`server/internal/finding`、前端分组三处同步，测试保证三处一致
 - [x] 识别加壳、强混淆、加密的包，在报告顶部如实提示「结果有限」及原因
-- [ ] `tools/e2e-formats.sh`：按 `samples.lock` 对每种已支持格式跑一遍端到端，可用 `--only <kind>` 单跑
+- [x] `tools/e2e-formats.sh`：按 `samples.lock` 对每种已支持格式跑一遍端到端，可用 `--only <kind>` 单跑
 
 验收：`tools/check.sh` 通过；`tools/e2e.sh <apk>` 仍通过（APK 走新的分派路径）；解包工具对一组恶意构造的压缩包（炸弹、穿越、符号链接）全部拒绝。
 

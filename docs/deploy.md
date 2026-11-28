@@ -76,6 +76,7 @@
   2. （未做）下架和取消公开时调 Cloudflare API 清掉对应 URL。否则下架后边缘最多还会再吐 5 分钟。
   3. （已做）可缓存的页面不含属主信息：公开报告的 HTML 永远按匿名视角渲染（不带文件名、不带「仅自己 / 公开」和删除按钮），属主的控件由浏览器再请求一次 `/api/jobs/{id}` 后补上。所以缓存键不需要带 `rea_owner` cookie，属主拿到边缘缓存的页面也能正常操作。`x-rea-view` 请求头由 proxy 每次覆盖，客户端伪造无效。
 - SSE（`/api/jobs/{id}/events`）经 Cloudflare 可以用，但要确认不被缓冲。Cloudflare 对空闲连接 100 秒断开，现有事件流每 15 秒发一次心跳，够用。
+- 上传目前经过 Next 的转发，Next 会把请求体整个缓冲在内存里，默认超过 10MB 就截断（表现为 500）。`web/next.config.ts` 已把上限提到 128MB，代价是每个进行中的上传占 web 进程一份等大的内存。生产上应让边缘代理把 `/api/*` 直接转给 api，不经过 web；M14 把上限提到 500MB 之前必须这样做。
 - 上传上限 100MB，Cloudflare 免费版单请求上限正好 100MB，没有余量。要么把产品上限定在 95MB，要么上传走不经代理的子域名（会暴露源站 IP，不推荐）。
 - 限流：应用层已有（每属主同时 1 个、每天 3 个，每 IP 每小时 10 个，队列上限 50）。Cloudflare 再加一层对 `POST /api/uploads` 的速率规则。客户端 IP 的取法：web 以 `--import ./forwarded.mjs` 启动，把自己看到的对端地址追加到 `X-Forwarded-For` 末尾（Next 的转发本身不追加，客户端自带的值会原样透传）；api 只在 TCP 对端属于 `-trusted-proxies` 时才读 `-trusted-ip-header`（默认 `X-Forwarded-For`），从右往左跳过可信代理，取第一个不可信地址。compose 里可信代理只有 web 的固定地址（`REA_WEB_ADDRESS`），不是整个网段——网关也在网段里，信任整段会让伪造的头生效。生产上在 web 前面每加一层代理（Caddy、Cloudflare），都要把它的出口地址或网段加进 `-trusted-proxies`，否则所有人会共用那层代理的 IP。
 - 分享图里的中文字形要从 web 服务器访问 Google Fonts；生产上改成把字体文件打进镜像，去掉这条出网依赖。

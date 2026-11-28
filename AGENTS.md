@@ -78,6 +78,7 @@
 ├── tools/e2e.sh      # 端到端验收：`tools/e2e.sh <apk>`，需要 ZENMUX_API_KEY 和已构建的 rea-runner 镜像
 ├── samples.lock      # 测试样本清单：类型、文件名、sha256、许可证、下载地址、用途（制表符分隔）；样本下载到被忽略的 samples/
 ├── tools/fetch-samples.sh  # 按 samples.lock 下载并校验，`--only <kind>` 只取一种
+├── tools/e2e-formats.sh  # 按 samples.lock 对每种格式跑一遍：已接入的做完整分析，只认得出的核对识别结果；`--only <kind>` 单跑且要求该格式已接入
 ├── tools/audit-history.sh  # 历史审计：密钥、样本、大文件，推送前自动运行
 └── deploy/           # 部署配置
 ```
