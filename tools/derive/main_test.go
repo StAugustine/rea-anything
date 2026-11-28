@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -61,5 +63,40 @@ func TestUsageErrors(t *testing.T) {
 		if err := run(args); err == nil {
 			t.Errorf("%v accepted", args)
 		}
+	}
+}
+
+func TestPlantedArchiveIsReproducibleAndCarriesEveryPlantedValue(t *testing.T) {
+	var first, second bytes.Buffer
+	if err := buildPlantedASAR(&first); err != nil {
+		t.Fatal(err)
+	}
+	if err := buildPlantedASAR(&second); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(first.Bytes(), second.Bytes()) || first.Len() < 1024 {
+		t.Fatalf("two builds differ or the archive is empty: %d %d", first.Len(), second.Len())
+	}
+	data := first.Bytes()
+	headerBytes := int(binary.LittleEndian.Uint32(data[12:]))
+	var header struct {
+		Files map[string]json.RawMessage `json:"files"`
+	}
+	if err := json.Unmarshal(data[16:16+headerBytes], &header); err != nil || len(header.Files) != 6 {
+		t.Fatalf("%v %v", header.Files, err)
+	}
+	seen := map[string]bool{}
+	for _, item := range plantedValues() {
+		if item.Value == "" || seen[item.Value] || !bytes.Contains(data, []byte(item.Value)) {
+			t.Errorf("%s is missing from the archive, empty or duplicated", item.Kind)
+		}
+		seen[item.Value] = true
+	}
+	var listed bytes.Buffer
+	if err := runPlanted([]string{"-values"}, &listed); err != nil || strings.Count(listed.String(), "\n") != len(plantedValues()) {
+		t.Fatalf("%q %v", listed.String(), err)
+	}
+	if err := runPlanted(nil, &listed); err == nil {
+		t.Fatal("ran without an output path")
 	}
 }

@@ -56,8 +56,11 @@ func buildXAPK(out io.Writer, apk io.Reader, manifest xapkManifest) error {
 }
 
 func run(args []string) (err error) {
+	if len(args) > 0 && args[0] == "planted-asar" {
+		return runPlanted(args[1:], os.Stdout)
+	}
 	if len(args) == 0 || args[0] != "xapk" {
-		return errors.New("usage: derive xapk -apk FILE -out FILE -package NAME -name NAME -version-code N -version-name V")
+		return errors.New("usage: derive xapk -apk FILE -out FILE -package NAME -name NAME -version-code N -version-name V | derive planted-asar -out FILE")
 	}
 	flags := flag.NewFlagSet("xapk", flag.ContinueOnError)
 	apkPath := flags.String("apk", "", "base APK to wrap")

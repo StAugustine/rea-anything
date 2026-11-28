@@ -39,6 +39,9 @@ derive() {
       go -C "$root/tools/derive" run . xapk -apk "$root/samples/apk/org.woheller69.level_35.apk" -out "$2" \
         -package org.woheller69.level -name Level -version-code 35 -version-name 3.5
       ;;
+    planted-asar)
+      go -C "$root/tools/derive" run . planted-asar -out "$2"
+      ;;
     *) return 1 ;;
   esac
 }
