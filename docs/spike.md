@@ -164,3 +164,65 @@ go build -o /tmp/meter ./server/cmd/meter
 - 模型按约定边分析边调用 `emit_finding`，没有攒到最后，适合驱动实时地图。
 - 加了发现流后步数与上下文明显增长（6 步 → 17 步，总 token 约 3.6 万 → 约 80 万），但绝大部分是缓存读，费用只到 $0.022。token 上限要按"含缓存"来定，默认 300 万够用。
 - `tool_call` 事件里已带 `emit_finding` 的完整入参，后端既可以读 `/out/findings.jsonl`，也可以直接从事件流取；以 `mcp-findings` 校验过的 JSONL 为准。
+
+# M9 多格式 spike
+
+2026-11-28，同一镜像（rea-agents 6.10.1、Ghidra 12.2、jadx-headless-mcp 0.7.1），本机 macOS arm64 上的 linux/arm64 容器。未调用模型，花费 $0.00。
+
+样本按 `samples.lock` 下载。每条命令是一个独立容器：断网、只读根、去掉全部 capability、非 root、4GB 内存（禁 swap）、2 CPU、512 进程。耗时是含容器启动的墙钟时间，内存是 cgroup 的 `memory.peak`。
+
+## 原生可执行文件：ELF、PE、Mach-O
+
+内置检查不需要外部引擎，每条约 1 秒、150–240MB：
+
+| 命令 | ELF | PE | Mach-O | 输出 |
+| --- | --- | --- | --- | --- |
+| `inspect-artifact` | ✓ | ✓ | ✓ | 6–7KB：格式、架构、观察 |
+| `inspect-binary-hardening` | ✓ | ✓ | ✓ | 约 5KB：PIE、NX、canary、RELRO、签名等加固标志 |
+| `inspect-byte-entropy` | ✓ | ✓ | ✓ | 12–30KB：整体与分块熵，可用来判断加壳 |
+| `inspect-native-exports` | ✓ | ✓ | — | 约 2KB：导出表 |
+| `inspect-native-initializers` | ✓ | — | ✓ | 3–4KB：初始化与终结函数 |
+| `inspect-elf-dependencies`、`inspect-elf-notes` | ✓ | | | 依赖库与符号版本；note 段（38KB） |
+| `inspect-pe-imports`、`inspect-pe-resources`、`inspect-pe-certificates`、`inspect-pe-load-config` | | ✓ | | 导入表（27KB）、资源、Authenticode 证书表、TLS 回调与加载配置 |
+| `trace-dylib-resolution` | | | ✓ | 5KB：dyld 加载路径解析 |
+| `inspect-binary-layout` | ✗ | ✗ | ✗ | 需要 pwntools，镜像里没有，返回错误 |
+
+Ghidra 的命令（`--provider ghidra`）三种格式都能用，但**每次 CLI 调用都从头做一遍自动分析**：
+
+| 样本 | 大小 | 函数 / 字符串 | `analyze`、`search`、`decompile`、`function`、`procedure-references` 每次 | 内存峰值 |
+| --- | --- | --- | --- | --- |
+| ELF（x86-64，静态链接） | 2.3MB | 1670 / 2779 | 约 230–240 秒 | 1.5–1.6GB |
+| PE（x86-64） | 1.0MB | 1248 / 1914 | 约 55–60 秒 | 1.4–1.5GB |
+| Mach-O（arm64） | 0.8MB | 1701 / 2054 | 约 28–32 秒 | 1.3–1.4GB |
+
+- `analyze` 返回概览（段、函数数、字符串数），`search` 按字符串或函数名查，`decompile <地址>` 返回伪代码，`function <地址>` 返回一个函数的完整分析（18KB），`procedure-references` 给出入向或出向引用。
+- 函数要用 Ghidra 清单里实际存在的名字或地址来指：Mach-O 的入口在清单里没有 `_main` 这个名字，`decompile _main` 报「未知的函数」，换成 `search --kind procedures main` 查到的地址才行。
+- `--snapshot` 不能省掉重新分析：同一个容器里带上快照文件连续调用，每次仍是 28–29 秒。
+- 耗时与文件大小不成比例，静态链接的 ELF 比另外两个慢 4–8 倍。
+
+## jar
+
+- `inspect-artifact` 可用（1 秒，521KB）：把 jar 当 ZIP 列出成员并识别根 manifest。
+- JADX 一族的命令（`inspect-android-package`、`search-android-classes`、`inspect-android-class`）与 `analyze` 对 jar 一律返回 `capability_unavailable`。rea 的 JADX provider 只接受 APK，**现有镜像里没有办法反编译 jar 里的类**。
+
+## Electron（zip 里的 `.app`，内含 `app.asar`）
+
+- 对 zip 本身：`inspect-artifact` 可用（3 秒，320KB）；`analyze-javascript-application` 拒绝，它只接受目录或 `.asar`。
+- `extract-artifact <zip> --output-root <不存在的目录>`：8 秒，解出 255MB。
+- 对解出的 `app.asar`：默认的完整性策略会失败（`artifact_integrity_mismatch`：asar 声明的摘要与解包后的原生模块不符，打包工具签名时常见）；加 `--integrity-policy record-and-continue` 后成功。
+- `analyze-javascript-application` 的完整输出有 **259MB**，必须用 `--detail summary --evidence_output <文件>`，再用 `inspect-analysis-view` 或 `inspect-evidence-bundle` 分页看。
+- `inspect-desktop-application <解出的 .app 目录>`：1 秒，100KB，识别运行时。
+- 解包加分析整段的内存峰值 1.9GB。
+
+## 镜像里缺的
+
+- 没有 `unzip`、`jq`、`file`；解包只能靠 rea 的 `extract-artifact` 或自己写的工具。
+- 没有 pwntools（`inspect-binary-layout`）、Apktool、YARA、Binwalk、Rizin。
+
+## 对后续里程碑的影响
+
+1. **M10 原生程序的可行性取决于 MCP 会话能不能复用一次 Ghidra 分析。** CLI 每次调用都重做分析；如果 MCP 模式也是这样，一个 2MB 的静态 ELF 每次工具调用要 4 分钟，10 分钟的任务时限里只够两三次，做不出 5 条有依据的发现。M10 的第一件事是在 MCP 模式下实测同一个会话里的第二次调用耗时。不能复用的话，方案是：先用内置检查（导入、导出、加固、熵、依赖、证书、资源）出发现，Ghidra 只留给少数几次定向反编译，并按文件大小放宽时限。
+2. **内置检查足够支撑不依赖 Ghidra 的发现**：导入的系统接口、签名、加固、依赖、初始化函数、熵（加壳提示）都是 1 秒级。
+3. **jar（M12）在现有镜像里做不了类级别的分析**，与计划里「复用 JADX」的假设不符。要么给镜像加一个能读 jar 的反编译路径并核实它是纯静态的，要么只做成员清单与 manifest 级别的发现并如实提示。
+4. **Electron（M12）可行**，但要先解包取出 `app.asar`，放宽完整性策略并把这一点作为发现写出来，输出必须走摘要与分页。
+5. **内存**：Ghidra 约 1.6GB，Electron 约 1.9GB，现有 4GB 上限够用；压缩包解到 tmpfs 会占内存额度，255MB 的解包结果要算进去。
