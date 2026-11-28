@@ -133,7 +133,7 @@
   align-items: center;
   gap: 8px;
   min-height: 40px;
-  max-width: 190px;
+  max-width: min(180px, 17%);
   padding: 0 14px;
   border-radius: 999px;
   background: var(--card);
@@ -181,7 +181,7 @@
   .node {
     min-height: 32px;
     padding: 0 10px;
-    max-width: 150px;
+    max-width: 46%;
     font-size: 12px;
   }
 

@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { applyLive, countGroups, matchesFilter, parseEvent, type LiveState } from "./live";
+import type { Finding } from "./types";
+
+function finding(seq: number, category: Finding["category"]): Finding {
+  return { seq, category, label: `f${seq}`, summary: "s", evidence: [{ source: "x" }], confidence: "observed", time: "2026-11-28T00:00:00Z" };
+}
+
+const queued: LiveState = { status: "queued", queuePosition: 2, steps: 0, findings: [] };
+
+describe("applyLive", () => {
+  it("tracks queue position, status and steps", () => {
+    const running = applyLive(queued, { kind: "status", data: { status: "running", queue_position: 0, steps: 3, spent_usd: 0.01 } });
+    expect(running).toMatchObject({ status: "running", queuePosition: 0, steps: 3 });
+    expect(queued.status).toBe("queued");
+  });
+
+  it("appends findings in sequence order and ignores replays", () => {
+    let state = applyLive(queued, { kind: "finding", data: finding(2, "network") });
+    state = applyLive(state, { kind: "finding", data: finding(1, "identity") });
+    const again = applyLive(state, { kind: "finding", data: finding(2, "network") });
+    expect(state.findings.map((item) => item.seq)).toEqual([1, 2]);
+    expect(again).toBe(state);
+  });
+});
+
+describe("parseEvent", () => {
+  it("accepts well-formed payloads", () => {
+    expect(parseEvent("status", '{"status":"running","queue_position":0,"steps":1,"spent_usd":0}')?.kind).toBe("status");
+    expect(parseEvent("finding", JSON.stringify(finding(1, "risk")))?.kind).toBe("finding");
+  });
+
+  it("rejects malformed payloads", () => {
+    expect(parseEvent("status", "not json")).toBeUndefined();
+    expect(parseEvent("status", '{"status":5}')).toBeUndefined();
+    expect(parseEvent("finding", '{"seq":"1","label":"x"}')).toBeUndefined();
+    expect(parseEvent("finding", "null")).toBeUndefined();
+  });
+});
+
+describe("groups", () => {
+  it("counts findings per map group and filters them", () => {
+    const list = [finding(1, "identity"), finding(2, "network"), finding(3, "third_party"), finding(4, "permission"), finding(5, "risk")];
+    expect(countGroups(list)).toEqual({ own: 1, third: 2, perm: 1, risk: 1 });
+    expect(list.filter((item) => matchesFilter(item, "third")).map((item) => item.seq)).toEqual([2, 3]);
+    expect(list.filter((item) => matchesFilter(item, "all"))).toHaveLength(5);
+  });
+});

@@ -1,0 +1,18 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { LiveJob } from "@/components/LiveJob";
+import { loadJob } from "@/lib/server-api";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "分析中",
+  robots: { index: false },
+};
+
+export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const job = await loadJob(id, true);
+  if (!job) notFound();
+  return <LiveJob initial={job} />;
+}

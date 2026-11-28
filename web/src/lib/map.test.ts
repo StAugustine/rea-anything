@@ -49,7 +49,7 @@ describe("layout", () => {
       for (let b = a + 1; b < points.length; b += 1) {
         const second = points[b];
         if (!second) throw new Error("missing point");
-        const apart = Math.abs(first.x - second.x) >= 16 || Math.abs(first.y - second.y) >= 8;
+        const apart = Math.abs(first.x - second.x) >= 17 || Math.abs(first.y - second.y) >= 8;
         expect(apart, `${JSON.stringify(first)} overlaps ${JSON.stringify(second)}`).toBe(true);
       }
     }
