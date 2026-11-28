@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, fetchJob, setVisibility } from "@/lib/api";
+import { exportFilename, toExport, toMarkdown } from "@/lib/export";
 import { formatBytes, formatDate, initialOf, limitedResultTitle, platformOf, reportLimitations, stoppedReason } from "@/lib/format";
 import { buildLenses, inLens, type LensId } from "@/lib/lenses";
 import { toMapNodes } from "@/lib/nodes";
@@ -67,6 +68,16 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
     setBusy(false);
   }
 
+  function save(kind: "md" | "json") {
+    const body = kind === "md" ? toMarkdown(job) : `${JSON.stringify(toExport(job), null, 2)}\n`;
+    const url = URL.createObjectURL(new Blob([body], { type: kind === "md" ? "text/markdown;charset=utf-8" : "application/json;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = exportFilename(job, kind);
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -92,6 +103,12 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
           ) : null}
           <button type="button" className={siteStyles.buttonDark} onClick={() => void copyLink()}>
             复制分享链接
+          </button>
+          <button type="button" className={siteStyles.buttonQuiet} onClick={() => save("md")}>
+            下载 Markdown
+          </button>
+          <button type="button" className={siteStyles.buttonQuiet} onClick={() => save("json")}>
+            下载 JSON
           </button>
           {job.mine ? <DeleteJob jobId={job.id} name={name} onDeleted={() => router.replace("/mine")} /> : null}
         </div>
