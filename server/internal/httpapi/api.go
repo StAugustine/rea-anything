@@ -51,6 +51,7 @@ type createdView struct {
 	KeySource  string     `json:"key_source"`
 	Upload     uploadView `json:"upload"`
 	OwnerToken string     `json:"owner_token,omitempty"`
+	Reused     bool       `json:"reused,omitempty"`
 }
 
 type jobUploadView struct {
@@ -259,7 +260,43 @@ func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
 	a.enqueue(w, r, saved, owner, userKey, issued, &request)
 }
 
+const rerunParameter = "rerun"
+
+func (a *API) reuse(w http.ResponseWriter, r *http.Request, saved store.Upload, owner, userKey, issued string) bool {
+	if r.URL.Query().Get(rerunParameter) == "1" {
+		return false
+	}
+	earlier, err := a.Store.ReusableJob(r.Context(), owner, saved.SHA256)
+	if errors.Is(err, store.ErrNotFound) {
+		return false
+	}
+	if err != nil {
+		a.Log.Printf("find earlier job: %v", err)
+		return false
+	}
+	job, err := a.Store.GetJob(r.Context(), earlier)
+	if err != nil {
+		a.Log.Printf("load earlier job: %v", err)
+		return false
+	}
+	wantsOwnKey, usesOwnKey := userKey != "", job.KeySource == store.KeyUser
+	if job.Status != store.StatusCompleted && wantsOwnKey != usesOwnKey {
+		return false
+	}
+	if err := a.Uploads.Discard(r.Context(), saved); err != nil {
+		a.Log.Printf("discard duplicate upload: %v", err)
+	}
+	a.respond(w, http.StatusOK, createdView{
+		JobID: earlier, OwnerToken: issued, Reused: true,
+		Upload: uploadView{SHA256: saved.SHA256, Filename: saved.Filename, Kind: saved.Kind, Size: saved.Size, ExpiresAt: saved.ExpiresAt.UTC()},
+	})
+	return true
+}
+
 func (a *API) enqueue(w http.ResponseWriter, r *http.Request, saved store.Upload, owner, userKey, issued string, record *queue.Request) {
+	if a.reuse(w, r, saved, owner, userKey, issued) {
+		return
+	}
 	jobID, err := upload.NewID()
 	if err != nil {
 		a.Log.Printf("enqueue job: %v", err)

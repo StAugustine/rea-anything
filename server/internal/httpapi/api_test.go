@@ -136,6 +136,11 @@ func (f *fixture) do(t *testing.T, method, path, token, contentType string, body
 
 func (f *fixture) post(t *testing.T, token, field, filename string, content []byte) (reply, []byte) {
 	t.Helper()
+	return f.postTo(t, "/api/uploads", token, field, filename, content)
+}
+
+func (f *fixture) postTo(t *testing.T, path, token, field, filename string, content []byte) (reply, []byte) {
+	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	if err := form.WriteField("note", "ignored"); err != nil {
@@ -151,12 +156,12 @@ func (f *fixture) post(t *testing.T, token, field, filename string, content []by
 	if err := form.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return f.do(t, http.MethodPost, "/api/uploads", token, form.FormDataContentType(), &body)
+	return f.do(t, http.MethodPost, path, token, form.FormDataContentType(), &body)
 }
 
 func (f *fixture) upload(t *testing.T, token string) createdView {
 	t.Helper()
-	resp, data := f.post(t, token, "file", "app.apk", apk(t))
+	resp, data := f.postTo(t, "/api/uploads?rerun=1", token, "file", "app.apk", apk(t))
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("%d %s", resp.StatusCode, data)
 	}

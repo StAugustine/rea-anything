@@ -189,3 +189,67 @@ func TestQueuedJobIsToldRoughlyHowLongItWillWait(t *testing.T) {
 		t.Fatalf("two lanes must shorten the estimate: %d then %d", waitFourth, halved)
 	}
 }
+
+func TestSameFileFromTheSameOwnerReturnsTheEarlierJobUnlessARerunIsAsked(t *testing.T) {
+	f := newFixture(t)
+	if f.headers == nil {
+		f.headers = map[string]string{}
+	}
+	first := f.upload(t, "")
+	token := first.OwnerToken
+	f.finish(t, first.JobID)
+	post := func(token, path string) (reply, createdView) {
+		resp, data := f.postTo(t, path, token, "file", "app.apk", apk(t))
+		var created createdView
+		if err := json.Unmarshal(data, &created); err != nil {
+			t.Fatalf("%s: %v", data, err)
+		}
+		return resp, created
+	}
+	resp, again := post(token, "/api/uploads")
+	if resp.StatusCode != http.StatusOK || !again.Reused || again.JobID != first.JobID || again.Upload.SHA256 != first.Upload.SHA256 {
+		t.Fatalf("%d %+v", resp.StatusCode, again)
+	}
+	if n := f.stored(t); n != 1 {
+		t.Fatalf("the duplicate file was kept: %d files", n)
+	}
+	resp, forced := post(token, "/api/uploads?rerun=1")
+	if resp.StatusCode != http.StatusCreated || forced.Reused || forced.JobID == first.JobID {
+		t.Fatalf("a rerun must queue a new job: %d %+v", resp.StatusCode, forced)
+	}
+	resp, pending := post(token, "/api/uploads")
+	if resp.StatusCode != http.StatusOK || pending.JobID != forced.JobID {
+		t.Fatalf("the newest job for this file is the one still queued: %d %+v", resp.StatusCode, pending)
+	}
+	resp, stranger := post("", "/api/uploads")
+	if resp.StatusCode != http.StatusCreated || stranger.Reused || stranger.JobID == first.JobID || stranger.JobID == forced.JobID {
+		t.Fatalf("another owner never receives someone else's job: %d %+v", resp.StatusCode, stranger)
+	}
+	f.api.Uploads.PartBytes = 1 << 20
+	data := apk(t)
+	_, begun := f.begin(t, token, "again.apk", len(data))
+	if resp, _ := f.part(t, token, begun.UploadID, 0, data); resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+	resp, body := f.do(t, http.MethodPost, "/api/uploads/sessions/"+begun.UploadID+"/complete", token, "", nil)
+	var viaParts createdView
+	if err := json.Unmarshal(body, &viaParts); err != nil || resp.StatusCode != http.StatusOK || !viaParts.Reused || viaParts.JobID != forced.JobID {
+		t.Fatalf("an upload in parts is matched the same way: %d %s %v", resp.StatusCode, body, err)
+	}
+}
+
+func TestFailedJobIsNotHandedBackAsAResult(t *testing.T) {
+	f := newFixture(t)
+	first := f.upload(t, "")
+	if _, err := f.api.Store.ClaimNextJob(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.FinishJob(context.Background(), first.JobID, store.Result{Status: store.StatusFailed, Error: "x"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	resp, data := f.post(t, first.OwnerToken, "file", "app.apk", apk(t))
+	var again createdView
+	if err := json.Unmarshal(data, &again); err != nil || resp.StatusCode != http.StatusCreated || again.Reused || again.JobID == first.JobID {
+		t.Fatalf("%d %s %v", resp.StatusCode, data, err)
+	}
+}

@@ -20,6 +20,22 @@ export class ApiError extends Error {
 
 interface Created {
   job_id: string;
+  reused?: boolean;
+}
+
+export interface Submitted {
+  jobId: string;
+  reused: boolean;
+}
+
+export interface SubmitOptions {
+  onProgress?: ProgressListener;
+  store?: ResumeStore | undefined;
+  rerun?: boolean;
+}
+
+function submitted(created: Created): Submitted {
+  return { jobId: created.job_id, reused: created.reused === true };
 }
 
 async function parse<T>(response: Response): Promise<T> {
@@ -127,7 +143,7 @@ function retryable(error: unknown): boolean {
   return !(error instanceof ApiError) || error.status >= 500 || error.status === 400;
 }
 
-async function uploadInParts(file: File, modelKey: string, onProgress: ProgressListener | undefined, store: ResumeStore | undefined): Promise<string> {
+async function uploadInParts(file: File, modelKey: string, onProgress: ProgressListener | undefined, store: ResumeStore | undefined, rerun: boolean): Promise<Submitted> {
   const session = await openSession(file, modelKey, store);
   onProgress?.(session.received, file.size);
   let failures = 0;
@@ -147,9 +163,9 @@ async function uploadInParts(file: File, modelKey: string, onProgress: ProgressL
     onProgress?.(session.received, file.size);
   }
   const created = await parse<Created>(
-    await fetch(`/api/uploads/sessions/${encodeURIComponent(session.upload_id)}/complete`, { method: "POST", headers: keyHeaders(modelKey) }),
+    await fetch(`/api/uploads/sessions/${encodeURIComponent(session.upload_id)}/complete${rerun ? "?rerun=1" : ""}`, { method: "POST", headers: keyHeaders(modelKey) }),
   ).finally(() => store?.removeItem(resumeKey(file)));
-  return created.job_id;
+  return submitted(created);
 }
 
 function browserStore(): ResumeStore | undefined {
@@ -160,12 +176,19 @@ function browserStore(): ResumeStore | undefined {
   }
 }
 
-export async function uploadFile(file: File, modelKey: string, onProgress?: ProgressListener, store: ResumeStore | undefined = browserStore()): Promise<string> {
-  if (file.size > singleRequestBytes) return uploadInParts(file, modelKey, onProgress, store);
+export async function submitFile(file: File, modelKey: string, options: SubmitOptions = {}): Promise<Submitted> {
+  const store = "store" in options ? options.store : browserStore();
+  const rerun = options.rerun === true;
+  if (file.size > singleRequestBytes) return uploadInParts(file, modelKey, options.onProgress, store, rerun);
   const form = new FormData();
   form.append("file", file);
-  const created = await parse<Created>(await fetch("/api/uploads", { method: "POST", body: form, headers: keyHeaders(modelKey) }));
-  return created.job_id;
+  return submitted(await parse<Created>(await fetch(rerun ? "/api/uploads?rerun=1" : "/api/uploads", { method: "POST", body: form, headers: keyHeaders(modelKey) })));
+}
+
+export async function uploadFile(file: File, modelKey: string, onProgress?: ProgressListener, store: ResumeStore | undefined = browserStore()): Promise<string> {
+  const options: SubmitOptions = { store };
+  if (onProgress) options.onProgress = onProgress;
+  return (await submitFile(file, modelKey, options)).jobId;
 }
 
 export async function fetchJob(id: string): Promise<Job> {

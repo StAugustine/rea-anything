@@ -371,6 +371,22 @@ func (s *Store) FailRunningJobs(ctx context.Context, reason string, now time.Tim
 	return result.RowsAffected()
 }
 
+func (s *Store) ReusableJob(ctx context.Context, owner, sha256 string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT j.id FROM jobs j JOIN uploads u ON u.id = j.upload_id
+		 WHERE j.owner = ? AND u.sha256 = ? AND j.status IN (?, ?, ?)
+		 ORDER BY j.created_at DESC, j.id DESC LIMIT 1`,
+		owner, sha256, StatusCompleted, StatusQueued, StatusRunning).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("find earlier job: %w", err)
+	}
+	return id, nil
+}
+
 func (s *Store) TypicalRunSeconds(ctx context.Context, recent int) (seconds float64, err error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT finished_at - started_at FROM jobs WHERE status = ? AND started_at IS NOT NULL AND finished_at IS NOT NULL AND finished_at >= started_at

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, singleRequestBytes, uploadFile, type ResumeStore } from "./api";
+import { ApiError, singleRequestBytes, submitFile, uploadFile, type ResumeStore } from "./api";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -40,7 +40,7 @@ function stub(server: Server) {
       const method = init?.method ?? "GET";
       server.calls.push(`${method} ${input}`);
       if (method === "POST" && input === "/api/uploads/sessions") return Response.json(view(server), { status: 201 });
-      if (method === "POST" && input.endsWith("/complete")) {
+      if (method === "POST" && input.includes("/complete")) {
         return server.received === server.size ? Response.json({ job_id: "job-1" }, { status: 201 }) : Response.json({ error: "upload is not complete" }, { status: 409 });
       }
       if (method === "GET") return server.sessionGone ? Response.json({ error: "upload session not found" }, { status: 404 }) : Response.json(view(server));
@@ -155,5 +155,24 @@ describe("uploadFile in parts", () => {
     });
     await uploadFile(bigFile(size), "sk-user-key-0123456789", undefined, memoryStore());
     expect(keyed).toEqual(["POST /api/uploads/sessions", `POST /api/uploads/sessions/${"a".repeat(32)}/complete`]);
+  });
+
+  it("reports an earlier result for the same file and asks for a rerun only when told to", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string) => {
+        calls.push(input);
+        return input.includes("rerun=1") ? Response.json({ job_id: "new" }, { status: 201 }) : Response.json({ job_id: "old", reused: true });
+      }),
+    );
+    const small = new File(["0123456789"], "small.apk");
+    expect(await submitFile(small, "", { store: memoryStore() })).toEqual({ jobId: "old", reused: true });
+    expect(await submitFile(small, "", { store: memoryStore(), rerun: true })).toEqual({ jobId: "new", reused: false });
+    expect(calls).toEqual(["/api/uploads", "/api/uploads?rerun=1"]);
+    const server = fakeServer(size, part);
+    stub(server);
+    await submitFile(bigFile(size), "", { store: memoryStore(), rerun: true });
+    expect(server.calls.at(-1)).toBe(`POST /api/uploads/sessions/${"a".repeat(32)}/complete?rerun=1`);
   });
 });

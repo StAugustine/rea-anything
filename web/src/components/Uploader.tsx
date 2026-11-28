@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { defaultMaxUploadBytes, fetchIntake, uploadErrorText, uploadFile, type Intake } from "@/lib/api";
+import { defaultMaxUploadBytes, fetchIntake, submitFile, uploadErrorText, type Intake } from "@/lib/api";
 import { acceptedText, formatBytes } from "@/lib/format";
 import styles from "@/app/home.module.css";
 import { siteStyles } from "./Site";
@@ -27,6 +27,7 @@ export function Uploader() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<number | undefined>(undefined);
   const [error, setError] = useState("");
+  const [earlier, setEarlier] = useState<{ jobId: string; file: File } | undefined>(undefined);
   const [intake, setIntake] = useState<Intake>();
   const depth = intake?.queued;
   const maxBytes = intake?.maxUploadBytes ?? defaultMaxUploadBytes;
@@ -45,8 +46,9 @@ export function Uploader() {
     };
   }, []);
 
-  async function start(file: File) {
+  async function start(file: File, rerun = false) {
     if (busy) return;
+    setEarlier(undefined);
     if (file.size > maxBytes) {
       setError(`文件太大了，目前最大 ${formatBytes(maxBytes)}。`);
       return;
@@ -58,8 +60,17 @@ export function Uploader() {
     setBusy(true);
     setError("");
     try {
-      const jobId = await uploadFile(file, mode === "own" ? modelKey.trim() : "", (done, total) => setSent(total > 0 ? Math.floor((done / total) * 100) : undefined));
-      router.push(`/jobs/${jobId}`);
+      const result = await submitFile(file, mode === "own" ? modelKey.trim() : "", {
+        rerun,
+        onProgress: (done, total) => setSent(total > 0 ? Math.floor((done / total) * 100) : undefined),
+      });
+      if (result.reused) {
+        setEarlier({ jobId: result.jobId, file });
+        setBusy(false);
+        setSent(undefined);
+        return;
+      }
+      router.push(`/jobs/${result.jobId}`);
     } catch (failure) {
       setError(uploadErrorText(failure));
       setBusy(false);
@@ -131,6 +142,19 @@ export function Uploader() {
         <p className={styles.error} role="alert">
           {error}
         </p>
+      ) : null}
+      {earlier ? (
+        <div className={styles.earlier} role="status">
+          <span>这个文件你之前传过，已经有一份分析了。</span>
+          <span className={styles.earlierActions}>
+            <Link className={siteStyles.buttonDark} href={`/jobs/${earlier.jobId}`}>
+              看那一份
+            </Link>
+            <button type="button" className={styles.earlierAgain} onClick={() => void start(earlier.file, true)}>
+              重新分析一遍
+            </button>
+          </span>
+        </div>
       ) : null}
     </>
   );

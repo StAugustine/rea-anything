@@ -287,3 +287,34 @@
     padding-top: 72px;
   }
 }
+
+.earlier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--notice);
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.earlierActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.earlierAgain {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
