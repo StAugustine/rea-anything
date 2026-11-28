@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"rea-anything/server/internal/backup"
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/filekind"
@@ -39,6 +40,7 @@ const (
 	pricingTimeout    = 30 * time.Second
 	keyVariable       = "ZENMUX_API_KEY"
 	sealVariable      = "REA_KEY_SEAL_SECRET"
+	backupKeyVariable = "REA_BACKUP_KEY"
 	userSpendCeiling  = 1_000_000
 )
 
@@ -48,6 +50,36 @@ func commands() map[string]command {
 	return map[string]command{"api": runAPI, "worker": runWorker,
 		"takedown": moderate("takedown", "every job for sample %s is now private and cannot be published", takedown),
 		"restore":  moderate("restore", "sample %s may be published again; its jobs stay private until their owners publish them", restore),
+		"backup":   archive("backup", "write an encrypted snapshot of the database to -out", backup.Create),
+		"recover":  archive("recover", "rebuild the database at -db from the encrypted backup at -out; refuses to overwrite", recoverDatabase),
+	}
+}
+
+func recoverDatabase(ctx context.Context, key []byte, dbPath, backupPath string) error {
+	return backup.Restore(ctx, key, backupPath, dbPath)
+}
+
+func archive(name, usage string, act func(ctx context.Context, key []byte, dbPath, filePath string) error) command {
+	return func(ctx context.Context, args []string, stderr io.Writer) error {
+		flags := flag.NewFlagSet(name, flag.ContinueOnError)
+		flags.SetOutput(stderr)
+		dbPath := flags.String("db", "data/app.db", "SQLite database path")
+		filePath := flags.String("out", "", "path of the encrypted backup file")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if *filePath == "" {
+			return fmt.Errorf("usage: server %s -db PATH -out FILE (%s); the key is read from %s", name, usage, backupKeyVariable)
+		}
+		key, err := backup.ParseKey(os.Getenv(backupKeyVariable))
+		if err != nil {
+			return fmt.Errorf("%s: %w", backupKeyVariable, err)
+		}
+		if err := act(ctx, key, *dbPath, *filePath); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stderr, "%s finished: %s\n", name, *filePath)
+		return err
 	}
 }
 
@@ -341,11 +373,11 @@ func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logg
 
 func dispatch(ctx context.Context, args []string, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: server <api|worker|takedown|restore> [flags]")
+		return errors.New("usage: server <api|worker|takedown|restore|backup|recover> [flags]")
 	}
 	run, ok := commands()[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown command %q, want api, worker, takedown or restore", args[0])
+		return fmt.Errorf("unknown command %q, want api, worker, takedown, restore, backup or recover", args[0])
 	}
 	return run(ctx, args[1:], stderr)
 }

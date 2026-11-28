@@ -66,6 +66,7 @@
 │       ├── httpapi/  # HTTP 接口与匿名属主令牌
 │       ├── redact/   # 结果脱敏
 │       ├── keys/     # BYOK 与平台密钥管理
+│       ├── backup/   # 数据库的在线快照（VACUUM INTO）与分块认证加密（AES-256-GCM），恢复前做完整性检查
 │       ├── cost/     # 实时价格、计费、单次/每日/累计熔断、花费账本
 │       ├── dshrun/   # 读 dsh 事件流，按步计费并在超限时终止
 │       └── store/    # 任务与结果元数据
@@ -81,6 +82,8 @@
 ├── tools/fetch-samples.sh  # 按 samples.lock 下载并校验，`--only <kind>` 只取一种；用途以 `名字: ` 开头的行属于一个命名的集合（`real` 是真实应用回归集；`large` 是超过 100MB 的大文件验收样本；`prep` 是只用来核对准备阶段、不调模型的样本，由 `unpack` 里读真实样本的测试使用），默认不取，`--set <名字>` 才取
 ├── tools/e2e-formats.sh  # 按 samples.lock 对每种格式跑一遍：已接入的做完整分析，只认得出的核对识别结果；`--only <kind>` 单跑且要求该格式已接入；`--set real` 只跑回归集，默认不跑
 ├── tools/derive/       # Go 小工具：由已有样本可复现地生成派生样本（目前只有把 APK 包成 XAPK）；`samples.lock` 里地址写成 `derived:<配方>`
+├── tools/backup.sh      # 备份：在 api 镜像里跑 `server backup`，对数据库做在线快照并加密，写到 `$REA_DATA_DIR/backups/`；密钥来自 `REA_BACKUP_KEY`
+├── tools/restore.sh     # 恢复：要求整套服务已停，把现有的库挪到一边，解密、做完整性检查后放到位；失败时把原库放回
 ├── tools/audit-history.sh  # 历史审计：密钥、样本、大文件，推送前自动运行
 └── deploy/           # 部署配置
 ```
