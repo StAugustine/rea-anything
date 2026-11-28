@@ -7,6 +7,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -223,5 +225,35 @@ func TestAbsoluteLinksAreToleratedOnlyInsideInstallerPayloads(t *testing.T) {
 	}
 	if _, _, err := unpack(t, demoDeb(t, control, []entry{{name: "usr/bin/alias", kind: tar.TypeLink, target: "/etc/shadow"}}), small()); !errors.Is(err, ErrUnsafeLink) {
 		t.Fatalf("hard links to absolute paths stay refused: %v", err)
+	}
+}
+
+func TestRealPackagesWithInstallScriptsReportWhatTheScriptsTouch(t *testing.T) {
+	for name, tc := range map[string]struct {
+		path    string
+		script  string
+		meaning string
+	}{
+		"deb": {filepath.Join("..", "samples", "deb", "cron_3.0pl1-137_amd64.deb"), "postinst", "注册开机启动脚本"},
+		"rpm": {filepath.Join("..", "samples", "rpm", "cronie-1.6.1-4.fc38.x86_64.rpm"), "post", "systemd"},
+	} {
+		if _, err := os.Stat(tc.path); err != nil {
+			t.Logf("%s: sample not downloaded; run tools/fetch-samples.sh --set prep", name)
+			continue
+		}
+		manifest, err := Extract(tc.path, filepath.Join(t.TempDir(), "out"), DefaultLimits())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		found := false
+		for _, script := range manifest.Package.Scripts {
+			if script.Name == tc.script && strings.Contains(strings.Join(script.Signals, " "), tc.meaning) {
+				found = true
+			}
+		}
+		finding := findingBy(t, manifest.Package.Findings, "install_script")
+		if !found || !strings.Contains(finding.Summary, "细节见证据") {
+			t.Errorf("%s: %+v\n%s", name, manifest.Package.Scripts, finding.Summary)
+		}
 	}
 }

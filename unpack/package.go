@@ -48,6 +48,11 @@ var scriptSignals = []struct {
 	needle, meaning string
 }{
 	{"systemctl enable", "设为开机启动的服务"},
+	{"systemctl preset", "按系统预设启用服务"},
+	{"systemd-update-helper", "注册或更新 systemd 服务"},
+	{"systemctl daemon-reload", "重新加载 systemd 配置"},
+	{"systemctl restart", "重启服务"},
+	{"systemctl try-restart", "重启服务"},
 	{"systemctl start", "启动服务"},
 	{"update-rc.d", "注册开机启动脚本"},
 	{"/etc/systemd/", "写入 systemd 配置"},
