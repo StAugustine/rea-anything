@@ -42,3 +42,14 @@ export async function loadFormats(): Promise<{ formats: FormatSupport[]; maxUplo
     return { formats: [], maxUploadBytes: 0 };
   }
 }
+
+export async function searchPublic(query: string): Promise<{ jobs: Listing[]; next: string; failed: boolean }> {
+  try {
+    const response = await fetch(`${apiOrigin}/api/public?${query}`, { cache: "no-store" });
+    if (!response.ok) return { jobs: [], next: "", failed: true };
+    const body = (await response.json()) as { jobs?: Listing[]; next?: unknown };
+    return { jobs: Array.isArray(body.jobs) ? body.jobs : [], next: typeof body.next === "string" ? body.next : "", failed: false };
+  } catch {
+    return { jobs: [], next: "", failed: true };
+  }
+}

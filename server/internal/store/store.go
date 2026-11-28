@@ -512,8 +512,36 @@ func (s *Store) list(ctx context.Context, action, where, order string, args ...a
 	return listings, rows.Err()
 }
 
-func (s *Store) ListPublic(ctx context.Context, limit int) ([]Listing, error) {
-	return s.list(ctx, "list public jobs", `j.visibility = ? AND j.status = ? AND j.taken_down = 0`, `j.finished_at DESC, j.id`, VisibilityPublic, StatusCompleted, limit)
+type PublicFilter struct {
+	Query          string
+	Kinds          []string
+	BeforeFinished time.Time
+	AfterID        string
+}
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func (s *Store) ListPublic(ctx context.Context, filter PublicFilter, limit int) ([]Listing, error) {
+	where := `j.visibility = ? AND j.status = ? AND j.taken_down = 0`
+	args := []any{VisibilityPublic, StatusCompleted}
+	if len(filter.Kinds) > 0 {
+		where += ` AND u.kind IN (?` + strings.Repeat(`, ?`, len(filter.Kinds)-1) + `)`
+		for _, kind := range filter.Kinds {
+			args = append(args, kind)
+		}
+	}
+	if filter.Query != "" {
+		pattern := `%` + likeEscaper.Replace(filter.Query) + `%`
+		where += ` AND (json_extract(CASE WHEN json_valid(j.overview) THEN j.overview ELSE '{}' END, '$.app_name') LIKE ? ESCAPE '\'
+			OR json_extract(CASE WHEN json_valid(j.overview) THEN j.overview ELSE '{}' END, '$.headline') LIKE ? ESCAPE '\' OR EXISTS (SELECT 1 FROM findings f WHERE f.job_id = j.id AND f.category = 'identity'
+			AND (f.label LIKE ? ESCAPE '\' OR f.summary LIKE ? ESCAPE '\')))`
+		args = append(args, pattern, pattern, pattern, pattern)
+	}
+	if !filter.BeforeFinished.IsZero() {
+		where += ` AND (j.finished_at < ? OR (j.finished_at = ? AND j.id > ?))`
+		args = append(args, millis(filter.BeforeFinished), millis(filter.BeforeFinished), filter.AfterID)
+	}
+	return s.list(ctx, "list public jobs", where, `j.finished_at DESC, j.id`, append(args, limit)...)
 }
 
 func (s *Store) ListByOwner(ctx context.Context, owner string, limit int) ([]Listing, error) {

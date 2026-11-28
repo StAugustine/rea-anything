@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { acceptedText, advisedKinds, describedKinds, kindName, supportLabel, supportNote, waitText } from "./format";
-import { parseFormats } from "./formats";
+import { apiQuery, pageLink, parseFormats, platformGroups, readMapSearch } from "./formats";
 
 const published: Record<string, "full" | "metadata" | "unsupported"> = {
   apk: "full", xapk: "full", apks: "full", ipa: "full", jar: "full", war: "full", electron: "full", asar: "full",
@@ -64,5 +64,36 @@ describe("waitText", () => {
     expect(waitText(120)).toBe("大约还要等 2 分钟");
     expect(waitText(1500)).toBe("大约还要等 25 分钟");
     expect(waitText(5400)).toBe("大约还要等 1.5 小时");
+  });
+});
+
+describe("public map search", () => {
+  it("accepts only what the page offers and trims the rest", () => {
+    expect(readMapSearch({})).toEqual({ q: "", platform: "", after: "" });
+    expect(readMapSearch({ q: "  level  ", platform: "android", after: `1700000000000.${"a".repeat(32)}` })).toEqual({
+      q: "level",
+      platform: "android",
+      after: `1700000000000.${"a".repeat(32)}`,
+    });
+    expect(readMapSearch({ q: ["a", "b"], platform: "plan9", after: "../etc" })).toEqual({ q: "a", platform: "", after: "" });
+    expect(Array.from(readMapSearch({ q: "字".repeat(200) }).q)).toHaveLength(64);
+  });
+
+  it("turns a platform into the kinds the API filters by", () => {
+    expect(apiQuery({ q: "", platform: "", after: "" }, 24)).toBe("limit=24");
+    expect(apiQuery({ q: "org.example", platform: "windows", after: "" }, 24)).toBe("limit=24&q=org.example&kind=pe%2Cdotnet%2Cnetbundle");
+    expect(apiQuery({ q: "100%", platform: "", after: `5.${"b".repeat(32)}` }, 2)).toBe(`limit=2&q=100%25&after=5.${"b".repeat(32)}`);
+  });
+
+  it("keeps the search when moving between pages", () => {
+    expect(pageLink({ q: "", platform: "", after: "x" }, "")).toBe("/maps");
+    expect(pageLink({ q: "计算", platform: "android", after: "" }, `9.${"c".repeat(32)}`)).toBe(`/maps?q=%E8%AE%A1%E7%AE%97&platform=android&after=9.${"c".repeat(32)}`);
+  });
+
+  it("offers every kind that can be analyzed under exactly one platform", () => {
+    const grouped = platformGroups.flatMap((group) => group.kinds);
+    expect(new Set(grouped).size).toBe(grouped.length);
+    const analyzable = Object.keys(published).filter((kind) => published[kind] !== "unsupported");
+    expect([...grouped].sort()).toEqual(analyzable.sort());
   });
 });

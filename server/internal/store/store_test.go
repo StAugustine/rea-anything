@@ -428,14 +428,14 @@ func TestListingsAndTakedown(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	public, err := s.ListPublic(ctx, 10)
+	public, err := s.ListPublic(ctx, PublicFilter{}, 10)
 	if err != nil || len(public) != 2 || public[0].Job.ID != "new" || public[1].Job.ID != "old" {
 		t.Fatalf("%+v %v", public, err)
 	}
 	if got := public[0]; len(got.Categories) != 2 || got.Categories[1] != "network" || got.Kind != "apk" || got.Size != 10 || len(public[1].Categories) != 0 {
 		t.Fatalf("%+v", got)
 	}
-	if limited, err := s.ListPublic(ctx, 1); err != nil || len(limited) != 1 {
+	if limited, err := s.ListPublic(ctx, PublicFilter{}, 1); err != nil || len(limited) != 1 {
 		t.Fatalf("%+v %v", limited, err)
 	}
 	mine, err := s.ListByOwner(ctx, "owner-a", 10)
@@ -449,7 +449,7 @@ func TestListingsAndTakedown(t *testing.T) {
 	if sha256, err := s.Takedown(ctx, "new", base); err != nil || sha256 != "abc" {
 		t.Fatalf("%q %v", sha256, err)
 	}
-	if public, err := s.ListPublic(ctx, 10); err != nil || len(public) != 1 || public[0].Job.ID != "old" {
+	if public, err := s.ListPublic(ctx, PublicFilter{}, 10); err != nil || len(public) != 1 || public[0].Job.ID != "old" {
 		t.Fatalf("after takedown %+v %v", public, err)
 	}
 	if err := s.SetVisibility(ctx, "new", "owner-a", VisibilityPublic); !errors.Is(err, ErrNotFound) {
@@ -561,7 +561,7 @@ func TestTakedownFollowsTheSampleAndCanBeRestored(t *testing.T) {
 	if _, err := s.Takedown(ctx, "j-again", base); err != nil {
 		t.Fatalf("second takedown of one sample: %v", err)
 	}
-	public, err := s.ListPublic(ctx, 10)
+	public, err := s.ListPublic(ctx, PublicFilter{}, 10)
 	if err != nil || len(public) != 1 || public[0].Job.ID != "j-clean" {
 		t.Fatalf("%+v %v", public, err)
 	}

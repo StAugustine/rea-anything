@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { DemoMap } from "@/components/DemoMap";
-import { MiniMap } from "@/components/MiniMap";
+import { MapGrid } from "@/components/MapGrid";
 import { Footer, Header, siteStyles } from "@/components/Site";
 import { Uploader } from "@/components/Uploader";
-import { initialOf, platformOf } from "@/lib/format";
 import { loadPublic } from "@/lib/server-api";
 import styles from "./home.module.css";
 
@@ -69,27 +68,12 @@ export default async function Home() {
       <section id="maps" className={styles.section}>
         <div className={styles.sectionHead}>
           <h2 className={styles.sectionTitle}>最近公开的地图</h2>
+          <Link href="/maps">搜索全部公开地图 →</Link>
         </div>
         {gallery.length === 0 ? (
           <p className={styles.empty}>还没有人公开地图。分析完成后，你可以在报告页把自己的那张设为公开。</p>
         ) : (
-          <div className={styles.grid}>
-            {gallery.map((item) => {
-              const name = item.app_name ?? "未命名应用";
-              return (
-                <Link key={item.id} href={`/jobs/${item.id}/report`} className={styles.card}>
-                  <MiniMap categories={item.categories} initial={initialOf(name)} />
-                  <span className={styles.cardBody}>
-                    <span className={styles.cardHead}>
-                      <span className={styles.cardName}>{name}</span>
-                      <span className={styles.cardMeta}>{platformOf(item.kind)}</span>
-                    </span>
-                    <span className={styles.cardLine}>{item.headline ?? ""}</span>
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
+          <MapGrid items={gallery} />
         )}
       </section>
 

@@ -5,8 +5,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/profile"
@@ -34,6 +38,7 @@ type listingView struct {
 
 type listView struct {
 	Jobs []listingView `json:"jobs"`
+	Next string        `json:"next,omitempty"`
 }
 
 func toListing(item store.Listing) listingView {
@@ -78,10 +83,68 @@ func (a *API) respondList(w http.ResponseWriter, items []store.Listing, err erro
 	a.respond(w, http.StatusOK, listView{Jobs: views})
 }
 
-func (a *API) listPublic(w http.ResponseWriter, r *http.Request) {
-	items, err := a.Store.ListPublic(r.Context(), listLimit(r))
-	a.respondList(w, items, err)
+const (
+	maxQueryRunes = 64
+	maxKindFilter = 16
+	cursorParts   = 2
+)
+
+func publicFilter(r *http.Request) (store.PublicFilter, bool) {
+	values := r.URL.Query()
+	filter := store.PublicFilter{Query: strings.TrimSpace(values.Get("q"))}
+	if utf8.RuneCountInString(filter.Query) > maxQueryRunes || strings.ContainsFunc(filter.Query, unicode.IsControl) {
+		return store.PublicFilter{}, false
+	}
+	if kinds := values.Get("kind"); kinds != "" {
+		filter.Kinds = strings.Split(kinds, ",")
+		if len(filter.Kinds) > maxKindFilter {
+			return store.PublicFilter{}, false
+		}
+		for _, kind := range filter.Kinds {
+			if !filekind.Known(kind) {
+				return store.PublicFilter{}, false
+			}
+		}
+	}
+	if cursor := values.Get("after"); cursor != "" {
+		parts := strings.SplitN(cursor, ".", cursorParts)
+		finished, err := strconv.ParseInt(parts[0], 10, 64)
+		if err != nil || finished <= 0 || len(parts) != cursorParts || !jobIDPattern.MatchString(parts[1]) {
+			return store.PublicFilter{}, false
+		}
+		filter.BeforeFinished, filter.AfterID = time.UnixMilli(finished).UTC(), parts[1]
+	}
+	return filter, true
 }
+
+func (a *API) listPublic(w http.ResponseWriter, r *http.Request) {
+	filter, ok := publicFilter(r)
+	if !ok {
+		a.fail(w, http.StatusBadRequest, "the search is not valid: q is at most 64 characters, kind lists known file kinds, after is a cursor from an earlier page")
+		return
+	}
+	limit := listLimit(r)
+	items, err := a.Store.ListPublic(r.Context(), filter, limit+1)
+	if err != nil {
+		a.respondList(w, nil, err)
+		return
+	}
+	next := ""
+	if len(items) > limit {
+		items = items[:limit]
+		last := items[len(items)-1].Job
+		if last.FinishedAt != nil {
+			next = strconv.FormatInt(last.FinishedAt.UnixMilli(), 10) + "." + last.ID
+		}
+	}
+	views := make([]listingView, 0, len(items))
+	for _, item := range items {
+		views = append(views, toListing(item))
+	}
+	a.respond(w, http.StatusOK, listView{Jobs: views, Next: next})
+}
+
+var jobIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 func (a *API) listMine(w http.ResponseWriter, r *http.Request) {
 	owner, known := knownOwner(r)
