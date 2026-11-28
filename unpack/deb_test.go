@@ -128,19 +128,20 @@ func TestMalformedAndHostileDebsAreRefused(t *testing.T) {
 		data []byte
 		want error
 	}{
-		"traversal in data":      {demoDeb(t, good, []entry{{name: "../../etc/cron.d/x", body: "x"}}), ErrUnsafePath},
-		"traversal in control":   {demoDeb(t, []entry{{name: "control", body: sampleControl}, {name: "../postinst", body: "x"}}, program), ErrUnsafePath},
-		"escaping link in data":  {demoDeb(t, good, []entry{{name: "usr/bin/x", kind: tar.TypeSymlink, target: "/bin/sh"}}), ErrUnsafeLink},
-		"bomb in data":           {demoDeb(t, good, []entry{{name: "bomb", body: strings.Repeat("0", 1<<20)}}), ErrFileTooLarge},
-		"no control archive":     {arOf(arEntry{"debian-binary", []byte("2.0\n")}, arEntry{"data.tar.gz", gz(t, tarOf(t, program...))}), ErrBadPackage},
-		"no data archive":        {arOf(arEntry{"debian-binary", []byte("2.0\n")}, arEntry{"control.tar.gz", gz(t, tarOf(t, good...))}), ErrBadPackage},
-		"two data archives":      {arOf(arEntry{"control.tar.gz", gz(t, tarOf(t, good...))}, arEntry{"data.tar.gz", gz(t, tarOf(t, program...))}, arEntry{"data.tar.xz", gz(t, tarOf(t, program...))}), ErrBadPackage},
-		"control file missing":   {demoDeb(t, []entry{{name: "postinst", body: "x"}}, program), ErrBadPackage},
-		"control names nothing":  {demoDeb(t, []entry{{name: "control", body: "Version: 1\n"}}, program), ErrBadPackage},
-		"bad member header":      {badHeader, ErrBadPackage},
-		"truncated member":       {demoDeb(t, good, program)[:len(debMagic)+30], ErrBadPackage},
-		"negative member size":   {[]byte(debMagic + fmt.Sprintf("%-16s%-12s%-6s%-6s%-8s%-10s`\n", "data.tar", "0", "0", "0", "100644", "-5")), ErrBadPackage},
-		"oversized version file": {arOf(arEntry{"debian-binary", bytes.Repeat([]byte("9"), 64)}), ErrBadPackage},
+		"traversal in data":        {demoDeb(t, good, []entry{{name: "../../etc/cron.d/x", body: "x"}}), ErrUnsafePath},
+		"traversal in control":     {demoDeb(t, []entry{{name: "control", body: sampleControl}, {name: "../postinst", body: "x"}}, program), ErrUnsafePath},
+		"escaping link in data":    {demoDeb(t, good, []entry{{name: "usr/bin/x", kind: tar.TypeSymlink, target: "/bin/sh"}}), ErrUnsafeLink},
+		"bomb in data":             {demoDeb(t, good, []entry{{name: "bomb", body: strings.Repeat("0", 1<<20)}}), ErrFileTooLarge},
+		"no control archive":       {arOf(arEntry{"debian-binary", []byte("2.0\n")}, arEntry{"data.tar.gz", gz(t, tarOf(t, program...))}), ErrBadPackage},
+		"no data archive":          {arOf(arEntry{"debian-binary", []byte("2.0\n")}, arEntry{"control.tar.gz", gz(t, tarOf(t, good...))}), ErrBadPackage},
+		"two data archives":        {arOf(arEntry{"control.tar.gz", gz(t, tarOf(t, good...))}, arEntry{"data.tar.gz", gz(t, tarOf(t, program...))}, arEntry{"data.tar.xz", gz(t, tarOf(t, program...))}), ErrBadPackage},
+		"control file missing":     {demoDeb(t, []entry{{name: "postinst", body: "x"}}, program), ErrBadPackage},
+		"control names nothing":    {demoDeb(t, []entry{{name: "control", body: "Version: 1\n"}}, program), ErrBadPackage},
+		"bad member header":        {badHeader, ErrBadPackage},
+		"truncated member":         {demoDeb(t, good, program)[:len(debMagic)+30], ErrBadPackage},
+		"negative member size":     {[]byte(debMagic + fmt.Sprintf("%-16s%-12s%-6s%-6s%-8s%-10s`\n", "data.tar", "0", "0", "0", "100644", "-5")), ErrBadPackage},
+		"data member is not a tar": {arOf(arEntry{"control.tar.gz", gz(t, tarOf(t, good...))}, arEntry{"data.tar.gz", gz(t, []byte("not an archive"))}), ErrBadPackage},
+		"oversized version file":   {arOf(arEntry{"debian-binary", bytes.Repeat([]byte("9"), 64)}), ErrBadPackage},
 	}
 	for name, tc := range cases {
 		_, out, err := unpack(t, tc.data, small())

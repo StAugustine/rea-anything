@@ -141,8 +141,8 @@ func (p *Package) describe(controlSource string) {
 	})
 	if len(p.Depends) > 0 {
 		p.Findings = append(p.Findings, Finding{
-			Category: "third_party", Label: fmt.Sprintf("依赖 %d 个包", len(p.Depends)),
-			Summary:    clip("安装它之前，包管理器会先装上这些它声明依赖的包："+listed(p.Depends)+"。", summaryRunes),
+			Category: "third_party", Label: fmt.Sprintf("声明 %d 项依赖", len(p.Depends)),
+			Summary:    clip("安装它之前，包管理器会先满足这些它声明的依赖（包、库或命令）："+listed(p.Depends)+"。", summaryRunes),
 			Evidence:   []Evidence{{Source: controlSource, Detail: clip("Depends: "+strings.Join(p.Depends, ", "), 600)}},
 			Confidence: "observed",
 		})
@@ -151,7 +151,7 @@ func (p *Package) describe(controlSource string) {
 		p.Findings = append(p.Findings, Finding{
 			Category: "install_script", Label: "没有安装脚本",
 			Summary:    "包里没有安装前后或卸载前后要运行的脚本，安装只是把文件放到位。",
-			Evidence:   []Evidence{{Source: controlSource, Detail: "控制信息里没有 preinst、postinst、prerm、postrm"}},
+			Evidence:   []Evidence{{Source: controlSource, Detail: "包的元数据里没有声明安装前后或卸载前后运行的脚本"}},
 			Confidence: "observed",
 		})
 		return

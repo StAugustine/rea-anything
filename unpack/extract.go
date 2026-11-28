@@ -87,6 +87,7 @@ type extractor struct {
 	links    map[string]bool
 	entries  int
 	prefix   string
+	packaged bool
 }
 
 func cleanEntryPath(name string) (string, error) {
@@ -364,6 +365,13 @@ func (e *extractor) stream(buffered *bufio.Reader, depth int) error {
 			return err
 		}
 		return e.tarArchive(buffered)
+	case looksLikeCpio(head):
+		if err := e.enter(FormatCPIO, depth); err != nil {
+			return err
+		}
+		return e.cpioArchive(buffered)
+	case e.packaged:
+		return fmt.Errorf("%w: a package member is not an archive", ErrBadPackage)
 	case depth > 0:
 		return e.file(gzipPayload, buffered)
 	}
@@ -409,6 +417,9 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	case read == len(debMagic) && string(magic) == debMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatDEB)
 		err = e.debArchive(file)
+	case read >= len(rpmMagic) && string(magic[:len(rpmMagic)]) == rpmMagic:
+		e.manifest.Layers = append(e.manifest.Layers, FormatRPM)
+		err = e.rpmArchive(file)
 	default:
 		err = e.stream(buffer(file), 0)
 	}

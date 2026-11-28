@@ -147,7 +147,7 @@ const (
 	UnpackedRoot  = "/tmp/unpacked"
 )
 
-var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB}
+var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM}
 
 var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO}
 

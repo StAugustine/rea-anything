@@ -66,6 +66,7 @@ func (e *extractor) debArchive(file *os.File) error {
 		return fmt.Errorf("%w: truncated", ErrBadPackage)
 	}
 	sawControl, sawData := false, false
+	e.packaged = true
 	for members := 0; ; members++ {
 		member, err := readArHeader(reader)
 		if errors.Is(err, io.EOF) {
