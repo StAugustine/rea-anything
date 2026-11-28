@@ -55,8 +55,125 @@
 
 验收：`docker compose up` 后端到端脚本通过；runner 访问非白名单域名失败。
 
-## M6 上线准备（只产出方案，不执行）
+## M6 上线准备（只产出方案，不执行）✅ 方案已写，待用户确认
 - [x] 部署方案：生产沙箱机器选型、gVisor、域名与 Cloudflare 缓存、备份
 - [x] 使用条款、隐私政策、举报流程草案
 
 验收：方案写入 `docs/deploy.md`，等用户确认。
+
+---
+
+# 第二阶段：补齐必要功能（M7–M15）
+
+2026-11-28 用户确认的前提：
+- **不做账号**。私有结果继续靠浏览器里的匿名令牌。
+- **举报走 GitHub Issues**。本仓库之后会公开；站内举报表单换成跳转到 issue 模板。
+- 全部里程碑要能由一个新的 agent 会话按 `docs/loop.md` 自主跑完，所以每条验收都是本机可执行的命令，不依赖人工操作。
+
+通用规则（每个里程碑都适用）：
+- 样本只用开源、可追溯的发布物。每个样本在 `samples.lock` 里记一行：用途、下载地址、sha256、许可证。`tools/fetch-samples.sh` 按它下载并校验到 gitignored 的 `samples/`。样本本身不进仓库。
+- 省钱：能用 rea CLI 或录制的事件流验证的就不调模型。每种格式的真实模型验收最多跑 2 次，跑之前检查累计花费。
+- 新格式的接入都走 M9 建好的同一条路：识别类型 → 选分析配置（工具白名单 + 分析约定 + 上限）→ 同一套 finding 校验与脱敏。不为单个格式开旁路。
+- 合规边界不因格式变化而放松：只放行静态工具，不执行样本，不产出绕过授权的内容。
+
+## M7 修掉已知缺陷（不调用模型）
+- [ ] api 取真实客户端 IP：只信任来自可信代理网段的 `X-Forwarded-For` / `CF-Connecting-IP`，可信网段由参数给出，默认不信任任何转发头；compose 里配成 web 所在网络
+- [ ] 费用总额改成按自然日重置的额度（`-daily-limit`），保留累计账本；开发期的 $2.00 累计上限仍由 `.loop/spend.jsonl` 把关
+- [ ] 属主可以删除自己的任务：`DELETE /api/jobs/{id}` 删除结果、发现和未过期的原始文件；前端在报告页和「我的地图」加删除，带二次确认
+- [ ] 下架时记录样本 sha256；同一 sha256 的任务不能再公开；补 `server restore -job` 撤销下架
+- [ ] 公开报告响应带 `Cache-Control: public, s-maxage=300`，私有与属主视角的响应带 `private, no-store`
+- [ ] 脱敏补规则：中国大陆手机号、身份证号、常见云厂商密钥格式（阿里云、腾讯云、AWS、GitHub、Slack）；每条规则有正反例测试
+- [ ] `tools/e2e.sh` 增加删除、下架后不可再公开两段
+
+验收：`tools/check.sh` 通过；`tools/e2e.sh <apk>` 通过；单元测试证明两个不同的转发 IP 各自计数、伪造转发头的直连请求不被信任。
+
+## M8 举报走 GitHub Issues + 仓库公开前的准备（不调用模型）
+- [ ] `.github/ISSUE_TEMPLATE/`：举报与下架模板（报告链接、理由、与应用的关系）、缺陷模板；`config.yml` 关闭空白 issue
+- [ ] 模板与文档里写明：**不要把泄露的密钥或个人信息贴进公开 issue**，只贴报告链接和位置；敏感举报走 GitHub 的私密漏洞报告（`SECURITY.md` 说明）
+- [ ] 报告页的「举报」改成跳转到预填好报告链接的 issue 模板；仓库地址由 `REPORT_URL` 配置，未配置时不显示举报入口并在启动日志里告警
+- [ ] 移除站内举报接口 `POST /api/jobs/{id}/reports`、`reports` 表的写入路径和 `server reports` 命令；保留 `server takedown` / `server restore`
+- [ ] `docs/legal/report-process.md`、`privacy.md`、`terms.md`、`docs/deploy.md` 同步改成 GitHub Issues 流程
+- [ ] 公开前审计：用 gitleaks（固定版本、校验 sha256）扫描全部 git 历史；确认历史里没有样本文件、`.env`、真实密钥；结果写入 `docs/progress.md`。发现问题就写进「待确认」，**不改写历史**
+- [ ] `README.md`：这是什么、合规边界、本地跑起来的最短步骤（构建 runner、`docker compose up`、`tools/e2e.sh`）、目录说明
+- [ ] `SECURITY.md`、`CONTRIBUTING.md`（零注释约定、质量门禁、样本规则）
+- [ ] 许可证：按「待确认」里用户的选择添加 `LICENSE`；没有答复就跳过这一项，不自行决定
+
+验收：`tools/check.sh` 通过；`tools/e2e.sh` 里验证报告页的举报链接指向配置的仓库并带上报告地址；gitleaks 扫描全历史无命中。**把仓库设为公开由用户自己操作，循环不做。**
+
+## M9 多格式的地基
+- [ ] spike（不调模型）：用 `tools/fetch-samples.sh` 取 ELF、PE、Mach-O、Electron、jar 各一个开源样本，在现有镜像里跑 rea 的 `inspect-artifact` / `inspect` / `decompile` 等静态命令，把每种格式实际可用的工具、输出结构、耗时、内存写进 `docs/spike.md`
+- [ ] `samples.lock` + `tools/fetch-samples.sh`（下载、校验 sha256、失败即退出）
+- [ ] 上传按文件内容识别类型（魔数与结构，不看扩展名），`kind` 扩成枚举；不认识的类型在上传时拒绝并说明支持什么
+- [ ] 分析配置：每种 `kind` 一份（mcp-gate 白名单、rea 工具族、分析约定文件、步数/时长/内存上限），worker 按 `kind` 选择；runner 镜像里放多份约定
+- [ ] 安全解包工具 `unpack/`（Go，在沙箱内运行）：zip、tar、gzip；限制解出总大小、文件数、嵌套层数、单文件大小；拒绝路径穿越、绝对路径、符号链接逃逸；每条限制有测试
+- [ ] 解包后选主程序的规则（按类型与大小打分），选择结果作为一条 finding 写出来
+- [ ] finding 分类扩展到非 Android：导入的系统接口、签名与公证、自启动与持久化、安装脚本、打包器与加壳；`mcp-findings`、`server/internal/finding`、前端分组三处同步，测试保证三处一致
+- [ ] 识别加壳、强混淆、加密的包，在报告顶部如实提示「结果有限」及原因
+- [ ] `tools/e2e-formats.sh`：按 `samples.lock` 对每种已支持格式跑一遍端到端，可用 `--only <kind>` 单跑
+
+验收：`tools/check.sh` 通过；`tools/e2e.sh <apk>` 仍通过（APK 走新的分派路径）；解包工具对一组恶意构造的压缩包（炸弹、穿越、符号链接）全部拒绝。
+
+## M10 原生可执行文件：ELF、PE、Mach-O
+- [ ] ELF 分析配置：放开 Ghidra 的静态工具（函数列表、反编译、字符串、导入导出、交叉引用），写原生程序的分析约定
+- [ ] PE（exe、dll）：同上，补上导入表、资源、签名信息
+- [ ] Mach-O（含 universal 二进制，选一个架构分析并说明）
+- [ ] 大型二进制的 Ghidra 分析上限：按文件大小设时长与内存，超限时保留已有发现并说明
+- [ ] 前端：上传区与说明文字如实列出支持的格式；地图分组对原生程序可读
+
+验收：`tools/e2e-formats.sh --only elf|pe|macho` 各自通过，每种不少于 5 条发现、有概览、单次花费不超过 $0.50；代理日志里只有模型 API 的连接。
+
+## M11 压缩包与 Linux 安装包
+- [ ] zip、tar.gz、tar.xz：解包 → 选主程序 → 走对应格式的配置
+- [ ] deb、rpm：解出数据与控制信息；依赖声明与安装脚本作为发现
+- [ ] AppImage：解出内部文件系统
+- [ ] Android 拆分包 AAB、XAPK、APKS：取 base APK 走现有流程
+- [ ] 7z：评估引入解包器的方式（固定版本、校验来源）；做不到就在上传时明确拒绝
+
+验收：`tools/e2e-formats.sh --only zip|deb|rpm|appimage|xapk` 各自通过；包里没有可分析的程序时任务以明确的错误结束，不消耗模型费用。
+
+## M12 Electron、Java、.NET
+- [ ] Electron 与打包的 JS 应用：识别 asar，放开 rea 的静态 JS 分析工具，写分析约定
+- [ ] jar、war：复用 JADX
+- [ ] .NET 程序集：先 spike rea 对托管 PE 的静态能力；够用就接入，不够就只做识别并提示「暂不支持深入分析」，把结论写进 `docs/spike.md`
+
+验收：`tools/e2e-formats.sh --only electron|jar` 通过；.NET 要么通过、要么上传后得到明确提示，二者之一并有记录。
+
+## M13 IPA、macOS 与 Windows 安装包
+每一项先 spike 再决定做到哪一步；做不到的格式在上传时给出明确指引（「请上传解出来的可执行文件」），不留半成品。
+
+- [ ] IPA：解包取主 Mach-O、Info.plist、权限声明、内嵌框架；检测到加密的二进制时只分析元数据并说明
+- [ ] dmg、pkg：在 Linux 上评估可用的解包工具；能解就接入，不能就拒绝并给指引
+- [ ] msi、NSIS、Inno Setup：同上，逐个评估
+- [ ] 上传说明页列出每种格式的支持程度（完整、仅元数据、不支持）
+
+验收：`tools/e2e-formats.sh --only ipa` 通过；dmg、pkg、msi、NSIS、Inno 每一种要么端到端通过，要么有测试证明上传时得到明确指引；支持程度表与实际行为一致（由测试对照）。
+
+## M14 大文件与排队
+- [ ] 上传上限提到 500MB：api 流式落盘（不整体读进内存）、磁盘水位超过阈值时拒绝上传并返回明确提示
+- [ ] 分片上传与断点续传（单片小于 100MB，适配 CDN 的单请求上限）
+- [ ] worker 并发数可配（`-concurrency`），每个任务仍是独立的一次性容器
+- [ ] 排队页显示前面还有几个、按近期任务耗时估的等待时间
+- [ ] 同一属主重复上传同一 sha256 时直接返回已有结果，可选择强制重跑
+- [ ] 失败任务一键重试（计入每日次数）
+
+验收：`tools/check.sh` 通过；测试覆盖中断后续传、磁盘水位拒绝、并发为 2 时两个任务同时运行且互不可见；用一个 100MB 以上的开源样本跑通一次端到端。
+
+## M15 结果使用与运营
+- [ ] 结果导出：JSON 与 Markdown 下载（属主或公开报告）
+- [ ] 公开广场：搜索（应用名、包名、分类）与分页
+- [ ] 版本对比：同一属主的两个任务之间，按发现的类别与标签对比增删
+- [ ] `GET /metrics`（仅内网）：队列深度、最老任务等待时长、当日花费、磁盘占用、最老上传文件的年龄
+- [ ] `tools/backup.sh`：SQLite 在线备份并加密，配套恢复脚本；测试从备份恢复后 `tools/e2e.sh` 通过
+- [ ] 管理命令：`server jobs`（列出、按状态筛选）、`server stats`
+- [ ] 自带密钥在真实任务里跑一次（用平台密钥充当用户密钥），确认密钥不出现在日志、结果、错误信息里
+- [ ] 脱敏在真实数据上的回归：构造一个含假密钥的开源样本变体（自己构建，记录构建方法），确认入库结果里已被抹掉
+- [ ] `.github/workflows/checks.yml` 更新到与 `tools/check.sh` 一致（保持不启用，启用由用户决定）
+- [ ] `docs/deploy.md` 按第二阶段的变化更新
+
+验收：`tools/check.sh` 通过；`tools/e2e.sh` 与 `tools/e2e-formats.sh` 全部通过；备份恢复演练通过。
+
+## 不在自主范围内（需要用户）
+- 购买机器、域名与 DNS、对外部署、在生产 Linux 上验证 gVisor
+- 把仓库设为公开、启用 CI、选择许可证
+- 运营主体、联系邮箱、法律文本定稿
+- 提高开发期模型预算
