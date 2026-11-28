@@ -67,11 +67,12 @@ func TestMetricsDescribeTheQueueSpendAndStorage(t *testing.T) {
 	add("ran-yesterday", now.Add(-30*time.Hour), 2000)
 	add("waiting-long", now.Add(-10*time.Minute), 300)
 	add("waiting-short", now.Add(-1*time.Minute), 40)
-	for id, started := range map[string]time.Time{"ran-yesterday": now.Add(-29 * time.Hour), "ran-today": now.Add(-2 * time.Hour)} {
-		if _, err := f.api.Store.ClaimNextJob(ctx, started); err != nil {
+	for _, started := range []time.Time{now.Add(-29 * time.Hour), now.Add(-2 * time.Hour)} {
+		claimed, err := f.api.Store.ClaimNextJob(ctx, started)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.api.Store.FinishJob(ctx, id, store.Result{Status: store.StatusCompleted, Report: "r", SpentUSD: 0.25}, started.Add(time.Minute)); err != nil {
+		if err := f.api.Store.FinishJob(ctx, claimed.ID, store.Result{Status: store.StatusCompleted, Report: "r", SpentUSD: 0.25}, started.Add(time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 	}
