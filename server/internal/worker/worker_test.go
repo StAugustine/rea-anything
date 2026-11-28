@@ -642,6 +642,38 @@ func TestArchiveProblemsEndTheJobBeforeAnyModelSpend(t *testing.T) {
 	}
 }
 
+func TestEncryptedMainProgramChangesOnlyTheTaskGivenToTheModel(t *testing.T) {
+	for name, tc := range map[string]struct {
+		line      string
+		encrypted bool
+	}{
+		"encrypted":     {`{"package":{"format":"ipa","encrypted":true},"choice":{"primary":{"kind":"macho","size":4096}}}`, true},
+		"not encrypted": {`{"package":{"format":"ipa"},"choice":{"primary":{"kind":"macho","size":4096}}}`, false},
+	} {
+		box := &fakeSandbox{script: [][]string{{tc.line}, {stepEvent, finalEvent}}}
+		h := newHarness(t, box)
+		job := h.runKind(t, "j1", "ipa", 5000)
+		if job.Status != store.StatusCompleted || len(box.specs) != 2 {
+			t.Fatalf("%s: %+v, %d runs", name, job, len(box.specs))
+		}
+		command := strings.Join(box.specs[1].Command, " ")
+		if strings.Contains(command, "Its code section is encrypted") != tc.encrypted || !strings.Contains(command, "main executable of an iOS app") ||
+			!strings.Contains(command, "-expect macho") || !strings.Contains(command, "/etc/runner/profiles/macho/tools.patch.yml") {
+			t.Errorf("%s: %q", name, command)
+		}
+	}
+	box := &fakeSandbox{script: [][]string{{`{"package":{"encrypted":"yes"},"choice":{"primary":{"kind":"macho","size":4096}}}`}, {stepEvent, finalEvent}}}
+	h := newHarness(t, box)
+	if job := h.runKind(t, "j1", "ipa", 5000); job.Status != store.StatusFailed || len(box.specs) != 1 || job.SpentUSD != 0 {
+		t.Errorf("inspection output that does not parse must not start the analysis: %+v", job)
+	}
+	plain := &fakeSandbox{script: [][]string{{`{"choice":{"primary":{"kind":"macho","size":4096}}}`}, {stepEvent, finalEvent}}}
+	h = newHarness(t, plain)
+	if job := h.runKind(t, "j1", "zip", 5000); job.Status != store.StatusCompleted || strings.Contains(strings.Join(plain.specs[1].Command, " "), "iOS") {
+		t.Errorf("a Mach-O from an ordinary zip is not an iOS app: %+v", job)
+	}
+}
+
 func TestImplausibleProgramSizeFallsBackToTheUploadSize(t *testing.T) {
 	huge := `{"choice":{"primary":{"kind":"elf","size":9000000000000}}}`
 	box := &fakeSandbox{script: [][]string{{huge}, {stepEvent, finalEvent}}}

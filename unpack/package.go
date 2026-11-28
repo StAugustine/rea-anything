@@ -34,6 +34,9 @@ type Package struct {
 	Maintainer   string    `json:"maintainer"`
 	Depends      []string  `json:"depends"`
 	Scripts      []Script  `json:"scripts"`
+	Bundle       *Bundle   `json:"bundle,omitempty"`
+	Encrypted    bool      `json:"encrypted,omitempty"`
+	MainProgram  string    `json:"main_program,omitempty"`
 	Findings     []Finding `json:"findings"`
 }
 

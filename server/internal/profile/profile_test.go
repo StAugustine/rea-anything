@@ -262,8 +262,22 @@ func TestManagedAssembliesAreReadThroughSummariesAndBoundedPages(t *testing.T) {
 	}
 }
 
+func TestEncryptedProgramsKeepTheirToolsButAreToldNotToReadTheCode(t *testing.T) {
+	plain, _ := InsideArchive("macho")
+	encrypted := plain.WithEncryptedCode()
+	if !strings.HasPrefix(encrypted.Task, plain.Task) || !strings.Contains(encrypted.Task, "encrypted") || !strings.Contains(encrypted.Task, "Do not try to decompile") {
+		t.Fatalf("%q", encrypted.Task)
+	}
+	if strings.Join(encrypted.Tools, ",") != strings.Join(plain.Tools, ",") || strings.Join(encrypted.Command()[:len(plain.Prepare)], " ") != strings.Join(plain.Prepare, " ") {
+		t.Fatal("only the task changes")
+	}
+	if again, _ := InsideArchive("macho"); strings.Contains(again.Task, "encrypted") {
+		t.Fatal("the note leaked into the shared profile")
+	}
+}
+
 func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
-	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron"} {
+	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron", "ipa"} {
 		if !IsArchive(kind) {
 			t.Errorf("%s is not treated as an archive", kind)
 		}

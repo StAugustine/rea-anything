@@ -431,7 +431,7 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 		return Manifest{}, errors.Join(err, os.RemoveAll(outDir))
 	}
 	e.manifest.Format = e.manifest.Layers[0]
-	if err := e.describePackage(); err != nil {
+	if err := errors.Join(e.describePackage(), e.describeBundle()); err != nil {
 		return Manifest{}, errors.Join(err, os.RemoveAll(outDir))
 	}
 	return e.manifest, nil

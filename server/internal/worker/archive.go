@@ -26,8 +26,11 @@ const (
 )
 
 type inspection struct {
-	Error  string `json:"error"`
-	Code   string `json:"code"`
+	Error   string `json:"error"`
+	Code    string `json:"code"`
+	Package struct {
+		Encrypted bool `json:"encrypted"`
+	} `json:"package"`
 	Choice struct {
 		Primary struct {
 			Kind string `json:"kind"`
@@ -113,6 +116,12 @@ func (w *Worker) plan(ctx context.Context, job store.Job, samplePath string, upl
 	if size <= 0 || size > upload.Size*maxExpansion {
 		size = upload.Size
 	}
-	w.Log.Printf("job %s: archive holds a %s program of %d bytes", job.ID, kind, size)
+	if upload.Kind == string(filekind.IPA) {
+		chosen = chosen.FromIOSApp()
+	}
+	if found.Package.Encrypted {
+		chosen = chosen.WithEncryptedCode()
+	}
+	w.Log.Printf("job %s: archive holds a %s program of %d bytes (encrypted: %t)", job.ID, kind, size, found.Package.Encrypted)
 	return chosen, size, ""
 }

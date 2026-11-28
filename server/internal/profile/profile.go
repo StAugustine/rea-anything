@@ -189,7 +189,7 @@ const (
 	UnpackedRoot  = "/tmp/unpacked"
 )
 
-var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS, filekind.Electron}
+var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS, filekind.Electron, filekind.IPA}
 
 var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO, filekind.APK, filekind.ASAR, filekind.JAR, filekind.DotNet}
 
@@ -227,6 +227,20 @@ func InsideArchive(kind string) (Profile, bool) {
 		return inner, true
 	}
 	return Profile{}, false
+}
+
+const encryptedNote = " Its code section is encrypted and cannot be read. Do not try to decompile it and do not explain how it could be decrypted. Report only what the headers, load commands, linked libraries and readable strings show, emit a packer finding only if none says so already, and declare the encrypted limitation in the overview."
+
+const iosNote = " It is the main executable of an iOS app the user uploaded as an IPA."
+
+func (p Profile) FromIOSApp() Profile {
+	p.Task += iosNote
+	return p
+}
+
+func (p Profile) WithEncryptedCode() Profile {
+	p.Task += encryptedNote
+	return p
 }
 
 func For(kind string) (Profile, bool) {
