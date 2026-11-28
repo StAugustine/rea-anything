@@ -110,8 +110,27 @@ analyze() {
   [ "$expect" = "204" ] || fail "$kind: could not delete the job afterwards ($expect)"
 }
 
+refused() {
+  kind="$1"
+  job="$2"
+  token="$3"
+  reason="$4"
+  status=queued
+  for _ in $(seq 1 90); do
+    curl -s -H "Authorization: Bearer $token" "$base/api/jobs/$job" >"$work/job.json"
+    status="$(jq -r '.status' "$work/job.json")"
+    [ "$status" = "queued" ] || [ "$status" = "running" ] || break
+    sleep 2
+  done
+  [ "$status" = "failed" ] || fail "$kind: expected a refusal, the job ended as $status"
+  jq -e --arg reason "$reason" '(.error | startswith($reason)) and .spent_usd == 0 and .steps == 0' "$work/job.json" >/dev/null \
+    || fail "$kind: not refused cleanly: $(jq -c '{error, spent_usd, steps}' "$work/job.json")"
+  printf '%s: refused before any model call (%s)\n' "$kind" "$(jq -r '.error' "$work/job.json")"
+}
+
 analyzed=0
 recognized=0
+declined=0
 tab="$(printf '\t')"
 while IFS="$tab" read -r kind file sha256 license url purpose; do
   [ "$kind" = "kind" ] && continue
@@ -122,8 +141,16 @@ while IFS="$tab" read -r kind file sha256 license url purpose; do
   code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -F "file=@samples/$kind/$file" "$base/api/uploads")"
   case "$code" in
     201)
-      analyze "$kind" "$(jq -r '.job_id' "$work/upload.json")" "$(jq -r '.owner_token' "$work/upload.json")"
-      analyzed=$((analyzed + 1))
+      case "$purpose" in
+        *"expected to be refused as source code"*)
+          refused "$kind" "$(jq -r '.job_id' "$work/upload.json")" "$(jq -r '.owner_token' "$work/upload.json")" "the archive holds source code"
+          declined=$((declined + 1))
+          ;;
+        *)
+          analyze "$kind" "$(jq -r '.job_id' "$work/upload.json")" "$(jq -r '.owner_token' "$work/upload.json")"
+          analyzed=$((analyzed + 1))
+          ;;
+      esac
       ;;
     415)
       seen="$(jq -r '.kind' "$work/upload.json")"
@@ -138,7 +165,7 @@ while IFS="$tab" read -r kind file sha256 license url purpose; do
   esac
 done <samples.lock
 
-[ "$analyzed" -gt 0 ] || [ "$recognized" -gt 0 ] || fail "no sample matched${only:+ kind $only}${set_name:+ in set $set_name}"
+[ "$analyzed" -gt 0 ] || [ "$recognized" -gt 0 ] || [ "$declined" -gt 0 ] || fail "no sample matched${only:+ kind $only}${set_name:+ in set $set_name}"
 
 if [ -z "$set_name" ] && { [ -z "$only" ] || [ "$only" = "zip" ]; }; then
   step "zip without a program"
@@ -179,4 +206,4 @@ step "sandbox cleanup"
 leftover="$(docker ps -aq --filter "network=rea-sandbox" --filter "ancestor=$runner_image")"
 [ -z "$leftover" ] || fail "runner containers left behind: $leftover"
 
-printf 'e2e-formats passed: %s analyzed, %s recognized only\n' "$analyzed" "$recognized"
+printf 'e2e-formats passed: %s analyzed, %s recognized only, %s refused as expected\n' "$analyzed" "$recognized" "$declined"

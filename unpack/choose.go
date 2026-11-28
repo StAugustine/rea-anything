@@ -32,7 +32,37 @@ const (
 	sourceRunes    = 300
 )
 
-var ErrNoProgram = errors.New("the archive contains no program this tool can analyze")
+var (
+	ErrNoProgram  = errors.New("the archive contains no program this tool can analyze")
+	ErrSourceCode = errors.New("the archive holds source code, not a compiled program")
+)
+
+const sourceFilesThatMakeAnApp = 5
+
+var sourceEndings = []string{".py", ".js", ".mjs", ".ts", ".rb", ".php", ".pl", ".lua", ".go", ".rs", ".java", ".kt", ".swift", ".cs", ".c", ".cc", ".cpp", ".h"}
+
+func sourceFiles(files []File) int {
+	count := 0
+	for _, file := range files {
+		lower := strings.ToLower(file.Path)
+		for _, ending := range sourceEndings {
+			if strings.HasSuffix(lower, ending) {
+				count++
+				break
+			}
+		}
+	}
+	return count
+}
+
+func onlyLibraries(candidates []Candidate) bool {
+	for _, candidate := range candidates {
+		if !candidate.library {
+			return false
+		}
+	}
+	return true
+}
 
 var kindWeight = map[string]int{KindAPK: 100, KindASAR: 95, KindMachO: 80, KindPE: 80, KindDotNet: 80, KindELF: 80, KindJAR: 60}
 
@@ -49,6 +79,8 @@ type Candidate struct {
 	Size   int64    `json:"size"`
 	Score  int      `json:"score"`
 	Reason []string `json:"reasons"`
+
+	library bool
 }
 
 type Evidence struct {
@@ -222,6 +254,7 @@ func score(file File, kind string) Candidate {
 	for _, ending := range libraryEndings {
 		if strings.HasSuffix(lower, ending) || strings.Contains(lower, ending+".") {
 			add(-50, "library, not a program")
+			candidate.library = true
 			break
 		}
 	}
@@ -276,6 +309,9 @@ func Choose(root string, files []File) (Choice, error) {
 		if kind != "" {
 			candidates = append(candidates, score(file, kind))
 		}
+	}
+	if sources := sourceFiles(files); sources >= sourceFilesThatMakeAnApp && onlyLibraries(candidates) {
+		return Choice{}, fmt.Errorf("%w: %d source files and %d compiled libraries, none of them a program", ErrSourceCode, sources, len(candidates))
 	}
 	if len(candidates) == 0 {
 		return Choice{}, ErrNoProgram

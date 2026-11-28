@@ -620,6 +620,7 @@ func TestArchiveProblemsEndTheJobBeforeAnyModelSpend(t *testing.T) {
 		want   string
 	}{
 		"no program":            {[]string{`{"error":"nothing","code":"no_program"}`}, 1, "the archive contains no program that can be analyzed"},
+		"source code":           {[]string{`{"error":"12 source files","code":"source_code"}`}, 1, "the archive holds source code, not a compiled program; this service analyzes compiled programs"},
 		"too large":             {[]string{`{"error":"bomb","code":"too_large"}`}, 1, "the archive unpacks to more than the allowed size"},
 		"unsafe":                {[]string{`{"error":"../x","code":"unsafe"}`}, 1, "the archive could not be unpacked safely"},
 		"unknown code":          {[]string{`{"error":"x","code":"something_new"}`}, 1, "the archive could not be unpacked safely"},

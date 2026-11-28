@@ -23,6 +23,7 @@ const (
 	noProgramInArchive = "the archive contains no program that can be analyzed"
 	archiveTooLarge    = "the archive unpacks to more than the allowed size"
 	archiveUnsafe      = "the archive could not be unpacked safely"
+	sourceInArchive    = "the archive holds source code, not a compiled program; this service analyzes compiled programs"
 )
 
 type inspection struct {
@@ -56,6 +57,8 @@ func archiveFailure(code string) string {
 	switch code {
 	case "no_program":
 		return noProgramInArchive
+	case "source_code":
+		return sourceInArchive
 	case "too_large":
 		return archiveTooLarge
 	}

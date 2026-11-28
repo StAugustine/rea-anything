@@ -238,6 +238,8 @@ type failure struct {
 
 func failureCode(err error) string {
 	switch {
+	case errors.Is(err, ErrSourceCode):
+		return "source_code"
 	case errors.Is(err, ErrNoProgram):
 		return "no_program"
 	case errors.Is(err, ErrUnexpectedKind):

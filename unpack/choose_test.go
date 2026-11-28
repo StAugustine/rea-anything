@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -219,5 +220,38 @@ func TestManagedProgramsAreToldApartFromNativeOnesByTheirHeaderNotTheirName(t *t
 		if err != nil || choice.Primary.Kind != want {
 			t.Errorf("%s: %+v %v", name, choice.Primary, err)
 		}
+	}
+}
+
+func sourceTree(count int) []entry {
+	entries := make([]entry, 0, count)
+	for i := 0; i < count; i++ {
+		entries = append(entries, entry{name: fmt.Sprintf("app/core/module%d.py", i), body: "import os\n"})
+	}
+	return entries
+}
+
+func TestArchiveOfSourceCodeIsNotPassedOffAsItsHelperLibrary(t *testing.T) {
+	helper := entry{name: "app/lib/libvoice-x86_64.so", body: elfBytes(4000)}
+	if _, err := chooseFrom(t, append(sourceTree(sourceFilesThatMakeAnApp), helper, entry{name: "app/lib/libvoice-aarch64.so", body: elfBytes(3000)})...); !errors.Is(err, ErrSourceCode) {
+		t.Fatalf("scripts with only helper libraries: %v", err)
+	}
+	if _, err := chooseFrom(t, sourceTree(sourceFilesThatMakeAnApp)...); !errors.Is(err, ErrSourceCode) || errors.Is(err, ErrNoProgram) {
+		t.Fatalf("scripts alone: %v", err)
+	}
+	choice, err := chooseFrom(t, append(sourceTree(sourceFilesThatMakeAnApp-1), helper)...)
+	if err != nil || choice.Primary.Path != helper.name {
+		t.Fatalf("a few scripts next to a library do not make it a source archive: %+v %v", choice.Primary, err)
+	}
+	choice, err = chooseFrom(t, append(sourceTree(40), helper, entry{name: "app/bin/tool", body: elfBytes(9000)})...)
+	if err != nil || choice.Primary.Path != "app/bin/tool" {
+		t.Fatalf("a real program wins however many scripts ship with it: %+v %v", choice.Primary, err)
+	}
+	choice, err = chooseFrom(t, helper)
+	if err != nil || choice.Primary.Path != helper.name {
+		t.Fatalf("a library on its own is still analyzed: %+v %v", choice.Primary, err)
+	}
+	if failureCode(ErrSourceCode) != "source_code" {
+		t.Fatal("the worker needs its own code for this")
 	}
 }
