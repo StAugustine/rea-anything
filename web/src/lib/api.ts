@@ -1,13 +1,18 @@
+import { unsupportedText } from "./format";
 import type { Job, Listing, Visibility } from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
   readonly retryAfter: number | undefined;
+  readonly kind: string | undefined;
+  readonly supported: readonly string[];
 
-  constructor(status: number, message: string, retryAfter?: number) {
+  constructor(status: number, message: string, retryAfter?: number, kind?: string, supported: readonly string[] = []) {
     super(message);
     this.status = status;
     this.retryAfter = retryAfter;
+    this.kind = kind;
+    this.supported = supported;
   }
 }
 
@@ -20,14 +25,18 @@ async function parse<T>(response: Response): Promise<T> {
     return (await response.json()) as T;
   }
   let message = "请求失败";
+  let kind: string | undefined;
+  let supported: string[] = [];
   try {
-    const body = (await response.json()) as { error?: string };
+    const body = (await response.json()) as { error?: unknown; kind?: unknown; supported?: unknown };
     if (typeof body.error === "string") message = body.error;
+    if (typeof body.kind === "string" && body.kind !== "") kind = body.kind;
+    if (Array.isArray(body.supported)) supported = body.supported.filter((item): item is string => typeof item === "string");
   } catch {
     message = "请求失败";
   }
   const retry = Number(response.headers.get("Retry-After"));
-  throw new ApiError(response.status, message, Number.isFinite(retry) && retry > 0 ? retry : undefined);
+  throw new ApiError(response.status, message, Number.isFinite(retry) && retry > 0 ? retry : undefined, kind, supported);
 }
 
 export async function uploadFile(file: File, modelKey: string): Promise<string> {
@@ -74,7 +83,7 @@ export function uploadErrorText(error: unknown): string {
     case 413:
       return "文件太大了，目前最大 100 MB。";
     case 415:
-      return "目前只支持 Android 安装包（APK）。";
+      return unsupportedText(error.kind, error.supported);
     case 429:
       if (error.message.includes("already")) return "你已经有一个分析在排队或进行中，等它结束再传下一个。";
       if (error.message.includes("network")) return "这个网络上传得太频繁了，过一小时再试。";

@@ -1,7 +1,6 @@
 package upload
 
 import (
-	"archive/zip"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -16,16 +15,14 @@ import (
 	"time"
 	"unicode"
 
+	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/store"
 )
 
 const (
-	KindAPK = "apk"
-
-	maxFilenameRunes  = 200
-	maxArchiveEntries = 200_000
-	fallbackFilename  = "upload"
-	sandboxReadable   = 0o644
+	maxFilenameRunes = 200
+	fallbackFilename = "upload"
+	sandboxReadable  = 0o644
 )
 
 var (
@@ -38,6 +35,7 @@ type Service struct {
 	Store    *store.Store
 	Dir      string
 	MaxBytes int64
+	Accept   filekind.Set
 	TTL      time.Duration
 	Now      func() time.Time
 }
@@ -69,28 +67,33 @@ func DisplayName(name string) string {
 	return cleaned
 }
 
-func detectKind(path string) (kind string, err error) {
-	archive, err := zip.OpenReader(path)
+type UnsupportedError struct {
+	Kind filekind.Kind
+}
+
+func (e *UnsupportedError) Error() string {
+	if e.Kind == "" {
+		return ErrUnsupportedType.Error() + ": not recognized"
+	}
+	return ErrUnsupportedType.Error() + ": " + string(e.Kind) + " is recognized but not accepted"
+}
+
+func (e *UnsupportedError) Is(target error) bool {
+	return target == ErrUnsupportedType
+}
+
+func (s *Service) accepted(path string) (filekind.Kind, error) {
+	kind, err := filekind.Detect(path)
+	if errors.Is(err, filekind.ErrUnknown) {
+		return "", &UnsupportedError{}
+	}
 	if err != nil {
-		return "", ErrUnsupportedType
+		return "", err
 	}
-	defer func() { err = errors.Join(err, archive.Close()) }()
-	if len(archive.File) > maxArchiveEntries {
-		return "", ErrUnsupportedType
+	if !s.Accept[kind] {
+		return "", &UnsupportedError{Kind: kind}
 	}
-	hasManifest, hasDex := false, false
-	for _, entry := range archive.File {
-		switch entry.Name {
-		case "AndroidManifest.xml":
-			hasManifest = true
-		case "classes.dex":
-			hasDex = true
-		}
-	}
-	if hasManifest && hasDex {
-		return KindAPK, nil
-	}
-	return "", ErrUnsupportedType
+	return kind, nil
 }
 
 func (s *Service) spool(body io.Reader) (path, digest string, size int64, err error) {
@@ -132,7 +135,7 @@ func (s *Service) Receive(ctx context.Context, owner, filename string, body io.R
 	if err != nil {
 		return store.Upload{}, err
 	}
-	kind, err := detectKind(temp)
+	kind, err := s.accepted(temp)
 	if err != nil {
 		return store.Upload{}, errors.Join(err, removeIfPresent(temp))
 	}
@@ -149,7 +152,7 @@ func (s *Service) Receive(ctx context.Context, owner, filename string, body io.R
 	}
 	now := s.Now()
 	record := store.Upload{
-		ID: id, Owner: owner, SHA256: digest, Filename: DisplayName(filename), Kind: kind,
+		ID: id, Owner: owner, SHA256: digest, Filename: DisplayName(filename), Kind: string(kind),
 		Size: size, Path: final, CreatedAt: now, ExpiresAt: now.Add(s.TTL),
 	}
 	if err := s.Store.CreateUpload(ctx, record); err != nil {

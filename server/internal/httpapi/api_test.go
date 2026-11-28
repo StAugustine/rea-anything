@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/keys"
 	"rea-anything/server/internal/queue"
 	"rea-anything/server/internal/store"
@@ -48,7 +49,7 @@ func newFixture(t *testing.T) *fixture {
 		Limiter: &queue.Limiter{Store: db, Limits: queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 500}, Now: time.Now},
 		Sealer:  sealer,
 		Store:   db,
-		Uploads: &upload.Service{Store: db, Dir: dir, MaxBytes: 64 << 10, TTL: time.Hour, Now: time.Now},
+		Uploads: &upload.Service{Store: db, Dir: dir, MaxBytes: 64 << 10, Accept: filekind.NewSet(filekind.APK), TTL: time.Hour, Now: time.Now},
 		Log:     log.New(logs, "", 0),
 		Now:     strictlyIncreasingClock(),
 		Events:  EventSettings{Poll: 10 * time.Millisecond, Heartbeat: 50 * time.Millisecond, MaxStream: 10 * time.Second},
@@ -563,5 +564,33 @@ func TestOwnerDeletesJobAndItsFile(t *testing.T) {
 	}
 	if n := f.stored(t); n != 0 {
 		t.Fatalf("stored at the end: %d", n)
+	}
+}
+
+func TestUnsupportedUploadNamesWhatWasSeenAndWhatIsAccepted(t *testing.T) {
+	f := newFixture(t)
+	exe := make([]byte, 256)
+	copy(exe, "MZ")
+	exe[0x3c] = 128
+	copy(exe[128:], "PE\x00\x00")
+	cases := map[string]struct {
+		data []byte
+		kind string
+	}{
+		"windows program": {exe, "pe"},
+		"plain text":      {[]byte("plain text"), ""},
+	}
+	for name, tc := range cases {
+		resp, data := f.post(t, "", "file", "setup.apk", tc.data)
+		var body errorView
+		if err := json.Unmarshal(data, &body); err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusUnsupportedMediaType || body.Kind != tc.kind || len(body.Supported) != 1 || body.Supported[0] != "apk" || !strings.Contains(body.Error, "apk") {
+			t.Errorf("%s: %d %+v", name, resp.StatusCode, body)
+		}
+	}
+	if n := f.stored(t); n != 0 {
+		t.Fatalf("rejected uploads were kept: %d", n)
 	}
 }

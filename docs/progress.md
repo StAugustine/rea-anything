@@ -192,3 +192,8 @@
   - Electron：先解包取 `app.asar`，要放宽完整性策略才分析得了，完整输出 259MB，必须走摘要与分页
   - 两个风险已写进 spike 的「对后续里程碑的影响」：M10 取决于 MCP 会话能否复用一次 Ghidra 分析（M10 第一件事就实测）；M12 的 jar 要么加反编译路径、要么只做清单级发现并如实提示
   - 没测：`.NET` 程序集（M12 自己有 spike）、超过 3MB 的原生程序、amd64 宿主机上的耗时
+- 2026-11-28 M9：按内容识别类型 — 新增 `server/internal/filekind`：只看魔数与结构，不看文件名。能认出 23 种：apk、aab、xapk、apks、ipa、jar、war、electron（zip 里有 `resources/app.asar`）、zip、asar、elf、appimage、pe、macho、tar、gzip、xz、deb、rpm、7z、dmg、pkg、msi。上传的 `kind` 存识别结果
+  - 「认得出」与「接受」分开：api 新增 `-accept`（默认只有 `apk`）。认不出的和认得出但还没接入的都返回 415，响应里带 `kind`（认不出时为空）与 `supported`；前端据此显示「这是 Windows 可执行文件，认出来了，但目前还不能分析。目前支持：…」。这样在分析配置（下一项）接好之前，非 APK 不会被送进只会分析 Android 的沙箱
+  - 容易混的几处有专门的测试：`CAFEBABE` 开头的既可能是多架构 Mach-O 也可能是 Java class（按架构数区分）；只有 `MZ` 没有 PE 头的不算 PE；压缩包里嵌了一层目录的 APK 结构只算 zip；`koly`、`ustar` 不在规定位置的不算
+  - 用 `samples.lock` 里的六个真实样本核对过，识别结果与清单一致（样本没下载时这条测试跳过）
+  - 没做：.NET 托管 PE、NSIS / Inno 安装器目前都只识别为 `pe`，细分留到 M12、M13；tar.gz 只识别到 gzip 这一层，里面是不是 tar 要解开才知道（解包工具那一项）

@@ -56,6 +56,7 @@
 │   ├── cmd/server/   # 单二进制：`api`（HTTP API）与 `worker`（队列消费者，调度沙箱任务）子命令
 │   ├── cmd/meter/    # 开发期：带费用熔断地包住一次 dsh 运行
 │   └── internal/
+│       ├── filekind/ # 按文件内容（魔数与结构）识别类型，不看扩展名
 │       ├── upload/   # 上传、校验、写入本地私有存储
 │       ├── queue/    # 任务队列与排队/限流
 │       ├── sandbox/  # 沙箱创建、执行、回收

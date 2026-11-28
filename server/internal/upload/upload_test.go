@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/store"
 )
 
@@ -56,7 +57,7 @@ func newService(t *testing.T) (*Service, *clock) {
 		}
 	})
 	c := &clock{now: time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)}
-	return &Service{Store: db, Dir: filepath.Join(root, "uploads"), MaxBytes: 1 << 20, TTL: time.Hour, Now: c.Now}, c
+	return &Service{Store: db, Dir: filepath.Join(root, "uploads"), MaxBytes: 1 << 20, Accept: filekind.NewSet(filekind.APK), TTL: time.Hour, Now: c.Now}, c
 }
 
 func storedFiles(t *testing.T, s *Service) []string {
@@ -83,7 +84,7 @@ func TestReceiveStoresPrivateFileWithDigest(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(data)
-	if got.SHA256 != hex.EncodeToString(sum[:]) || got.Size != int64(len(data)) || got.Kind != KindAPK || got.Filename != "My App.apk" {
+	if got.SHA256 != hex.EncodeToString(sum[:]) || got.Size != int64(len(data)) || got.Kind != string(filekind.APK) || got.Filename != "My App.apk" {
 		t.Fatalf("%+v", got)
 	}
 	if !got.ExpiresAt.Equal(c.now.Add(time.Hour)) || got.Owner != "owner-a" {
@@ -207,7 +208,7 @@ func TestSweepToleratesMissingFileAndRefusesForeignPaths(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	foreign := store.Upload{ID: "foreign", Owner: "o", SHA256: "s", Filename: "f", Kind: KindAPK, Size: 1, Path: outside, CreatedAt: c.now.Add(-3 * time.Hour), ExpiresAt: c.now.Add(-time.Hour)}
+	foreign := store.Upload{ID: "foreign", Owner: "o", SHA256: "s", Filename: "f", Kind: string(filekind.APK), Size: 1, Path: outside, CreatedAt: c.now.Add(-3 * time.Hour), ExpiresAt: c.now.Add(-time.Hour)}
 	if err := s.Store.CreateUpload(ctx, foreign); err != nil {
 		t.Fatal(err)
 	}
@@ -216,5 +217,34 @@ func TestSweepToleratesMissingFileAndRefusesForeignPaths(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err != nil {
 		t.Fatalf("foreign file removed: %v", err)
+	}
+}
+
+func TestRejectionSaysWhetherTheTypeWasRecognized(t *testing.T) {
+	elf := append([]byte("\x7fELF\x02\x01\x01"), make([]byte, 64)...)
+	cases := map[string]struct {
+		data []byte
+		kind filekind.Kind
+	}{
+		"unknown bytes":      {[]byte("just some text"), ""},
+		"recognized elf":     {elf, filekind.ELF},
+		"recognized archive": {archive(t, "readme.txt"), filekind.ZIP},
+	}
+	for name, tc := range cases {
+		s, _ := newService(t)
+		_, err := s.Receive(context.Background(), "o", "a.apk", bytes.NewReader(tc.data))
+		var rejected *UnsupportedError
+		if !errors.As(err, &rejected) || rejected.Kind != tc.kind || !errors.Is(err, ErrUnsupportedType) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if left := storedFiles(t, s); len(left) != 0 {
+			t.Errorf("%s: left %v", name, left)
+		}
+	}
+	s, _ := newService(t)
+	s.Accept = filekind.NewSet(filekind.APK, filekind.ELF)
+	got, err := s.Receive(context.Background(), "o", "tool.apk", bytes.NewReader(elf))
+	if err != nil || got.Kind != string(filekind.ELF) {
+		t.Fatalf("an accepted kind is stored under what it is, not what it is named: %+v %v", got, err)
 	}
 }

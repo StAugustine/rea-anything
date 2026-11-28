@@ -1,0 +1,31 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { uploadErrorText, uploadFile } from "./api";
+import { kindName, unsupportedText } from "./format";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("unsupportedText", () => {
+  it("names a recognized type and what is accepted", () => {
+    expect(unsupportedText("pe", ["apk"])).toBe("这是Windows 可执行文件（EXE / DLL），认出来了，但目前还不能分析。目前支持：Android 安装包（APK）。");
+  });
+
+  it("says so when the type is unknown", () => {
+    expect(unsupportedText(undefined, ["apk", "elf"])).toBe("认不出这是什么文件。目前支持：Android 安装包（APK）、Linux 可执行文件（ELF）。");
+  });
+
+  it("falls back to the raw kind for a type the page does not know yet", () => {
+    expect(kindName("wasm")).toBe("WASM");
+  });
+});
+
+describe("upload rejection", () => {
+  it("carries the server's verdict into the message", async () => {
+    const body = { error: "pe files are recognized", kind: "pe", supported: ["apk", 7] };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(body, { status: 415 })));
+    const failure = await uploadFile(new File(["MZ"], "setup.exe"), "").catch((error: unknown) => error);
+    expect(uploadErrorText(failure)).toContain("Windows 可执行文件");
+    expect(uploadErrorText(failure)).toContain("目前支持：Android 安装包（APK）。");
+  });
+});

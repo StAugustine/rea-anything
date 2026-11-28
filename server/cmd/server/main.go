@@ -16,6 +16,7 @@ import (
 
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
+	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/httpapi"
 	"rea-anything/server/internal/keys"
 	"rea-anything/server/internal/queue"
@@ -127,12 +128,17 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	flags.IntVar(&limits.OwnerActive, "owner-active", limits.OwnerActive, "platform-key jobs one owner may have queued or running")
 	flags.IntVar(&limits.OwnerDaily, "owner-daily", limits.OwnerDaily, "platform-key jobs one owner may start per day")
 	flags.IntVar(&limits.IPHourly, "ip-hourly", limits.IPHourly, "uploads one address may make per hour")
+	accept := flags.String("accept", string(filekind.APK), "comma-separated file kinds accepted for analysis")
 	trustedProxies := flags.String("trusted-proxies", "", "comma-separated addresses or CIDRs of proxies whose forwarding header is believed")
 	trustedIPHeader := flags.String("trusted-ip-header", httpapi.DefaultForwardedHeader, "forwarding header read from trusted proxies")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	proxies, err := httpapi.ParseTrustedProxies(*trustedProxies)
+	if err != nil {
+		return err
+	}
+	accepted, err := filekind.ParseSet(*accept)
 	if err != nil {
 		return err
 	}
@@ -154,7 +160,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	logger := log.New(stderr, "", log.LstdFlags)
 	api := &httpapi.API{
 		Store:   db,
-		Uploads: &upload.Service{Store: db, Dir: *uploadDir, MaxBytes: *maxUpload, TTL: *uploadTTL, Now: time.Now},
+		Uploads: &upload.Service{Store: db, Dir: *uploadDir, MaxBytes: *maxUpload, Accept: accepted, TTL: *uploadTTL, Now: time.Now},
 		Log:     logger,
 		Now:     time.Now,
 		Events:  httpapi.DefaultEventSettings(),

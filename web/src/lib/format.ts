@@ -13,6 +13,42 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(digits)} ${units[unit] ?? "B"}`;
 }
 
+const kindNames: Record<string, string> = {
+  apk: "Android 安装包（APK）",
+  aab: "Android App Bundle（AAB）",
+  xapk: "Android 拆分包（XAPK）",
+  apks: "Android 拆分包（APKS）",
+  ipa: "iOS 安装包（IPA）",
+  jar: "Java 归档（JAR）",
+  war: "Java Web 归档（WAR）",
+  electron: "Electron 应用",
+  zip: "ZIP 压缩包",
+  asar: "ASAR 归档",
+  elf: "Linux 可执行文件（ELF）",
+  appimage: "AppImage",
+  pe: "Windows 可执行文件（EXE / DLL）",
+  macho: "macOS 可执行文件（Mach-O）",
+  tar: "TAR 归档",
+  gzip: "GZIP 压缩文件",
+  xz: "XZ 压缩文件",
+  deb: "Debian 安装包（DEB）",
+  rpm: "RPM 安装包",
+  "7z": "7z 压缩包",
+  dmg: "macOS 磁盘映像（DMG）",
+  pkg: "macOS 安装包（PKG）",
+  msi: "Windows 安装包（MSI）",
+};
+
+export function kindName(kind: string): string {
+  return kindNames[kind] ?? kind.toUpperCase();
+}
+
+export function unsupportedText(kind: string | undefined, supported: readonly string[]): string {
+  const accepted = supported.length > 0 ? supported.map(kindName).join("、") : "Android 安装包（APK）";
+  if (!kind) return `认不出这是什么文件。目前支持：${accepted}。`;
+  return `这是${kindName(kind)}，认出来了，但目前还不能分析。目前支持：${accepted}。`;
+}
+
 export function platformOf(kind: string): string {
   return kind === "apk" ? "Android" : kind.toUpperCase();
 }

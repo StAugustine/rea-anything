@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"rea-anything/server/internal/keys"
@@ -80,7 +81,18 @@ type jobView struct {
 }
 
 type errorView struct {
-	Error string `json:"error"`
+	Error     string   `json:"error"`
+	Kind      string   `json:"kind,omitempty"`
+	Supported []string `json:"supported,omitempty"`
+}
+
+func (a *API) unsupported(w http.ResponseWriter, rejected *upload.UnsupportedError) {
+	supported := a.Uploads.Accept.Names()
+	message := "this file type is not recognized; supported types: " + strings.Join(supported, ", ")
+	if rejected.Kind != "" {
+		message = string(rejected.Kind) + " files are recognized but cannot be analyzed yet; supported types: " + strings.Join(supported, ", ")
+	}
+	a.respond(w, http.StatusUnsupportedMediaType, errorView{Error: message, Kind: string(rejected.Kind), Supported: supported})
 }
 
 func (a *API) Routes(mux *http.ServeMux) {
@@ -125,11 +137,12 @@ func filePart(r *http.Request) (*multipart.Part, error) {
 
 func (a *API) uploadFailure(w http.ResponseWriter, err error) {
 	var tooLarge *http.MaxBytesError
+	var rejected *upload.UnsupportedError
 	switch {
 	case errors.Is(err, upload.ErrTooLarge), errors.As(err, &tooLarge):
 		a.fail(w, http.StatusRequestEntityTooLarge, "file exceeds the size limit")
-	case errors.Is(err, upload.ErrUnsupportedType):
-		a.fail(w, http.StatusUnsupportedMediaType, "only Android APK files are supported")
+	case errors.As(err, &rejected):
+		a.unsupported(w, rejected)
 	case errors.Is(err, upload.ErrEmpty):
 		a.fail(w, http.StatusBadRequest, "file is empty")
 	default:
