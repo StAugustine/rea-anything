@@ -5,10 +5,27 @@ root="$(git rev-parse --show-toplevel)"
 cd "$root"
 
 lock="$root/samples.lock"
+usage="usage: tools/fetch-samples.sh [--set <name>] [--only <kind>]"
 only=""
-if [ "${1:-}" = "--only" ]; then
-  only="${2:?usage: tools/fetch-samples.sh [--only <kind>]}"
-fi
+set_name=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --only) only="${2:?$usage}"; shift 2 ;;
+    --set) set_name="${2:?$usage}"; shift 2 ;;
+    *) printf '%s\n' "$usage" >&2; exit 2 ;;
+  esac
+done
+
+set_of() {
+  case "$1" in
+    *:\ *) candidate="${1%%: *}" ;;
+    *) candidate="" ;;
+  esac
+  case "$candidate" in
+    "" | *[!a-z0-9-]*) printf '' ;;
+    *) printf '%s' "$candidate" ;;
+  esac
+}
 
 fail() {
   printf 'FAIL: %s\n' "$1" >&2
@@ -35,6 +52,7 @@ while IFS='	' read -r kind file sha256 license url purpose; do
   [ "$kind" = "kind" ] && continue
   [ -n "$kind" ] || continue
   [ -z "$only" ] || [ "$only" = "$kind" ] || continue
+  [ "$(set_of "$purpose")" = "$set_name" ] || continue
   case "$kind/$file" in
     *..* | */*/*) fail "unsafe sample path $kind/$file" ;;
   esac
@@ -66,5 +84,5 @@ while IFS='	' read -r kind file sha256 license url purpose; do
   fetched=$((fetched + 1))
 done <"$lock"
 
-[ "$fetched" -gt 0 ] || fail "no samples matched${only:+ kind $only}"
+[ "$fetched" -gt 0 ] || fail "no samples matched${only:+ kind $only}${set_name:+ in set $set_name}"
 printf '%s samples verified\n' "$fetched"

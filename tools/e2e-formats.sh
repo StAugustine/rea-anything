@@ -4,13 +4,27 @@ set -eu
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 
+usage="usage: tools/e2e-formats.sh [--set <name>] [--only <kind>]"
 only=""
-if [ "${1:-}" = "--only" ]; then
-  only="${2:?usage: tools/e2e-formats.sh [--only <kind>]}"
-elif [ "$#" -gt 0 ]; then
-  printf 'usage: tools/e2e-formats.sh [--only <kind>]\n' >&2
-  exit 2
-fi
+set_name=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --only) only="${2:?$usage}"; shift 2 ;;
+    --set) set_name="${2:?$usage}"; shift 2 ;;
+    *) printf '%s\n' "$usage" >&2; exit 2 ;;
+  esac
+done
+
+set_of() {
+  case "$1" in
+    *:\ *) candidate="${1%%: *}" ;;
+    *) candidate="" ;;
+  esac
+  case "$candidate" in
+    "" | *[!a-z0-9-]*) printf '' ;;
+    *) printf '%s' "$candidate" ;;
+  esac
+}
 [ -n "${ZENMUX_API_KEY:-}" ] || { printf 'ZENMUX_API_KEY is not set\n' >&2; exit 2; }
 
 export REA_DATA_DIR="${REA_DATA_DIR:-$root/data}"
@@ -42,11 +56,7 @@ cleanup() {
 trap cleanup EXIT
 
 step "samples"
-if [ -n "$only" ]; then
-  tools/fetch-samples.sh --only "$only"
-else
-  tools/fetch-samples.sh
-fi
+tools/fetch-samples.sh ${set_name:+--set "$set_name"} ${only:+--only "$only"}
 
 step "runner image"
 found=0
@@ -107,6 +117,7 @@ while IFS="$tab" read -r kind file sha256 license url purpose; do
   [ "$kind" = "kind" ] && continue
   [ -n "$kind" ] || continue
   [ -z "$only" ] || [ "$only" = "$kind" ] || continue
+  [ "$(set_of "$purpose")" = "$set_name" ] || continue
   step "$kind: $file"
   code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -F "file=@samples/$kind/$file" "$base/api/uploads")"
   case "$code" in
@@ -127,9 +138,9 @@ while IFS="$tab" read -r kind file sha256 license url purpose; do
   esac
 done <samples.lock
 
-[ "$analyzed" -gt 0 ] || [ "$recognized" -gt 0 ] || fail "no sample matched${only:+ kind $only}"
+[ "$analyzed" -gt 0 ] || [ "$recognized" -gt 0 ] || fail "no sample matched${only:+ kind $only}${set_name:+ in set $set_name}"
 
-if [ -z "$only" ] || [ "$only" = "zip" ]; then
+if [ -z "$set_name" ] && { [ -z "$only" ] || [ "$only" = "zip" ]; }; then
   step "zip without a program"
   printf 'nothing to analyze here\n' >"$work/notes.txt"
   (cd "$work" && zip -q empty.zip notes.txt)
