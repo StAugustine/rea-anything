@@ -210,3 +210,8 @@
   - 实测：99MB 的 Electron 样本 2 秒解出 108 个文件、266MB，跳过 14 个链接，`app.asar` 在位；jar 解出 409 个文件；对 ELF 返回不支持
   - 没做：xz、7z、deb、rpm 等要到 M11；没有限制单个压缩包内的文件名长度（靠文件系统自己报错）
   - 更正：上一次提交（`51a8262`）写了「已编进 runner 镜像」，但那次镜像构建其实失败了——`.dockerignore` 是白名单，没放行 `unpack/`，而我只看了构建输出的最后两行就提交了。已把 `unpack` 加进 `.dockerignore`，重建成功，并在断网只读的容器里用镜像内的 `unpack` 解开了 jar 样本。以后构建镜像后先在容器里跑一下新加的东西再提交
+- 2026-11-28 M9：选主程序 — `unpack -choose` 在解包后给每个文件按内容识别类型（apk、asar、jar、elf、pe、macho，不看扩展名），打分选出主程序，输出里带前 5 个候选和一条现成的发现（类别 `identity`、标签「主程序的选择」、可信度 `inferred`，证据里写明得分的理由和没选中的候选）。包里没有可分析的程序时返回明确的错误并删掉解出的内容
+  - 打分：类型基础分（apk 100、asar 95、原生可执行 80、jar 60）；大小按位数加分，最多 30；库文件（`.dll`、`.so`、`.dylib`、`.node`）减 50；辅助文件（`Frameworks/`、`Helper`、`node_modules/`、`crashpad`、`unins`、`update` 等）减 40；Electron 的 `resources/app.asar` 加 40、`base.apk` 加 30、与 `.app` 同名的可执行文件加 25、`.exe` 加 10；每深一层目录减 1；同分按路径字典序
+  - 测试：八种布局（mac 上的 Electron、原生 mac 应用、带库的 Windows 程序、Linux 目录结构、Android 拆分包、jar 加脚本、大小决胜、路径决胜）；类型来自内容不来自名字；没有程序时报错；发现的各字段长度在 finding 规则的上限之内
+  - 实测（镜像内、断网只读）：Caprine 的 108 个文件里有 17 个程序，选中 `app.asar`（157 分），主可执行文件 119 分，各个 Helper 77 分；对只有 class 的 jar 报「没有可分析的程序」
+  - 局限：这是启发式规则，「辅助文件」靠路径里的关键词判断，名字恰好带 `update`、`helper` 的主程序会被误降分；发现的格式与 `server/internal/finding` 的规则没有共享代码，只在测试里按同样的上限检查了一遍；还没有接进 worker（M11）

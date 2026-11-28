@@ -9,6 +9,11 @@ import (
 	"os"
 )
 
+type chosen struct {
+	Manifest
+	Choice Choice `json:"choice"`
+}
+
 type failure struct {
 	Error string `json:"error"`
 }
@@ -24,6 +29,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	flags.IntVar(&limits.MaxFiles, "max-files", limits.MaxFiles, "most entries in the archive")
 	flags.IntVar(&limits.MaxPathDepth, "max-path-depth", limits.MaxPathDepth, "deepest directory nesting of an entry")
 	flags.IntVar(&limits.MaxLayers, "max-layers", limits.MaxLayers, "most nested compression layers")
+	choose := flags.Bool("choose", false, "also pick the main program among the unpacked files; fail when there is none")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -34,7 +40,14 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(stdout).Encode(manifest)
+	if !*choose {
+		return json.NewEncoder(stdout).Encode(manifest)
+	}
+	choice, err := Choose(*out, manifest.Files)
+	if err != nil {
+		return errors.Join(err, os.RemoveAll(*out))
+	}
+	return json.NewEncoder(stdout).Encode(chosen{Manifest: manifest, Choice: choice})
 }
 
 func main() {
