@@ -130,7 +130,8 @@ func TestMalformedAndHostileDebsAreRefused(t *testing.T) {
 	}{
 		"traversal in data":        {demoDeb(t, good, []entry{{name: "../../etc/cron.d/x", body: "x"}}), ErrUnsafePath},
 		"traversal in control":     {demoDeb(t, []entry{{name: "control", body: sampleControl}, {name: "../postinst", body: "x"}}, program), ErrUnsafePath},
-		"escaping link in data":    {demoDeb(t, good, []entry{{name: "usr/bin/x", kind: tar.TypeSymlink, target: "/bin/sh"}}), ErrUnsafeLink},
+		"escaping link in data":    {demoDeb(t, good, []entry{{name: "usr/bin/x", kind: tar.TypeSymlink, target: "../../../../bin/sh"}}), ErrUnsafeLink},
+		"file through a link":      {demoDeb(t, good, []entry{{name: "usr/lib", kind: tar.TypeSymlink, target: "/opt"}, {name: "usr/lib/x", body: "x"}}), ErrThroughLink},
 		"bomb in data":             {demoDeb(t, good, []entry{{name: "bomb", body: strings.Repeat("0", 1<<20)}}), ErrFileTooLarge},
 		"no control archive":       {arOf(arEntry{"debian-binary", []byte("2.0\n")}, arEntry{"data.tar.gz", gz(t, tarOf(t, program...))}), ErrBadPackage},
 		"no data archive":          {arOf(arEntry{"debian-binary", []byte("2.0\n")}, arEntry{"control.tar.gz", gz(t, tarOf(t, good...))}), ErrBadPackage},

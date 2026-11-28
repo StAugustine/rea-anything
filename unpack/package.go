@@ -27,17 +27,18 @@ type Script struct {
 }
 
 type Package struct {
-	Format       string    `json:"format"`
-	Name         string    `json:"name"`
-	Version      string    `json:"version"`
-	Architecture string    `json:"architecture"`
-	Maintainer   string    `json:"maintainer"`
-	Depends      []string  `json:"depends"`
-	Scripts      []Script  `json:"scripts"`
-	Bundle       *Bundle   `json:"bundle,omitempty"`
-	Encrypted    bool      `json:"encrypted,omitempty"`
-	MainProgram  string    `json:"main_program,omitempty"`
-	Findings     []Finding `json:"findings"`
+	Format       string      `json:"format"`
+	Name         string      `json:"name"`
+	Version      string      `json:"version"`
+	Architecture string      `json:"architecture"`
+	Maintainer   string      `json:"maintainer"`
+	Depends      []string    `json:"depends"`
+	Scripts      []Script    `json:"scripts"`
+	Bundle       *Bundle     `json:"bundle,omitempty"`
+	Encrypted    bool        `json:"encrypted,omitempty"`
+	MainProgram  string      `json:"main_program,omitempty"`
+	Components   []Component `json:"components,omitempty"`
+	Findings     []Finding   `json:"findings"`
 }
 
 var debScripts = []string{"preinst", "postinst", "prerm", "postrm", "config"}
@@ -66,6 +67,14 @@ var scriptSignals = []struct {
 	{"ld.so.preload", "修改全局预加载库"},
 	{"update-alternatives", "注册为系统默认程序"},
 	{"modprobe", "加载内核模块"},
+	{"launchctl", "加载或启动系统服务（launchd）"},
+	{"/library/launchdaemons", "写入开机启动的系统服务"},
+	{"/library/launchagents", "写入登录时启动的程序"},
+	{"com.apple.quarantine", "改动下载隔离标记"},
+	{"spctl", "改动 Gatekeeper 设置"},
+	{"osascript", "运行 AppleScript"},
+	{"kextload", "加载内核扩展"},
+	{"dscl ", "修改用户或群组"},
 }
 
 func readCapped(path string, limit int64) ([]byte, int64, error) {

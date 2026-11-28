@@ -24,6 +24,13 @@ describe("unsupportedText", () => {
     expect(text).toContain("重新打包成 zip 或 tar.gz");
   });
 
+  it("tells the uploader what to upload instead of a disk image", () => {
+    const text = unsupportedText("dmg", ["macho", "zip", "pkg"]);
+    expect(text).toContain("macOS 磁盘映像（DMG）");
+    expect(text).toContain("把里面的 .app 压成 zip 上传");
+    expect(text).toContain("macOS 安装包（PKG）");
+  });
+
   it("says so when the type is unknown", () => {
     expect(unsupportedText(undefined, ["apk", "elf"])).toBe("认不出这是什么文件。目前支持：Android 安装包（APK）、Linux 可执行文件（ELF）。");
   });

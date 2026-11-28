@@ -168,6 +168,11 @@ func (e *extractor) link(name, target string, hard bool) error {
 	if hard {
 		base = "."
 	}
+	if e.packaged && !hard && path.IsAbs(target) && !strings.ContainsAny(target, "\x00\\") {
+		e.links[cleaned] = true
+		e.manifest.SkippedLinks = append(e.manifest.SkippedLinks, cleaned)
+		return nil
+	}
 	resolved := path.Join(base, target)
 	if target == "" || strings.HasPrefix(target, "/") || strings.ContainsAny(target, "\x00\\") || !filepath.IsLocal(filepath.FromSlash(resolved)) {
 		return fmt.Errorf("%w: %q -> %q", ErrUnsafeLink, cleaned, target)
@@ -371,6 +376,11 @@ func (e *extractor) stream(buffered *bufio.Reader, depth int) error {
 			return err
 		}
 		return e.cpioArchive(buffered)
+	case looksLikeOldCpio(head):
+		if err := e.enter(FormatCPIO, depth); err != nil {
+			return err
+		}
+		return e.oldCpioArchive(buffered)
 	case e.packaged:
 		return fmt.Errorf("%w: a package member is not an archive", ErrBadPackage)
 	case depth > 0:
@@ -421,6 +431,9 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	case read == sniffBytes && string(magic[:4]) == "\x7fELF" && string(magic[8:11]) == "AI\x02":
 		e.manifest.Layers = append(e.manifest.Layers, FormatAppImage)
 		err = e.appImage(file)
+	case read >= len(xarMagic) && string(magic[:len(xarMagic)]) == xarMagic:
+		e.manifest.Layers = append(e.manifest.Layers, FormatPKG)
+		err = e.xarArchive(file)
 	case read >= len(rpmMagic) && string(magic[:len(rpmMagic)]) == rpmMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatRPM)
 		err = e.rpmArchive(file)

@@ -138,7 +138,7 @@ func TestMalformedAndHostileRPMsAreRefused(t *testing.T) {
 	}{
 		"traversal":            {rpmOf(header, gz(t, cpioOf(cpioFile{"../../etc/cron.d/x", cpioRegular, "x"}))), ErrUnsafePath},
 		"absolute path":        {rpmOf(header, gz(t, cpioOf(cpioFile{"/etc/cron.d/x", cpioRegular, "x"}))), ErrUnsafePath},
-		"escaping link":        {rpmOf(header, gz(t, cpioOf(cpioFile{"./usr/bin/x", cpioSymlink, "/bin/sh"}))), ErrUnsafeLink},
+		"file through a link":  {rpmOf(header, gz(t, cpioOf(cpioFile{"./usr/lib", cpioSymlink, "/opt"}, cpioFile{"./usr/lib/x", cpioRegular, "x"}))), ErrThroughLink},
 		"link climbing out":    {rpmOf(header, gz(t, cpioOf(cpioFile{"./a/x", cpioSymlink, "../../../outside"}))), ErrUnsafeLink},
 		"device node":          {rpmOf(header, gz(t, cpioOf(cpioFile{"./dev/x", 0o020000 | 0o600, ""}))), ErrUnsafeType},
 		"bomb":                 {rpmOf(header, gz(t, cpioOf(cpioFile{"./bomb", cpioRegular, strings.Repeat("0", 1<<20)}))), ErrFileTooLarge},

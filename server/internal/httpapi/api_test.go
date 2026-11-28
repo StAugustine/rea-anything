@@ -579,6 +579,7 @@ func TestUnsupportedUploadNamesWhatWasSeenAndWhatIsAccepted(t *testing.T) {
 	}{
 		"windows program": {exe, "pe"},
 		"7z archive":      {append([]byte("7z\xbc\xaf\x27\x1c"), make([]byte, 64)...), "7z"},
+		"disk image":      {append(make([]byte, 1024), append([]byte("koly"), make([]byte, 508)...)...), "dmg"},
 		"plain text":      {[]byte("plain text"), ""},
 	}
 	for name, tc := range cases {
