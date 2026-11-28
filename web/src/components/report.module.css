@@ -64,6 +64,34 @@
   font-weight: 500;
 }
 
+.limited {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 980px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: var(--notice);
+  color: var(--warn-deep);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.limitedTitle {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.limitedList {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.limitedNote {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
 .headline {
   margin: 0;
   max-width: 980px;

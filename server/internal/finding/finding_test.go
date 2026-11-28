@@ -131,3 +131,35 @@ func TestNewCategoriesAreAccepted(t *testing.T) {
 		}
 	}
 }
+
+func withLimitations(list string) json.RawMessage {
+	return json.RawMessage(strings.TrimSuffix(strings.TrimSpace(validOverview), "}") + `,"limitations":` + list + `}`)
+}
+
+func TestOverviewLimitations(t *testing.T) {
+	plain, err := ParseOverview(json.RawMessage(validOverview))
+	if err != nil || plain.Limitations != nil {
+		t.Fatalf("an overview without limitations: %+v %v", plain, err)
+	}
+	encoded, err := json.Marshal(plain)
+	if err != nil || strings.Contains(string(encoded), "limitations") {
+		t.Fatalf("empty limitations were stored: %s %v", encoded, err)
+	}
+	got, err := ParseOverview(withLimitations(`[{"kind":"packed","detail":"  classes.dex only holds a loader stub  "},{"kind":"obfuscated","detail":"names are single letters"}]`))
+	if err != nil || len(got.Limitations) != 2 || got.Limitations[0].Kind != "packed" || got.Limitations[0].Detail != "classes.dex only holds a loader stub" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for name, list := range map[string]string{
+		"unknown kind":   `[{"kind":"cracked","detail":"x"}]`,
+		"missing detail": `[{"kind":"packed"}]`,
+		"blank detail":   `[{"kind":"packed","detail":"   "}]`,
+		"long detail":    `[{"kind":"packed","detail":"` + strings.Repeat("x", 301) + `"}]`,
+		"extra field":    `[{"kind":"packed","detail":"x","severity":"high"}]`,
+		"too many":       `[{"kind":"packed","detail":"a"},{"kind":"packed","detail":"b"},{"kind":"packed","detail":"c"},{"kind":"packed","detail":"d"},{"kind":"packed","detail":"e"}]`,
+		"not a list":     `"packed"`,
+	} {
+		if _, err := ParseOverview(withLimitations(list)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

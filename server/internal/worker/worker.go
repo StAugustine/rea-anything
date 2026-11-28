@@ -154,6 +154,9 @@ func (w *Worker) storeOverview(ctx context.Context, jobID string, scrub *scrubbe
 			Structure: lens(parsed.Structure), Connections: lens(parsed.Connections),
 			Permissions: lens(parsed.Permissions), Lessons: lens(parsed.Lessons),
 		}
+		for _, item := range parsed.Limitations {
+			cleaned.Limitations = append(cleaned.Limitations, finding.Limitation{Kind: item.Kind, Detail: scrub.clean(item.Detail)})
+		}
 		encoded, err := json.Marshal(cleaned)
 		if err != nil {
 			return err

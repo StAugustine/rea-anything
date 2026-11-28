@@ -503,3 +503,16 @@ func TestProfileLimitsOverrideWorkerDefaults(t *testing.T) {
 		t.Fatalf("%+v %d", limits, memory)
 	}
 }
+
+func TestOverviewLimitationsAreRedactedAndStored(t *testing.T) {
+	input := strings.TrimSuffix(strings.TrimSpace(overviewInput), "}") + `,"limitations":[{"kind":"encrypted","detail":"payload is fetched from 10.0.0.9 and decrypted at run time"}]}`
+	box := &fakeSandbox{lines: []string{overviewCall("o", input), result("o", "completed"), stepEvent, finalEvent}}
+	h := newHarness(t, box)
+	job := h.runOne(t, "j1")
+	if job.Status != store.StatusCompleted {
+		t.Fatalf("%+v", job)
+	}
+	if !strings.Contains(job.Overview, `"limitations":[{"kind":"encrypted","detail":"payload is fetched from [redacted:private-address] and decrypted at run time"}]`) {
+		t.Fatalf("%s", job.Overview)
+	}
+}

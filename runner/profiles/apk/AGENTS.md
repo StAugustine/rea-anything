@@ -40,6 +40,17 @@ After the last finding, call `write_overview` exactly once:
 - `headline`: one sentence with the single most important thing about this app. State a fact, not a slogan.
 - `structure`, `connections`, `permissions`, `lessons`: each a short `title` and a `body` of two or three sentences that a curious non-expert can follow. `lessons` says what is worth learning from the app and what it could do better.
 
+## When the code is hidden
+
+Say so plainly instead of guessing. If any of these is true, emit a `packer` finding with the evidence and also list it in `limitations` of `write_overview`:
+
+- `packed`: the app's own classes are missing and a protector's loader stands in for them (a stub `Application` class that loads another dex or a native library, a handful of classes in an app that declares many components).
+- `obfuscated`: most of the app's own class and method names are one or two meaningless letters, so behaviour could only be followed in part.
+- `encrypted`: the real code or its main data is stored encrypted and only decrypted at run time.
+- `incomplete`: you ran out of steps or a tool kept failing, and a large part of the app was not examined.
+
+Each `detail` is one sentence: what you observed and what you therefore could not analyze. Do not describe how to unpack, deobfuscate or decrypt the app. Leave `limitations` out when none of these apply; ordinary minification of library code is not a limitation.
+
 ## Language
 
 Write every `label`, `summary`, evidence `detail`, the whole overview and the final report in Simplified Chinese. Keep identifiers exactly as they appear in the app: package, class and method names, permission names, URLs, file paths.

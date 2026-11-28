@@ -53,6 +53,13 @@ export interface Lens {
   body: string;
 }
 
+export type LimitationKind = "packed" | "obfuscated" | "encrypted" | "incomplete";
+
+export interface Limitation {
+  kind: string;
+  detail: string;
+}
+
 export interface Overview {
   app_name: string;
   headline: string;
@@ -60,6 +67,7 @@ export interface Overview {
   connections: Lens;
   permissions: Lens;
   lessons: Lens;
+  limitations?: Limitation[];
 }
 
 export interface JobUpload {

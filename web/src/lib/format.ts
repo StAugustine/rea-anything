@@ -1,4 +1,4 @@
-import type { Category, JobStatus } from "./types";
+import type { Category, JobStatus, Limitation, LimitationKind } from "./types";
 
 const units = ["B", "KB", "MB", "GB"] as const;
 
@@ -103,4 +103,20 @@ const categoryNames: Record<Category, string> = {
 
 export function categoryName(category: string): string {
   return (categoryNames as Record<string, string>)[category] ?? category;
+}
+
+const limitationNames: Record<LimitationKind, string> = {
+  packed: "加了壳",
+  obfuscated: "代码被混淆",
+  encrypted: "内容被加密",
+  incomplete: "只看了一部分",
+};
+
+export function limitationName(kind: string): string {
+  return (limitationNames as Record<string, string>)[kind] ?? "分析受限";
+}
+
+export function limitedResultTitle(limitations: readonly Limitation[]): string {
+  const names = Array.from(new Set(limitations.map((item) => limitationName(item.kind))));
+  return `结果有限：这个应用${names.join("、")}`;
 }

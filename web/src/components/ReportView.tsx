@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, fetchJob, setVisibility } from "@/lib/api";
-import { formatBytes, formatDate, initialOf, platformOf, stoppedReason } from "@/lib/format";
+import { formatBytes, formatDate, initialOf, limitedResultTitle, platformOf, stoppedReason } from "@/lib/format";
 import { buildLenses, inLens, type LensId } from "@/lib/lenses";
 import { toMapNodes } from "@/lib/nodes";
 import type { Job, Visibility } from "@/lib/types";
@@ -51,6 +51,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
     isDimmed: (item) => (lens ? !inLens(item, lens, job.findings) : false),
     isEmphasized: (item) => (lens ? lens.id !== "all" && inLens(item, lens, job.findings) : false),
   });
+  const limitations = job.overview?.limitations ?? [];
   const stopped = stoppedReason(job.status);
   const headline = job.overview?.headline ?? (stopped ? `${stopped}，下面是已经找到的发现。` : "这次分析没有生成概览，下面是找到的发现。");
 
@@ -117,6 +118,17 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
           ) : null}
         </div>
         <h1 className={styles.headline}>{headline}</h1>
+        {limitations.length > 0 ? (
+          <aside className={styles.limited} aria-label="结果有限">
+            <strong className={styles.limitedTitle}>{limitedResultTitle(limitations)}</strong>
+            <ul className={styles.limitedList}>
+              {limitations.map((item, index) => (
+                <li key={`${item.kind}-${index}`}>{item.detail}</li>
+              ))}
+            </ul>
+            <span className={styles.limitedNote}>下面的发现只反映静态分析实际看到的部分，没看到不等于没有。</span>
+          </aside>
+        ) : null}
         {message ? <span className={styles.toast} role="status">{message}</span> : null}
       </section>
 

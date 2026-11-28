@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 const (
@@ -12,11 +14,37 @@ const (
 	maxHeadlineRunes = 140
 	maxLensTitle     = 60
 	maxLensBody      = 400
+	maxLimitations   = 4
+	maxLimitDetail   = 300
 )
 
 type Lens struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
+}
+
+var limitationKinds = []string{"packed", "obfuscated", "encrypted", "incomplete"}
+
+type Limitation struct {
+	Kind   string `json:"kind"`
+	Detail string `json:"detail"`
+}
+
+func checkLimitations(limitations []Limitation) error {
+	if len(limitations) > maxLimitations {
+		return fmt.Errorf("limitations must have at most %d items", maxLimitations)
+	}
+	for i := range limitations {
+		if !slices.Contains(limitationKinds, limitations[i].Kind) {
+			return fmt.Errorf("limitations.kind must be one of %s", strings.Join(limitationKinds, ", "))
+		}
+		detail, err := checkText("limitations.detail", limitations[i].Detail, maxLimitDetail, true)
+		if err != nil {
+			return err
+		}
+		limitations[i].Detail = detail
+	}
+	return nil
 }
 
 type Overview struct {
@@ -26,6 +54,8 @@ type Overview struct {
 	Connections Lens   `json:"connections"`
 	Permissions Lens   `json:"permissions"`
 	Lessons     Lens   `json:"lessons"`
+
+	Limitations []Limitation `json:"limitations,omitempty"`
 }
 
 func checkLens(name string, lens *Lens) error {
@@ -68,6 +98,9 @@ func ParseOverview(arguments json.RawMessage) (Overview, error) {
 		if err := checkLens(item.name, item.lens); err != nil {
 			return Overview{}, err
 		}
+	}
+	if err := checkLimitations(overview.Limitations); err != nil {
+		return Overview{}, err
 	}
 	return overview, nil
 }

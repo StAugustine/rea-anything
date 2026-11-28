@@ -155,6 +155,20 @@ func overviewSchema() map[string]any {
 			"connections": lensProperty("Who the app talks to: its own backend, third-party services, or nobody."),
 			"permissions": lensProperty("What the app asks for and whether each request is used."),
 			"lessons":     lensProperty("What is worth learning from this app, and what could be better."),
+			"limitations": map[string]any{
+				"type":        "array",
+				"maxItems":    maxLimitations,
+				"description": "Fill this in only when the analysis could not see the real program: it is packed, heavily obfuscated, encrypted, or only partly examined. Leave it out otherwise. It is shown at the top of the report.",
+				"items": map[string]any{
+					"type":                 "object",
+					"additionalProperties": false,
+					"required":             []string{"kind", "detail"},
+					"properties": map[string]any{
+						"kind":   map[string]any{"type": "string", "enum": limitationKinds, "description": "packed: a packer or protector hides the code. obfuscated: names or control flow were scrambled. encrypted: the code or its main payload is encrypted. incomplete: a large part was not examined."},
+						"detail": textProperty("One sentence: what was observed and what could therefore not be analyzed.", maxLimitDetail),
+					},
+				},
+			},
 		},
 	}
 }
