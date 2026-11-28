@@ -290,3 +290,80 @@ func TestSeveralRootsAreEachAllowedAndNothingElse(t *testing.T) {
 		t.Error("no roots accepted")
 	}
 }
+
+func ruledGate(t *testing.T) *Gate {
+	t.Helper()
+	gate := newTestGate(t)
+	if err := gate.RequireArguments("inspect.detail=summary"); err != nil {
+		t.Fatal(err)
+	}
+	if err := gate.CapLimits(64); err != nil {
+		t.Fatal(err)
+	}
+	return gate
+}
+
+func searchWith(arguments string) []byte {
+	return []byte(`{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"search","arguments":` + arguments + `}}`)
+}
+
+func TestRequiredArgumentsMustHaveExactlyTheGivenValue(t *testing.T) {
+	gate := ruledGate(t)
+	if forward, reply := gate.FromClient(callWith(`{"path":"/in/a","detail":"summary"}`)); forward == nil || reply != nil {
+		t.Fatalf("a call that follows the rule was refused: %s", reply)
+	}
+	for _, arguments := range []string{`{"path":"/in/a"}`, `{"detail":"complete"}`, `{"detail":null}`, `{"detail":["summary"]}`, `{"view":{"detail":"summary"}}`, `{}`} {
+		forward, reply := gate.FromClient(callWith(arguments))
+		if forward != nil || reply == nil || !strings.Contains(string(reply), `\"detail\" set to \"summary\"`) {
+			t.Errorf("%s was forwarded: %s %s", arguments, forward, reply)
+		}
+	}
+	if forward, reply := gate.FromClient(callWith(`"summary"`)); forward != nil || reply == nil {
+		t.Errorf("arguments that are not an object skipped the rule: %s", forward)
+	}
+	missing := []byte(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"inspect"}}`)
+	if forward, reply := gate.FromClient(missing); forward != nil || reply == nil {
+		t.Errorf("a call without arguments skipped the rule: %s", forward)
+	}
+	if forward, reply := gate.FromClient(searchWith(`{"detail":"complete"}`)); forward == nil || reply != nil {
+		t.Errorf("the rule leaked onto another tool: %s", reply)
+	}
+}
+
+func TestPageSizesAreCappedWhereverTheLimitAppears(t *testing.T) {
+	gate := ruledGate(t)
+	for _, arguments := range []string{`{"limit":64}`, `{"view":{"kind":"page","offset":900000,"limit":1}}`, `{"limit":"all"}`, `{"query":"limit"}`, `{}`} {
+		if forward, reply := gate.FromClient(searchWith(arguments)); forward == nil || reply != nil {
+			t.Errorf("%s was refused: %s", arguments, reply)
+		}
+	}
+	for _, arguments := range []string{`{"limit":65}`, `{"limit":1e9}`, `{"view":{"kind":"page","limit":5000}}`, `{"pages":[{"limit":1},{"limit":65}]}`} {
+		forward, reply := gate.FromClient(searchWith(arguments))
+		if forward != nil || reply == nil || !strings.Contains(string(reply), "at most 64") {
+			t.Errorf("%s was forwarded: %s %s", arguments, forward, reply)
+		}
+	}
+	if forward, _ := newTestGate(t).FromClient(searchWith(`{"limit":1e9}`)); forward == nil {
+		t.Error("a gate without a cap must leave page sizes alone")
+	}
+}
+
+func TestRulesThatCannotBeEnforcedAreRefusedAtStartup(t *testing.T) {
+	for _, rule := range []string{"inspect.detail", "inspect=summary", ".detail=summary", "inspect.=summary", "inspect.detail=", "unlisted.detail=summary", ""} {
+		if err := newTestGate(t).RequireArguments(rule); err == nil {
+			t.Errorf("rule %q accepted", rule)
+		}
+	}
+	for _, most := range []int{0, -1} {
+		if err := newTestGate(t).CapLimits(most); err == nil {
+			t.Errorf("cap %d accepted", most)
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"-allow", "inspect", "-require", "other.detail=summary", "--", "cat"}, strings.NewReader(""), &stdout, &stderr); err == nil {
+		t.Fatal("a rule for a tool outside the allowlist was accepted")
+	}
+	if err := run([]string{"-allow", "inspect", "-max-limit", "-5", "--", "cat"}, strings.NewReader(""), &stdout, &stderr); err == nil {
+		t.Fatal("a negative cap was accepted")
+	}
+}

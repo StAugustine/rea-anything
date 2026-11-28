@@ -41,6 +41,78 @@ type Gate struct {
 	allowed      map[string]struct{}
 	pendingLists map[string]struct{}
 	pathRoots    []string
+	required     map[string]map[string]string
+	maxLimit     float64
+}
+
+func (g *Gate) RequireArguments(rules ...string) error {
+	g.required = map[string]map[string]string{}
+	for _, rule := range rules {
+		target, value, hasValue := strings.Cut(rule, "=")
+		tool, argument, hasArgument := strings.Cut(target, ".")
+		if !hasValue || !hasArgument || tool == "" || argument == "" || value == "" {
+			return fmt.Errorf("required argument %q must look like tool.argument=value", rule)
+		}
+		if !g.permits(tool) {
+			return fmt.Errorf("required argument %q names a tool that is not allowed", rule)
+		}
+		if g.required[tool] == nil {
+			g.required[tool] = map[string]string{}
+		}
+		g.required[tool][argument] = value
+	}
+	return nil
+}
+
+func (g *Gate) CapLimits(most int) error {
+	if most <= 0 {
+		return fmt.Errorf("the largest page size must be positive, got %d", most)
+	}
+	g.maxLimit = float64(most)
+	return nil
+}
+
+func (g *Gate) withinLimit(value any) error {
+	switch typed := value.(type) {
+	case map[string]any:
+		for key, item := range typed {
+			if size, isNumber := item.(float64); key == "limit" && isNumber && size > g.maxLimit {
+				return fmt.Errorf("argument \"limit\" must be at most %d; ask for a smaller page and continue with offset", int(g.maxLimit))
+			}
+			if err := g.withinLimit(item); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, item := range typed {
+			if err := g.withinLimit(item); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (g *Gate) argumentsFollowRules(tool string, raw json.RawMessage) error {
+	rules := g.required[tool]
+	if len(rules) == 0 && g.maxLimit == 0 {
+		return nil
+	}
+	arguments := map[string]any{}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, &arguments); err != nil {
+			return fmt.Errorf("arguments are not a JSON object")
+		}
+	}
+	for argument, value := range rules {
+		if given, isText := arguments[argument].(string); !isText || given != value {
+			return fmt.Errorf("tool %q must be called with argument %q set to %q", tool, argument, value)
+		}
+	}
+	if g.maxLimit == 0 {
+		return nil
+	}
+	return g.withinLimit(arguments)
 }
 
 func (g *Gate) ConfinePaths(roots ...string) error {
@@ -192,6 +264,9 @@ func (g *Gate) FromClient(line []byte) (forward, reply []byte) {
 			return nil, reject(message.ID, codeInvalidParams, fmt.Sprintf("tool %q is not permitted", params.Name))
 		}
 		if err := g.argumentsStayInside(params.Arguments); err != nil {
+			return nil, reject(message.ID, codeInvalidParams, err.Error())
+		}
+		if err := g.argumentsFollowRules(params.Name, params.Arguments); err != nil {
 			return nil, reject(message.ID, codeInvalidParams, err.Error())
 		}
 		return trimmed, nil

@@ -21,6 +21,19 @@ func machoBytes(size int) string {
 	return "\xcf\xfa\xed\xfe" + strings.Repeat("\x00", size)
 }
 
+func managedPE(magic uint16, directories int, count, rva, size uint32) string {
+	data := make([]byte, 128+peHeaderBytes+64)
+	copy(data, "MZ")
+	binary.LittleEndian.PutUint32(data[peOffsetField:], 128)
+	copy(data[128:], "PE\x00\x00")
+	optional := data[128+peOptionalStart:]
+	binary.LittleEndian.PutUint16(optional, magic)
+	binary.LittleEndian.PutUint32(optional[directories-4:], count)
+	binary.LittleEndian.PutUint32(optional[directories+cliDirectory*8:], rva)
+	binary.LittleEndian.PutUint32(optional[directories+cliDirectory*8+4:], size)
+	return string(data)
+}
+
 func peBytes(size int) string {
 	data := make([]byte, 256+size)
 	copy(data, "MZ")
@@ -182,5 +195,29 @@ func TestCommandChoosesOrFailsAndCleansUp(t *testing.T) {
 	}
 	if _, err := os.Stat(out); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("output kept after a failed choice: %v", err)
+	}
+}
+
+func TestManagedProgramsAreToldApartFromNativeOnesByTheirHeaderNotTheirName(t *testing.T) {
+	choice, err := chooseFrom(t,
+		entry{name: "tool/native.dll", body: managedPE(pe32Magic, pe32Directories, 16, 0, 0)},
+		entry{name: "tool/App.exe", body: managedPE(pe32Magic, pe32Directories, 16, 0x2008, 72)},
+		entry{name: "tool/readme.txt", body: "hello"})
+	if err != nil || choice.Primary.Kind != KindDotNet || choice.Primary.Path != "tool/App.exe" {
+		t.Fatalf("%+v %v", choice.Primary, err)
+	}
+	for name, body := range map[string]string{
+		"pe32+":           managedPE(pe32PlusMagic, pe32PlusDirectories, 16, 0x2000, 72),
+		"no cli":          managedPE(pe32PlusMagic, pe32PlusDirectories, 16, 0, 0),
+		"few directories": managedPE(pe32Magic, pe32Directories, 14, 0x2008, 72),
+	} {
+		choice, err := chooseFrom(t, entry{name: "a.exe", body: body})
+		want := KindPE
+		if name == "pe32+" {
+			want = KindDotNet
+		}
+		if err != nil || choice.Primary.Kind != want {
+			t.Errorf("%s: %+v %v", name, choice.Primary, err)
+		}
 	}
 }

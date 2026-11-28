@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,8 @@ import (
 var (
 	allowLine    = regexp.MustCompile(`(?m)^\s*- -allow\n\s*- (\S+)$`)
 	rootLine     = regexp.MustCompile(`(?m)^\s*- -path-root\n\s*- (\S+)\n\s*- --$`)
+	requireLine  = regexp.MustCompile(`(?m)^\s*- -require\n\s*- (\S+)$`)
+	pageLine     = regexp.MustCompile(`(?m)^\s*- -max-limit\n\s*- "(\d+)"$`)
 	familiesLine = regexp.MustCompile(`(?m)^\s*REA_MCP_TOOL_FAMILIES: (\S+)$`)
 	executing    = regexp.MustCompile(`capture|debug|launch|attach|observe|execute|adb|frida|gdb|lldb|cutter|jeb|install|update|setup|extract_|annotate|^export_|^import_|^set_|^unset_|^update_|^record_|decompile_all|build_computer`)
 )
@@ -48,6 +51,16 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 		}
 		if strings.Contains(p.Task, PreparedRoot+"/") != (len(p.Prepare) > 0) {
 			t.Errorf("%s: a profile reads the upload directly or prepares a copy, not both", kind)
+		}
+		required, pages := "", "0"
+		if found := requireLine.FindSubmatch(patch); found != nil {
+			required = string(found[1])
+		}
+		if found := pageLine.FindSubmatch(patch); found != nil {
+			pages = string(found[1])
+		}
+		if required != strings.Join(p.Require, ",") || pages != strconv.Itoa(p.MaxPageRows) {
+			t.Errorf("%s: the image requires %q and caps pages at %s, the server expects %q and %d", kind, required, pages, p.Require, p.MaxPageRows)
 		}
 		families := familiesLine.FindSubmatch(patch)
 		if families == nil || string(families[1]) != p.ToolFamilies {
@@ -229,6 +242,23 @@ func TestJavaArchivesShareOneSetOfConventionsAndNeverGetTheAndroidOnlyTools(t *t
 				t.Errorf("%s: %s needs an Android manifest or native libraries a Java archive does not have", p.Kind, tool)
 			}
 		}
+	}
+}
+
+func TestManagedAssembliesAreReadThroughSummariesAndBoundedPages(t *testing.T) {
+	p, ok := For("dotnet")
+	if !ok || p.MaxPageRows <= 0 || p.MaxPageRows > 128 || len(p.Prepare) != 0 {
+		t.Fatalf("%+v", p)
+	}
+	rules := strings.Join(p.Require, ",")
+	for _, tool := range p.Tools {
+		if strings.HasPrefix(tool, "inspect_managed_") && tool != "inspect_managed_native_boundaries" && !strings.Contains(rules, tool+".detail=summary") {
+			t.Errorf("%s returns megabytes unless it is held to a summary", tool)
+		}
+	}
+	inner, ok := InsideArchive("dotnet")
+	if !ok || !strings.Contains(inner.Task, "/tmp/prepared/sample") || strings.Join(inner.Require, ",") != rules || inner.MaxPageRows != p.MaxPageRows {
+		t.Errorf("%+v", inner)
 	}
 }
 

@@ -44,6 +44,19 @@ func pe(signature string) []byte {
 	return data
 }
 
+func managedPE(magic uint16, directories int, count, rva, size uint32) []byte {
+	data := make([]byte, 128+peHeaderBytes+64)
+	copy(data, "MZ")
+	binary.LittleEndian.PutUint32(data[peOffsetField:], 128)
+	copy(data[128:], "PE\x00\x00")
+	optional := data[128+peOptionalStart:]
+	binary.LittleEndian.PutUint16(optional, magic)
+	binary.LittleEndian.PutUint32(optional[directories-4:], count)
+	binary.LittleEndian.PutUint32(optional[directories+cliDirectory*8:], rva)
+	binary.LittleEndian.PutUint32(optional[directories+cliDirectory*8+4:], size)
+	return data
+}
+
 func fat(slices uint32) []byte {
 	data := make([]byte, 64)
 	binary.BigEndian.PutUint32(data, 0xcafebabe)
@@ -75,33 +88,40 @@ func TestDetectByContent(t *testing.T) {
 		data []byte
 		want Kind
 	}{
-		"apk":            {zipOf(t, "AndroidManifest.xml", "classes.dex", "res/a.png"), APK},
-		"aab":            {zipOf(t, "BundleConfig.pb", "base/manifest/AndroidManifest.xml", "base/dex/classes.dex"), AAB},
-		"apks":           {zipOf(t, "toc.pb", "splits/base-master.apk"), APKS},
-		"xapk":           {zipOf(t, "manifest.json", "com.example.apk", "icon.png"), XAPK},
-		"ipa":            {zipOf(t, "Payload/Demo.app/Info.plist", "Payload/Demo.app/Demo"), IPA},
-		"jar":            {zipOf(t, "META-INF/MANIFEST.MF", "org/example/Main.class"), JAR},
-		"war":            {zipOf(t, "META-INF/MANIFEST.MF", "WEB-INF/web.xml", "WEB-INF/classes/A.class"), WAR},
-		"electron mac":   {zipOf(t, "Demo.app/Contents/Resources/app.asar", "Demo.app/Contents/MacOS/Demo"), Electron},
-		"electron other": {zipOf(t, "resources/app.asar", "demo.exe"), Electron},
-		"plain zip":      {zipOf(t, "readme.txt"), ZIP},
-		"empty zip":      {zipOf(t), ZIP},
-		"elf":            {padded("\x7fELF\x02\x01\x01", 64), ELF},
-		"appimage":       {padded("\x7fELF\x02\x01\x01\x00AI\x02", 64), AppImage},
-		"pe":             {pe("PE\x00\x00"), PE},
-		"macho 64":       {padded("\xcf\xfa\xed\xfe", 64), MachO},
-		"macho 32 be":    {padded("\xfe\xed\xfa\xce", 64), MachO},
-		"macho fat":      {fat(2), MachO},
-		"deb":            {padded("!<arch>\ndebian-binary   ", 128), DEB},
-		"rpm":            {padded("\xed\xab\xee\xdb\x03\x00", 128), RPM},
-		"7z":             {padded("7z\xbc\xaf\x27\x1c", 64), SevenZip},
-		"xz":             {padded("\xfd7zXZ\x00", 64), XZ},
-		"gzip":           {padded("\x1f\x8b\x08", 64), GZIP},
-		"xar":            {padded("xar!", 64), XAR},
-		"msi":            {padded("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", 600), MSI},
-		"tar":            {at(1024, tarMagicOffset, "ustar"), TAR},
-		"asar":           {asar(), ASAR},
-		"dmg":            {at(4096, 4096-dmgTrailerBytes, "koly"), DMG},
+		"apk":             {zipOf(t, "AndroidManifest.xml", "classes.dex", "res/a.png"), APK},
+		"aab":             {zipOf(t, "BundleConfig.pb", "base/manifest/AndroidManifest.xml", "base/dex/classes.dex"), AAB},
+		"apks":            {zipOf(t, "toc.pb", "splits/base-master.apk"), APKS},
+		"xapk":            {zipOf(t, "manifest.json", "com.example.apk", "icon.png"), XAPK},
+		"ipa":             {zipOf(t, "Payload/Demo.app/Info.plist", "Payload/Demo.app/Demo"), IPA},
+		"jar":             {zipOf(t, "META-INF/MANIFEST.MF", "org/example/Main.class"), JAR},
+		"war":             {zipOf(t, "META-INF/MANIFEST.MF", "WEB-INF/web.xml", "WEB-INF/classes/A.class"), WAR},
+		"electron mac":    {zipOf(t, "Demo.app/Contents/Resources/app.asar", "Demo.app/Contents/MacOS/Demo"), Electron},
+		"electron other":  {zipOf(t, "resources/app.asar", "demo.exe"), Electron},
+		"plain zip":       {zipOf(t, "readme.txt"), ZIP},
+		"empty zip":       {zipOf(t), ZIP},
+		"elf":             {padded("\x7fELF\x02\x01\x01", 64), ELF},
+		"appimage":        {padded("\x7fELF\x02\x01\x01\x00AI\x02", 64), AppImage},
+		"pe":              {pe("PE\x00\x00"), PE},
+		"dotnet pe32":     {managedPE(pe32Magic, pe32Directories, 16, 0x2008, 72), DotNet},
+		"dotnet pe32+":    {managedPE(pe32PlusMagic, pe32PlusDirectories, 16, 0x2000, 72), DotNet},
+		"native pe32":     {managedPE(pe32Magic, pe32Directories, 16, 0, 0), PE},
+		"cli rva only":    {managedPE(pe32Magic, pe32Directories, 16, 0x2008, 0), PE},
+		"few directories": {managedPE(pe32Magic, pe32Directories, 14, 0x2008, 72), PE},
+		"odd optional":    {managedPE(0x107, pe32Directories, 16, 0x2008, 72), PE},
+		"cut short":       {managedPE(pe32Magic, pe32Directories, 16, 0x2008, 72)[:300], PE},
+		"macho 64":        {padded("\xcf\xfa\xed\xfe", 64), MachO},
+		"macho 32 be":     {padded("\xfe\xed\xfa\xce", 64), MachO},
+		"macho fat":       {fat(2), MachO},
+		"deb":             {padded("!<arch>\ndebian-binary   ", 128), DEB},
+		"rpm":             {padded("\xed\xab\xee\xdb\x03\x00", 128), RPM},
+		"7z":              {padded("7z\xbc\xaf\x27\x1c", 64), SevenZip},
+		"xz":              {padded("\xfd7zXZ\x00", 64), XZ},
+		"gzip":            {padded("\x1f\x8b\x08", 64), GZIP},
+		"xar":             {padded("xar!", 64), XAR},
+		"msi":             {padded("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", 600), MSI},
+		"tar":             {at(1024, tarMagicOffset, "ustar"), TAR},
+		"asar":            {asar(), ASAR},
+		"dmg":             {at(4096, 4096-dmgTrailerBytes, "koly"), DMG},
 	}
 	for name, tc := range cases {
 		got, err := detect(t, tc.data)

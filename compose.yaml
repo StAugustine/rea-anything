@@ -34,7 +34,7 @@ services:
       - -db=/data/app.db
       - -uploads=/data/uploads
       - -trusted-proxies=${REA_WEB_ADDRESS:-172.30.250.10}
-      - -accept=${REA_ACCEPT:-apk,elf,pe,macho,zip,gzip,tar,xz,deb,rpm,appimage,xapk,apks,electron,asar,jar,war}
+      - -accept=${REA_ACCEPT:-apk,elf,pe,macho,zip,gzip,tar,xz,deb,rpm,appimage,xapk,apks,electron,asar,jar,war,dotnet}
       - -ip-hourly=${REA_IP_HOURLY:-10}
     environment:
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}

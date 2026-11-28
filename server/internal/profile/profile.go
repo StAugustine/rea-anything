@@ -55,6 +55,8 @@ type Profile struct {
 	Task         string
 	Tools        []string
 	ToolFamilies string
+	Require      []string
+	MaxPageRows  int
 	Prepare      []string
 	MaxSteps     int
 	Timeout      time.Duration
@@ -136,6 +138,16 @@ var profiles = map[filekind.Kind]Profile{
 		ToolFamilies: "electron,application,artifact,session",
 		Prepare:      []string{"unpack", "-app", "-in", nativeSample, "-out", PreparedRoot},
 	},
+	filekind.DotNet: {
+		Kind:         filekind.DotNet,
+		SampleTarget: nativeSample,
+		Subject:      ".NET assembly",
+		Task:         "Analyze the .NET assembly at " + nativeSample + ".",
+		Tools:        []string{"inspect_managed_artifact", "inspect_managed_members", "inspect_managed_native_boundaries", "inspect_analysis_view"},
+		ToolFamilies: "managed,application",
+		Require:      []string{"inspect_managed_artifact.detail=summary", "inspect_managed_members.detail=summary"},
+		MaxPageRows:  64,
+	},
 	filekind.ELF: {
 		Kind:         filekind.ELF,
 		SampleTarget: nativeSample,
@@ -179,7 +191,7 @@ const (
 
 var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS, filekind.Electron}
 
-var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO, filekind.APK, filekind.ASAR, filekind.JAR}
+var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO, filekind.APK, filekind.ASAR, filekind.JAR, filekind.DotNet}
 
 var preparedTarget = map[filekind.Kind]string{filekind.APK: prepared + ".apk", filekind.JAR: prepared + ".apk", filekind.ASAR: PreparedRoot + "/app"}
 

@@ -1,8 +1,8 @@
 # 进度
 
 ## 当前
-- 里程碑：M12 Electron、Java、.NET（M7–M11 已完成；M8 的 `LICENSE` 等「待确认」第 2 项）
-- 累计模型花费：$0.7016 / $2.00
+- 里程碑：M13 IPA、macOS 与 Windows 安装包（M7–M12 已完成；M8 的 `LICENSE` 等「待确认」第 2 项）
+- 累计模型花费：$0.7310 / $2.00
 
 ## 待确认
 第 1 项会让循环提前停；其余不阻塞，已按"推荐"先做，回复后再改。
@@ -356,3 +356,14 @@
   - 没覆盖：带入口类的可执行 jar、Spring Boot 的 fat jar（`BOOT-INF/classes` 的前缀已处理，只有单元测试）、混淆过的 jar、带内嵌库的真实 war（「内嵌库」那条发现只有单元测试）
   - 累计 $0.7016 / $2.00
 - 2026-11-28 M12 第 3 项（.NET）spike 的前半（不调模型）：rea 有 `managed` 工具族，`inspect_managed_artifact`（身份、运行时、强名称、目标框架、引用数）、`inspect_managed_members`（类型与成员签名、`ldstr` 字符串）、`inspect_managed_native_boundaries`（P/Invoke）对 Newtonsoft.Json 13.0.3 的 `net45` 程序集都是 1–3 秒，不加载、不执行；不能反编译成 C#。完整输出 2.7MB、19MB（超过 MCP 单次 10MB 上限）、25KB；`detail: summary` 时前两个各约 5–7KB，完整结果留在会话里。**还没确认**：摘要之后用 `inspect_analysis_view` 分页能不能拿到类型清单和字符串、模型误用 `complete` 时 2.7MB 的结果会怎样。下一轮从这里接着做
+- 2026-11-28 M12 第 3 项（.NET）完成，结论是**接入，做到元数据级**：
+  - spike 的后半：摘要之后可以用 `inspect_analysis_view` 分页拿到引用的程序集、类型、成员引用、调用边和字符串；没有筛选，行很啰嗦，`limit` 没有上限。细节写进了 `docs/spike.md` 的「M12：.NET 程序集」
+  - 新类型 `dotnet`：PE 头里第 15 个数据目录（CLI 头）的地址与大小都不为零就算托管程序集，PE32 与 PE32+ 都认；服务端 `filekind` 与 `unpack` 的选主程序各实现一遍并各有测试（目录数不足、只有地址没有大小、文件被截断时都退回普通 PE）。压缩包里的托管程序也走 .NET 配置
+  - `mcp-gate` 新增 `-require 工具.参数=值` 与 `-max-limit N`，都是「不符合就在代理处拒绝并告诉模型怎么改」，不改写调用。.NET 的配置用它们强制 `detail=summary`、把分页限制在 64 行。重建镜像后在容器里包着真实的 `rea mcp` 验证：不带 `detail` 的调用、`limit: 500`、样本目录外的路径都被拒，合规的调用照常返回。服务端 profile 记了同样的规则，测试核对与镜像里的文件一致
+  - 分析约定（`runner/profiles/dotnet/AGENTS.md`）：写明工具看得到什么、看不到什么；「引用是能力，调用边才说明哪个方法在用」；字符串只是字面量；强名称不是 Authenticode；编译器生成的闭包类型不算混淆；概览里固定带一条 `incomplete`
+  - 样本：Paket 12.0.0 发布页的 `paket.bootstrapper.exe`（79KB，MIT，sha256 与 GitHub 给出的摘要一致）
+  - 真实运行并逐条看了发现：16 步、20 条、$0.0294。认出是 Paket 的引导程序；从 GitHub 发布页与 NuGet 两个来源下载 `paket.exe`、用 SHA256 校验、解包 nupkg、启动下载到的程序并等它退出、`--self` 自我更新、`--as-tool` 调 `dotnet tool install`、读代理相关的环境变量；没有 P/Invoke、没有强名称、只引用 6 个框架程序集。「没有自启动」那条写明了读过 310 行成员引用和 194 条字符串。最有价值的一条是 `risk`：从字符串看出哈希校验失败重试一次后仍会「Using the file anyway」——标的是 `inferred`，这是对的，因为没看到分支逻辑
+  - 模型没有碰到网关的拒绝之外的麻烦：全程用摘要加分页，概览里按约定填了 `incomplete`
+  - 看出来的问题：程序集版本读出来是 11.0.1.0，而样本来自 12.0.0 的发布页——这是文件自己的元数据，不是分析错了，但报告里没有提到两者不一致；「内存加载程序集」那条对用途的解释（读版本属性）是从方法名推的，标了 `inferred`
+  - 没覆盖：.NET Core / .NET 5+ 的程序（单文件发布的 apphost 是原生 PE，会被当成普通 Windows 程序分析，真正的托管代码在它旁边的 dll 里或被打包在尾部）；混淆过的程序集；大程序集（Newtonsoft.Json 那样 500 个类型的只做了 spike，没有让模型跑过）；含 P/Invoke 的程序集
+- 2026-11-28 M12 完成：`tools/e2e-formats.sh --only electron`、`--only jar` 通过，.NET 走的是「通过」这一支（`--only dotnet` 通过），另有 `--only war`。四次真实分析共 $0.0868，累计 $0.7310 / $2.00

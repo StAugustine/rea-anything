@@ -131,10 +131,10 @@
 
 验收：`tools/e2e-formats.sh --only zip|deb|rpm|appimage|xapk` 各自通过；包里没有可分析的程序时任务以明确的错误结束，不消耗模型费用。
 
-## M12 Electron、Java、.NET
+## M12 Electron、Java、.NET ✅ 已完成
 - [x] Electron 与打包的 JS 应用：识别 asar，放开 rea 的静态 JS 分析工具，写分析约定
 - [x] jar、war：复用 JADX
-- [ ] .NET 程序集：先 spike rea 对托管 PE 的静态能力；够用就接入，不够就只做识别并提示「暂不支持深入分析」，把结论写进 `docs/spike.md`
+- [x] .NET 程序集：先 spike rea 对托管 PE 的静态能力；够用就接入，不够就只做识别并提示「暂不支持深入分析」，把结论写进 `docs/spike.md`
 
 验收：`tools/e2e-formats.sh --only electron|jar` 通过；.NET 要么通过、要么上传后得到明确提示，二者之一并有记录。
 

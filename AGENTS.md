@@ -71,7 +71,7 @@
 │       └── store/    # 任务与结果元数据
 ├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境；`profiles/<kind>/` 放每种类型的工具白名单与分析约定
 ├── mcp-findings/     # Go MCP server：emit_finding 工具
-├── mcp-gate/         # Go MCP 白名单代理：只放行静态分析工具，其余 tools/call 在代理处拒绝；`-path-root` 把工具调用里的路径参数限制在样本目录之内
+├── mcp-gate/         # Go MCP 白名单代理：只放行静态分析工具，其余 tools/call 在代理处拒绝；`-path-root` 把工具调用里的路径参数限制在样本目录之内；`-require 工具.参数=值` 拒绝不带这个取值的调用，`-max-limit N` 拒绝任何大于 N 的 `limit` 参数（.NET 的元数据工具默认返回几兆到十几兆的完整结果，只能让模型走摘要加分页）
 ├── unpack/           # Go 准备工具，在沙箱内、模型之前运行：`-thin` 从多架构 Mach-O 取一个架构并把选择作为发现报出；`-app` 读 asar 归档，只把应用自己的代码解到 `/tmp/prepared/app`，`node_modules` 不解出、只把模块清单作为发现报出（整包交给 rea 会超出它单次会话能保留的结果上限）；`-jar` 读 jar / war 的清单与类目录并作为发现报出，再把归档原样放成 `/tmp/prepared/sample.apk`（rea 的类工具按扩展名认文件，起这个名字只是为了让 JADX 读 Java 类；内嵌的库 jar 不打开）；解包 zip、tar、gzip、xz、zstd、cpio，以及 deb、rpm 与 AppImage（AppImage 里的 SquashFS 用自己写的只读实现，没有引入第三方库；xz 用 `github.com/ulikunitz/xz`、zstd 用 `github.com/klauspost/compress`，都是纯 Go，版本与校验和锁在 `unpack/go.sum`）；deb 与 rpm 的包名、依赖、安装脚本由它直接生成发现；限制总大小、单文件大小、条目数、路径深度、压缩层数；拒绝穿越、绝对路径、逃逸的链接
 ├── egress-proxy/     # Go CONNECT 代理：runner 唯一的出网路径，只放行模型 API 的 host:port
 ├── compose.yaml      # 本地整体编排：web、api、worker、socket-proxy、egress-proxy

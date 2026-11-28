@@ -28,6 +28,7 @@ const (
 	ELF      Kind = "elf"
 	AppImage Kind = "appimage"
 	PE       Kind = "pe"
+	DotNet   Kind = "dotnet"
 	MachO    Kind = "macho"
 	TAR      Kind = "tar"
 	GZIP     Kind = "gzip"
@@ -54,7 +55,7 @@ const (
 
 var ErrUnknown = errors.New("unrecognized file type")
 
-var all = []Kind{APK, AAB, XAPK, APKS, IPA, JAR, WAR, Electron, ZIP, ASAR, ELF, AppImage, PE, MachO, TAR, GZIP, XZ, DEB, RPM, SevenZip, DMG, XAR, MSI}
+var all = []Kind{APK, AAB, XAPK, APKS, IPA, JAR, WAR, Electron, ZIP, ASAR, ELF, AppImage, PE, DotNet, MachO, TAR, GZIP, XZ, DEB, RPM, SevenZip, DMG, XAR, MSI}
 
 func Known(kind string) bool {
 	for _, known := range all {
@@ -133,6 +134,41 @@ func isPE(file io.ReaderAt, head []byte) bool {
 		return false
 	}
 	return bytes.Equal(signature, []byte("PE\x00\x00"))
+}
+
+const (
+	peOptionalStart     = 24
+	pe32Magic           = 0x10b
+	pe32PlusMagic       = 0x20b
+	pe32Directories     = 96
+	pe32PlusDirectories = 112
+	cliDirectory        = 14
+	peHeaderBytes       = peOptionalStart + pe32PlusDirectories + (cliDirectory+1)*8
+)
+
+func isManagedPE(file io.ReaderAt, head []byte) bool {
+	if !isPE(file, head) {
+		return false
+	}
+	start := int64(binary.LittleEndian.Uint32(head[peOffsetField:]))
+	header := make([]byte, peHeaderBytes)
+	if read, err := file.ReadAt(header, start); read < len(header) && err != nil {
+		return false
+	}
+	directories := 0
+	switch binary.LittleEndian.Uint16(header[peOptionalStart:]) {
+	case pe32Magic:
+		directories = peOptionalStart + pe32Directories
+	case pe32PlusMagic:
+		directories = peOptionalStart + pe32PlusDirectories
+	default:
+		return false
+	}
+	if binary.LittleEndian.Uint32(header[directories-4:]) <= cliDirectory {
+		return false
+	}
+	entry := header[directories+cliDirectory*8:]
+	return binary.LittleEndian.Uint32(entry) != 0 && binary.LittleEndian.Uint32(entry[4:]) != 0
 }
 
 func isASAR(head []byte) bool {
@@ -251,6 +287,8 @@ func Detect(path string) (kind Kind, err error) {
 			return AppImage, nil
 		}
 		return ELF, nil
+	case isManagedPE(file, head):
+		return DotNet, nil
 	case isPE(file, head):
 		return PE, nil
 	case isMachO(head):

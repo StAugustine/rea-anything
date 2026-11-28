@@ -20,6 +20,7 @@ const (
 	KindJAR        = "jar"
 	KindELF        = "elf"
 	KindPE         = "pe"
+	KindDotNet     = "dotnet"
 	KindMachO      = "macho"
 	candidateShown = 5
 	headBytes      = 512
@@ -33,7 +34,7 @@ const (
 
 var ErrNoProgram = errors.New("the archive contains no program this tool can analyze")
 
-var kindWeight = map[string]int{KindAPK: 100, KindASAR: 95, KindMachO: 80, KindPE: 80, KindELF: 80, KindJAR: 60}
+var kindWeight = map[string]int{KindAPK: 100, KindASAR: 95, KindMachO: 80, KindPE: 80, KindDotNet: 80, KindELF: 80, KindJAR: 60}
 
 var supportingParts = []string{
 	"frameworks/", "helper", "node_modules/", "plugins/", "crashpad", "chrome-sandbox", "chrome_crashpad",
@@ -103,6 +104,41 @@ func portableExecutable(file io.ReaderAt, head []byte) bool {
 	return string(signature) == "PE\x00\x00"
 }
 
+const (
+	peOptionalStart     = 24
+	pe32Magic           = 0x10b
+	pe32PlusMagic       = 0x20b
+	pe32Directories     = 96
+	pe32PlusDirectories = 112
+	cliDirectory        = 14
+	peHeaderBytes       = peOptionalStart + pe32PlusDirectories + (cliDirectory+1)*8
+)
+
+func managedExecutable(file io.ReaderAt, head []byte) bool {
+	if !portableExecutable(file, head) {
+		return false
+	}
+	start := int64(binary.LittleEndian.Uint32(head[peOffsetField:]))
+	header := make([]byte, peHeaderBytes)
+	if read, err := file.ReadAt(header, start); read < len(header) && err != nil {
+		return false
+	}
+	directories := 0
+	switch binary.LittleEndian.Uint16(header[peOptionalStart:]) {
+	case pe32Magic:
+		directories = peOptionalStart + pe32Directories
+	case pe32PlusMagic:
+		directories = peOptionalStart + pe32PlusDirectories
+	default:
+		return false
+	}
+	if binary.LittleEndian.Uint32(header[directories-4:]) <= cliDirectory {
+		return false
+	}
+	entry := header[directories+cliDirectory*8:]
+	return binary.LittleEndian.Uint32(entry) != 0 && binary.LittleEndian.Uint32(entry[4:]) != 0
+}
+
 func asarArchive(head []byte) bool {
 	return len(head) > 16 && binary.LittleEndian.Uint32(head) == 4 && head[16] == '{'
 }
@@ -151,6 +187,8 @@ func programKind(filePath string, size int64) (kind string, err error) {
 		return zipProgram(file, size), nil
 	case startsWith(head, "\x7fELF"):
 		return KindELF, nil
+	case managedExecutable(file, head):
+		return KindDotNet, nil
 	case portableExecutable(file, head):
 		return KindPE, nil
 	case machO(head):
@@ -200,7 +238,7 @@ func score(file File, kind string) Candidate {
 		add(30, "base package of a split install")
 	case kind == KindMachO && bundleExecutable(lower):
 		add(25, "named after its app bundle")
-	case kind == KindPE && strings.HasSuffix(lower, ".exe"):
+	case (kind == KindPE || kind == KindDotNet) && strings.HasSuffix(lower, ".exe"):
 		add(10, "executable, not a library")
 	}
 	if depth := strings.Count(file.Path, "/"); depth > 0 {

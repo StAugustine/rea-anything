@@ -252,3 +252,14 @@ Ghidra 的命令（`--provider ghidra`）三种格式都能用，但**每次 CLI
 4. **流程上要先 `open_binary`**，之后的 Ghidra 工具才有目标；内置的 `inspect_*` 工具各自带 `path` 参数，不依赖会话。
 5. **`path` 参数是模型给的。** 这些工具能读容器里任意路径的文件头。容器里没有别人的数据，但环境变量里有模型密钥；现有的 Android 工具同样如此。M10 在 `mcp-gate` 里加一条：`path` 一类的参数必须落在 `/in/` 之下，否则在代理处拒绝。
 6. rea 的 MCP 一共暴露 263 个工具，其中有会改动分析数据库的（`set_address_name`、`unset_bookmark`）、会启动桌面环境的（`start_build_computer`、`act_on_build_computer`）和会往磁盘写文件的（`extract_artifact`、`decompile_all`、`export_evidence_bundle`）。这些一律不进白名单。
+
+# M12：.NET 程序集（托管 PE）
+
+样本：Newtonsoft.Json 13.0.3 的 `net45` 程序集（712KB，500 个类型、4213 个方法）与 Paket 12.0.0 的 `paket.bootstrapper.exe`（79KB，58 个类型、371 个方法）。全部在断网、只读的容器里跑，没有调模型。
+
+- rea 有 `managed` 工具族，都不加载、不执行目标：`inspect_managed_artifact`（运行时、目标框架、架构、入口点、强名称、引用的程序集、资源、特性）、`inspect_managed_members`（类型、字段、方法签名、成员引用、调用边、`ldstr` 字符串）、`inspect_managed_native_boundaries`（P/Invoke 声明）。每个 1–3 秒。
+- **不能反编译成 C#**。方法体只给出指令锚点、操作码计数和它引用了谁；镜像里没有 ILSpy 一类的反编译器。能回答「它引用了什么、哪个方法调了什么、带着哪些字符串」，回答不了「这个方法里的判断是怎么写的」。
+- 输出体积：对 Newtonsoft.Json，完整结果分别是 2.7MB、19MB（超过 MCP 单次 10MB 上限，返回 `resource_constraint`）、25KB。`detail: summary` 时前两个各 5–7KB，完整结果留在会话里，凭 `parent_evidence_id` 用 `inspect_analysis_view` 分页：`{kind: "managed", collection: references|resources|attributes}` 与 `{kind: "managed-members", collection: types|exported_types|fields|methods|member_refs|call_edges|field_accesses|user_strings|unresolved_definitions}`。
+- 分页没有筛选和搜索，行也很啰嗦：类型约 450 字节一行、成员引用约 560 字节、方法约 2.8KB、字符串约 36 字节加内容。`limit` 没有上限，要 500 行成员引用会一次返回 282KB。
+- `inspect_analysis_view` 在 `application` 工具族里，不在 `managed` 里；配置要同时开这两个族。
+- 结论：够用，按「元数据级」接入。两条护栏放在 `mcp-gate`：强制 `detail: summary`，`limit` 不超过 64。报告里固定写一条 `incomplete`，说明方法体没有反编译。
