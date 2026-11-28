@@ -194,7 +194,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
       ) : null}
 
       <Footer width={1320}>
-        <span className={siteStyles.footerText}>由 rea 与 DeepSeek V4.1 Flash 自动生成，可能有误，仅供学习与安全研究参考。原始安装包不公开。</span>
+        <span className={siteStyles.footerText}>由 rea 与 DeepSeek V4.1 Flash 自动生成，可能有误，仅供学习与安全研究参考。原始文件不公开。</span>
       </Footer>
     </div>
   );

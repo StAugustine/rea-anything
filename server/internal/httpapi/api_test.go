@@ -514,7 +514,7 @@ func TestQueueDepth(t *testing.T) {
 	f.upload(t, "")
 	f.upload(t, "")
 	resp, data := f.do(t, http.MethodGet, "/api/queue", "", "", nil)
-	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(data)) != `{"queued":2}` {
+	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(data)) != `{"queued":2,"accepted":["apk"],"max_upload_bytes":65536}` {
 		t.Fatalf("%d %s", resp.StatusCode, data)
 	}
 }

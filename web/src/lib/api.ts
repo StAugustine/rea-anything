@@ -1,6 +1,8 @@
 import { unsupportedText } from "./format";
 import type { Job, Listing, Visibility } from "./types";
 
+export const defaultMaxUploadBytes = 100 * 1024 * 1024;
+
 export class ApiError extends Error {
   readonly status: number;
   readonly retryAfter: number | undefined;
@@ -72,16 +74,26 @@ export async function fetchMine(): Promise<Listing[]> {
   return body.jobs;
 }
 
-export async function fetchQueueDepth(): Promise<number> {
-  const body = await parse<{ queued: number }>(await fetch("/api/queue", { cache: "no-store" }));
-  return body.queued;
+export interface Intake {
+  queued: number;
+  accepted: string[];
+  maxUploadBytes: number;
+}
+
+export async function fetchIntake(): Promise<Intake> {
+  const body = await parse<{ queued?: unknown; accepted?: unknown; max_upload_bytes?: unknown }>(await fetch("/api/queue", { cache: "no-store" }));
+  return {
+    queued: typeof body.queued === "number" ? body.queued : 0,
+    accepted: Array.isArray(body.accepted) ? body.accepted.filter((item): item is string => typeof item === "string") : [],
+    maxUploadBytes: typeof body.max_upload_bytes === "number" && body.max_upload_bytes > 0 ? body.max_upload_bytes : defaultMaxUploadBytes,
+  };
 }
 
 export function uploadErrorText(error: unknown): string {
   if (!(error instanceof ApiError)) return "上传没有成功，请检查网络后再试。";
   switch (error.status) {
     case 413:
-      return "文件太大了，目前最大 100 MB。";
+      return "文件太大了，超过了这里的大小上限。";
     case 415:
       return unsupportedText(error.kind, error.supported);
     case 429:

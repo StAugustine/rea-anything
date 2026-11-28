@@ -5,7 +5,7 @@ import { useEffect, useMemo, useReducer, useState } from "react";
 import { fetchJob } from "@/lib/api";
 import { formatBytes, initialOf, platformOf, stoppedReason } from "@/lib/format";
 import { applyLive, countGroups, initialLive, matchesFilter, parseEvent, type Filter, type LiveEvent, type LiveState } from "@/lib/live";
-import { colorOfGroup, colors, groupOfCategory } from "@/lib/map";
+import { colorOfGroup, colors, groupNames, groupOfCategory } from "@/lib/map";
 import { toMapNodes } from "@/lib/nodes";
 import { isTerminal, type Job } from "@/lib/types";
 import { AppMap } from "./AppMap";
@@ -18,9 +18,9 @@ const feedSize = 4;
 
 const filters: ReadonlyArray<{ id: Filter; label: string; dot: string }> = [
   { id: "all", label: "全部", dot: "#D6D3CA" },
-  { id: "own", label: "自己的", dot: colors.ink },
-  { id: "third", label: "第三方", dot: colors.third },
-  { id: "perm", label: "权限", dot: colors.perm },
+  { id: "own", label: groupNames.own, dot: colors.ink },
+  { id: "third", label: groupNames.third, dot: colors.third },
+  { id: "perm", label: groupNames.perm, dot: colors.perm },
   { id: "risk", label: "值得注意", dot: colors.warn },
 ];
 
@@ -218,7 +218,7 @@ export function LiveJob({ initial }: { initial: Job }) {
             <div className={`${styles.card} ${styles.cardDark}`}>
               <span className={styles.darkStrong}>
                 {live.status === "completed" ? "地图画完了。" : "分析提前结束。"}
-                {total} 个节点，{counts.third} 个第三方，{counts.risk} 个值得注意
+                {total} 个节点，{counts.third} 个{groupNames.third}，{counts.risk} 个值得注意
                 {job.redactions > 0 ? `，${job.redactions} 处敏感信息已隐去` : ""}。
               </span>
               {total > 0 ? (

@@ -2,13 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { fetchQueueDepth, uploadErrorText, uploadFile } from "@/lib/api";
+import { defaultMaxUploadBytes, fetchIntake, uploadErrorText, uploadFile, type Intake } from "@/lib/api";
+import { acceptedText, formatBytes } from "@/lib/format";
 import styles from "@/app/home.module.css";
 import { siteStyles } from "./Site";
 
 type Mode = "platform" | "own";
 
-const maxBytes = 100 * 1024 * 1024;
 
 function queueText(depth: number | undefined): string {
   if (depth === undefined) return "免费，按顺序排队。";
@@ -25,16 +25,18 @@ export function Uploader() {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [depth, setDepth] = useState<number>();
+  const [intake, setIntake] = useState<Intake>();
+  const depth = intake?.queued;
+  const maxBytes = intake?.maxUploadBytes ?? defaultMaxUploadBytes;
 
   useEffect(() => {
     let cancelled = false;
-    fetchQueueDepth()
+    fetchIntake()
       .then((value) => {
-        if (!cancelled) setDepth(value);
+        if (!cancelled) setIntake(value);
       })
       .catch(() => {
-        if (!cancelled) setDepth(undefined);
+        if (!cancelled) setIntake(undefined);
       });
     return () => {
       cancelled = true;
@@ -44,7 +46,7 @@ export function Uploader() {
   async function start(file: File) {
     if (busy) return;
     if (file.size > maxBytes) {
-      setError("文件太大了，目前最大 100 MB。");
+      setError(`文件太大了，目前最大 ${formatBytes(maxBytes)}。`);
       return;
     }
     if (mode === "own" && modelKey.trim().length < 16) {
@@ -92,10 +94,10 @@ export function Uploader() {
           <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
         </svg>
         <span className={styles.dropText}>
-          <span className={styles.dropTitle}>{busy ? "正在上传…" : "把安装包拖到这里"}</span>
-          <span className={styles.dropHint}>Android 安装包（APK），最大 100 MB</span>
+          <span className={styles.dropTitle}>{busy ? "正在上传…" : "把应用拖到这里"}</span>
+          <span className={styles.dropHint}>{intake ? acceptedText(intake.accepted, intake.maxUploadBytes) : "正在确认支持的格式…"}</span>
         </span>
-        <input ref={input} className={styles.hiddenInput} type="file" accept=".apk,application/vnd.android.package-archive" onChange={onPick} tabIndex={-1} aria-hidden="true" />
+        <input ref={input} className={styles.hiddenInput} type="file" onChange={onPick} tabIndex={-1} aria-hidden="true" />
         <button type="button" className={siteStyles.buttonDark} disabled={busy} onClick={() => input.current?.click()}>
           选择文件
         </button>

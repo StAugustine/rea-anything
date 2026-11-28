@@ -36,7 +36,7 @@ export default async function Home() {
           <Uploader />
           {sample ? (
             <Link className={styles.sampleLink} href={`/jobs/${sample.id}/report`}>
-              没有安装包？先看一张别人公开的地图 →
+              手头没有应用？先看一张别人公开的地图 →
             </Link>
           ) : null}
         </div>

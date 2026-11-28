@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { initialOf, platformOf } from "@/lib/format";
 import { countGroups } from "@/lib/live";
-import { colorOfGroup, groupOfCategory, layoutCategories, lineOfGroup } from "@/lib/map";
+import { colorOfGroup, groupNames, groupOfCategory, layoutCategories, lineOfGroup } from "@/lib/map";
 import { loadJob } from "@/lib/server-api";
 
 export const size = { width: 1200, height: 630 };
@@ -46,9 +46,9 @@ export default async function Image({ params }: { params: Promise<{ id: string }
             <span style={{ fontSize: 26, lineHeight: 1.45, color: "#2B2B29" }}>{headline.length > 64 ? `${headline.slice(0, 63)}…` : headline}</span>
           </div>
           <div style={{ display: "flex", gap: 24, fontSize: 18, color: "#4A4A48" }}>
-            <Legend color={ink} text={`${counts.own} 自己的`} />
-            <Legend color="#FF5B1F" text={`${counts.third} 第三方`} />
-            <Legend color="#8E8C85" text={`${counts.perm} 权限`} />
+            <Legend color={ink} text={`${counts.own} ${groupNames.own}`} />
+            <Legend color="#FF5B1F" text={`${counts.third} ${groupNames.third}`} />
+            <Legend color="#8E8C85" text={`${counts.perm} ${groupNames.perm}`} />
             <Legend color="#B83A0E" text={`${counts.risk} 值得注意`} />
           </div>
         </div>

@@ -52,6 +52,7 @@ After the last finding, call `write_overview` exactly once:
 
 - `app_name`: the name a user would call the program. If nothing in it says, use the kind of program it is.
 - `headline`: one sentence with the single most important thing about this app. State a fact, not a slogan.
+- For a native program, read the four views this way: `structure` is how it is built and linked; `connections` is what it reaches outside itself (network, other programs, files); `permissions` is which system interfaces it relies on and what its build allows or protects (hardening, signature where it could be read); `lessons` is what is worth learning and what could be better.
 - `structure`, `connections`, `permissions`, `lessons`: each a short `title` and a `body` of two or three sentences that a curious non-expert can follow. `lessons` says what is worth learning from the app and what it could do better.
 
 ## When the code is hidden

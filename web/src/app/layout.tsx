@@ -12,7 +12,7 @@ const siteUrl = process.env.SITE_URL ?? "http://localhost:3000";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: "rea anything · 每个应用，都是一张地图", template: "%s · rea anything" },
-  description: "拖进来一个安装包，看它怎么搭的、连了谁、哪里值得学。只读，不运行。仅供学习与安全研究参考。",
+  description: "拖进来一个应用，看它怎么搭的、连了谁、哪里值得学。只读，不运行。仅供学习与安全研究参考。",
 };
 
 export const viewport: Viewport = {

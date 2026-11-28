@@ -140,6 +140,12 @@ func (a *API) setVisibility(w http.ResponseWriter, r *http.Request) {
 	a.getJob(w, r)
 }
 
+type intakeView struct {
+	Queued         int      `json:"queued"`
+	Accepted       []string `json:"accepted"`
+	MaxUploadBytes int64    `json:"max_upload_bytes"`
+}
+
 func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
 	queued, err := a.Store.QueuedJobs(r.Context())
 	if err != nil {
@@ -147,5 +153,5 @@ func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusInternalServerError, "queue could not be read")
 		return
 	}
-	a.respond(w, http.StatusOK, map[string]int{"queued": queued})
+	a.respond(w, http.StatusOK, intakeView{Queued: queued, Accepted: a.Uploads.Accept.Names(), MaxUploadBytes: a.Uploads.MaxBytes})
 }

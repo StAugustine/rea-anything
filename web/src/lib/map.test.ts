@@ -76,3 +76,9 @@ describe("layout", () => {
     expect(layoutCategories(["network", "identity"])).toEqual(layout(["third", "own"]));
   });
 });
+
+describe("room for noteworthy findings", () => {
+  it("has fixed places for the five a native program's report typically carries", () => {
+    expect(slotCapacity("risk")).toBeGreaterThanOrEqual(5);
+  });
+});

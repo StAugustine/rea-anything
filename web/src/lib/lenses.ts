@@ -17,7 +17,7 @@ const everything: readonly Group[] | undefined = undefined;
 
 function overall(findings: readonly Finding[], overview: Overview | undefined): LensView {
   const counts = countGroups(findings);
-  const parts = [`${findings.length} 个节点里，${counts.own} 个是它自己的代码与数据`, `${counts.third} 个连向外部`, `${counts.perm} 项权限`];
+  const parts = [`${findings.length} 个节点里，${counts.own} 个是它自己的代码与数据`, `${counts.third} 个连向第三方或系统`, `${counts.perm} 项权限与签名`];
   if (counts.risk > 0) parts.push(`${counts.risk} 处值得注意`);
   return {
     id: "all",

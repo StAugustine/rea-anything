@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { colorOfGroup, lineOfGroup, type Group, type Point } from "@/lib/map";
+import { colorOfGroup, lineOfGroup, regionNames, type Group, type Point } from "@/lib/map";
 import styles from "./map.module.css";
 
 export interface MapNode {
@@ -56,9 +56,9 @@ export function AppMap({ nodes, initial, name, phase, ahead, height, label, onSe
   const interactive = onSelect !== undefined;
   return (
     <div className={styles.canvas} style={{ "--map-height": `${height}px` } as CSSProperties} role="group" aria-label={label}>
-      <span className={`${styles.region} ${styles.regionOwn}`}>自己的代码</span>
-      <span className={`${styles.region} ${styles.regionThird}`}>第三方</span>
-      <span className={`${styles.region} ${styles.regionPerm}`}>权限</span>
+      <span className={`${styles.region} ${styles.regionOwn}`}>{regionNames.own}</span>
+      <span className={`${styles.region} ${styles.regionThird}`}>{regionNames.third}</span>
+      <span className={`${styles.region} ${styles.regionPerm}`}>{regionNames.perm}</span>
       <svg className={styles.lines} aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
         {nodes.map((node) => (
           <line

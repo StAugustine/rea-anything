@@ -49,8 +49,41 @@ export function unsupportedText(kind: string | undefined, supported: readonly st
   return `这是${kindName(kind)}，认出来了，但目前还不能分析。目前支持：${accepted}。`;
 }
 
+const platforms: Record<string, string> = {
+  apk: "Android",
+  aab: "Android",
+  xapk: "Android",
+  apks: "Android",
+  ipa: "iOS",
+  elf: "Linux 程序",
+  appimage: "Linux 程序",
+  deb: "Linux 安装包",
+  rpm: "Linux 安装包",
+  pe: "Windows 程序",
+  msi: "Windows 安装包",
+  macho: "macOS 程序",
+  dmg: "macOS 安装包",
+  pkg: "macOS 安装包",
+  jar: "Java",
+  war: "Java",
+  electron: "Electron 应用",
+  asar: "Electron 应用",
+};
+
 export function platformOf(kind: string): string {
-  return kind === "apk" ? "Android" : kind.toUpperCase();
+  return platforms[kind] ?? kind.toUpperCase();
+}
+
+const shortKindNames: Record<string, string> = {
+  apk: "Android 安装包（APK）",
+  elf: "Linux 程序（ELF）",
+  pe: "Windows 程序（EXE、DLL）",
+  macho: "macOS 程序（Mach-O）",
+};
+
+export function acceptedText(accepted: readonly string[], maxUploadBytes: number): string {
+  const names = accepted.length > 0 ? accepted.map((kind) => shortKindNames[kind] ?? kindName(kind)) : [shortKindNames.apk ?? "APK"];
+  return `支持 ${names.join("、")}，最大 ${formatBytes(maxUploadBytes)}`;
 }
 
 export function initialOf(name: string): string {

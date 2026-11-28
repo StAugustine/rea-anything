@@ -17,10 +17,10 @@ const groupOf: Record<Category, Group> = {
   sensor: "own",
   third_party: "third",
   network: "third",
-  signature: "own",
   install_script: "own",
   persistence: "own",
   system_api: "third",
+  signature: "perm",
   permission: "perm",
   risk: "risk",
   packer: "risk",
@@ -61,6 +61,8 @@ const slots: Record<Group, readonly Point[]> = {
     { x: 20, y: 88 },
     { x: 38, y: 90 },
     { x: 13, y: 80 },
+    { x: 30, y: 70 },
+    { x: 47, y: 70 },
   ],
 };
 
@@ -160,3 +162,16 @@ export function layout(groups: readonly Group[]): Point[] {
 export function layoutCategories(list: readonly Category[]): Point[] {
   return layout(list.map(groupOfCategory));
 }
+
+export const groupNames: Record<Group, string> = {
+  own: "自己的",
+  third: "第三方与系统",
+  perm: "权限与签名",
+  risk: "值得注意",
+};
+
+export const regionNames: Record<Exclude<Group, "risk">, string> = {
+  own: "自己的代码",
+  third: "第三方与系统",
+  perm: "权限与签名",
+};

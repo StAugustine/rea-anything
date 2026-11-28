@@ -39,7 +39,7 @@ export function MineList() {
       {failed ? <p className={styles.formNote}>列表没有加载出来，刷新再试。</p> : null}
       {items && items.length === 0 ? (
         <p className={styles.formNote}>
-          这台设备上还没有分析过应用。<Link href="/">去首页拖一个安装包进来</Link>。
+          这台设备上还没有分析过应用。<Link href="/">去首页拖一个应用进来</Link>。
         </p>
       ) : null}
       {items?.map((item) => (
