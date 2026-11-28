@@ -29,7 +29,7 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 		if !filekind.Known(kind) || p.Kind != filekind.Kind(kind) {
 			t.Errorf("%s: profile kind %q", kind, p.Kind)
 		}
-		dir := filepath.Join(runnerProfiles(t), kind)
+		dir := filepath.Join(runnerProfiles(t), filepath.Base(p.Directory()))
 		patch, err := os.ReadFile(filepath.Join(dir, toolPatch))
 		if err != nil {
 			t.Errorf("%s: %v", kind, err)
@@ -202,9 +202,32 @@ func TestProgramsFoundInsideArchivesReuseTheirOwnProfile(t *testing.T) {
 	if got := strings.Join(direct.Command(), " "); !strings.HasPrefix(got, "unpack -app -in /in/sample -out /tmp/prepared -- dsh ") {
 		t.Errorf("a directly uploaded asar: %q", got)
 	}
-	for _, kind := range []string{"jar", "zip", "dmg", ""} {
+	fromRelease, ok := InsideArchive("jar")
+	if !ok || !strings.Contains(fromRelease.Task, "/tmp/prepared/sample.apk") || !strings.Contains(strings.Join(fromRelease.Command(), " "), "-prepare /tmp/prepared -expect jar") {
+		t.Errorf("a jar taken out of an archive must get the name the class tools require: %+v", fromRelease)
+	}
+	for _, kind := range []string{"war", "zip", "dmg", ""} {
 		if _, ok := InsideArchive(kind); ok {
 			t.Errorf("%s inside an archive was accepted before it was added on purpose", kind)
+		}
+	}
+}
+
+func TestJavaArchivesShareOneSetOfConventionsAndNeverGetTheAndroidOnlyTools(t *testing.T) {
+	jar, okJar := For("jar")
+	war, okWar := For("war")
+	if !okJar || !okWar || jar.Directory() != "/etc/runner/profiles/jar" || war.Directory() != jar.Directory() || war.ToolPatch() != jar.ToolPatch() {
+		t.Fatalf("%+v %+v", jar, war)
+	}
+	for _, p := range []Profile{jar, war} {
+		want := "unpack -jar -in /in/sample -out /tmp/prepared -- dsh --profile headless --patch /etc/runner/dsh.patch.yml --patch /etc/runner/profiles/jar/tools.patch.yml --json Analyze the " + p.Subject + " at /tmp/prepared/sample.apk."
+		if got := strings.Join(p.Command(), " "); got != want {
+			t.Errorf("%s: %q", p.Kind, got)
+		}
+		for _, tool := range p.Tools {
+			if tool == "inspect_android_package" || tool == "inspect_android_jni_bindings" {
+				t.Errorf("%s: %s needs an Android manifest or native libraries a Java archive does not have", p.Kind, tool)
+			}
 		}
 	}
 }

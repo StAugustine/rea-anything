@@ -49,6 +49,7 @@ var nativeTools = []string{
 
 type Profile struct {
 	Kind         filekind.Kind
+	Conventions  filekind.Kind
 	SampleTarget string
 	Subject      string
 	Task         string
@@ -79,6 +80,9 @@ func (p Profile) Budget(sampleBytes int64) (timeout time.Duration, memoryBytes i
 }
 
 func (p Profile) Directory() string {
+	if p.Conventions != "" {
+		return imageRoot + string(p.Conventions)
+	}
 	return imageRoot + string(p.Kind)
 }
 
@@ -94,7 +98,24 @@ func (p Profile) Command() []string {
 	return append(append(append([]string{}, p.Prepare...), "--"), analysis...)
 }
 
+var javaTools = []string{"search_android_classes", "inspect_android_class", "inspect_android_method", "trace_android_references"}
+
+func javaArchive(kind filekind.Kind, subject string) Profile {
+	return Profile{
+		Kind:         kind,
+		Conventions:  filekind.JAR,
+		SampleTarget: nativeSample,
+		Subject:      subject,
+		Task:         "Analyze the " + subject + " at " + prepared + ".apk.",
+		Tools:        javaTools,
+		ToolFamilies: "android",
+		Prepare:      []string{"unpack", "-jar", "-in", nativeSample, "-out", PreparedRoot},
+	}
+}
+
 var profiles = map[filekind.Kind]Profile{
+	filekind.JAR: javaArchive(filekind.JAR, "Java archive"),
+	filekind.WAR: javaArchive(filekind.WAR, "Java web application archive"),
 	filekind.APK: {
 		Kind:         filekind.APK,
 		SampleTarget: "/in/sample.apk",
@@ -158,9 +179,9 @@ const (
 
 var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS, filekind.Electron}
 
-var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO, filekind.APK, filekind.ASAR}
+var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO, filekind.APK, filekind.ASAR, filekind.JAR}
 
-var preparedTarget = map[filekind.Kind]string{filekind.APK: prepared + ".apk", filekind.ASAR: PreparedRoot + "/app"}
+var preparedTarget = map[filekind.Kind]string{filekind.APK: prepared + ".apk", filekind.JAR: prepared + ".apk", filekind.ASAR: PreparedRoot + "/app"}
 
 func targetInside(kind filekind.Kind) string {
 	if target, ok := preparedTarget[kind]; ok {

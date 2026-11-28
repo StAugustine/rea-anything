@@ -204,6 +204,7 @@ Ghidra 的命令（`--provider ghidra`）三种格式都能用，但**每次 CLI
 
 - `inspect-artifact` 可用（1 秒，521KB）：把 jar 当 ZIP 列出成员并识别根 manifest。
 - JADX 一族的命令（`inspect-android-package`、`search-android-classes`、`inspect-android-class`）与 `analyze` 对 jar 一律返回 `capability_unavailable`。rea 的 JADX provider 只接受 APK，**现有镜像里没有办法反编译 jar 里的类**。
+- **M12 更正**：这个结论只对「按原名交给 rea」成立。rea 按扩展名决定用不用 JADX；同一个 jar 换成以 `.apk` 结尾的名字后，`search-android-classes`、`inspect-android-class`、`inspect-android-method`、`trace-android-references` 都能用（commons-lang3：加载 246 个顶层类，每次调用 2–3 秒），war 里 `WEB-INF/classes` 下的类同样能读。`inspect-android-package` 会因为没有 `AndroidManifest.xml` 失败，`inspect-android-jni-bindings` 没有意义，这两个不放行。内嵌的库 jar（`WEB-INF/lib` 等）JADX 不会打开。
 
 ## Electron（zip 里的 `.app`，内含 `app.asar`）
 

@@ -26,11 +26,12 @@ const (
 	selectionID    = "prepare-selection"
 	packageID      = "prepare-package"
 	appID          = "prepare-app"
+	jarID          = "prepare-jar"
 )
 
 var (
 	ErrUnexpectedKind = errors.New("the main program is not the kind that was expected")
-	errUsage          = errors.New("usage: unpack -in ARCHIVE -out DIRECTORY [-choose [-prepare DIRECTORY [-expect KIND]]] [limits] [-- COMMAND ...] | unpack -thin -in MACHO -out DIRECTORY [-- COMMAND ...]")
+	errUsage          = errors.New("usage: unpack -in ARCHIVE -out DIRECTORY [-choose [-prepare DIRECTORY [-expect KIND]]] [limits] [-- COMMAND ...] | unpack -thin|-app|-jar -in FILE -out DIRECTORY [-- COMMAND ...]")
 )
 
 func announce(stdout io.Writer, callID string, finding *Finding) error {
@@ -52,16 +53,41 @@ func handOver(command []string) error {
 	return syscall.Exec(program, command, os.Environ())
 }
 
-func announceApp(stdout io.Writer, app *App) error {
-	if app == nil {
-		return nil
-	}
-	for i := range app.Findings {
-		if err := announce(stdout, fmt.Sprintf("%s-%d", appID, i+1), &app.Findings[i]); err != nil {
+func announceAll(stdout io.Writer, id string, findings []Finding) error {
+	for i := range findings {
+		if err := announce(stdout, fmt.Sprintf("%s-%d", id, i+1), &findings[i]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func announceApp(stdout io.Writer, app *App) error {
+	if app == nil {
+		return nil
+	}
+	return announceAll(stdout, appID, app.Findings)
+}
+
+func announceJar(stdout io.Writer, jar *Jar) error {
+	if jar == nil {
+		return nil
+	}
+	return announceAll(stdout, jarID, jar.Findings)
+}
+
+func jarAndContinue(in, out string, limits Limits, command []string, stdout io.Writer) error {
+	jar, err := PrepareJar(in, out, limits)
+	if err != nil {
+		return err
+	}
+	if len(command) == 0 {
+		return json.NewEncoder(stdout).Encode(jar)
+	}
+	if err := announceJar(stdout, jar); err != nil {
+		return err
+	}
+	return handOver(command)
 }
 
 func appAndContinue(in, out string, limits Limits, command []string, stdout io.Writer) error {
@@ -103,6 +129,7 @@ type summary struct {
 	Choice       Choice   `json:"choice"`
 	Prepared     *Thinned `json:"prepared,omitempty"`
 	App          *App     `json:"app,omitempty"`
+	Jar          *Jar     `json:"jar,omitempty"`
 }
 
 func summarize(manifest Manifest, choice Choice) summary {
@@ -164,6 +191,12 @@ func unpackAndContinue(r request, stdout io.Writer) error {
 			return errors.Join(err, os.RemoveAll(r.out))
 		}
 		result.App = app
+	case r.prepare != "" && choice.Primary.Kind == KindJAR:
+		jar, err := PrepareJar(filepath.Join(r.out, filepath.FromSlash(choice.Primary.Path)), r.prepare, r.limits)
+		if err != nil {
+			return errors.Join(err, os.RemoveAll(r.out))
+		}
+		result.Jar = jar
 	case r.prepare != "":
 		prepared, err := place(r.out, choice, r.prepare, r.limits)
 		if err != nil {
@@ -192,6 +225,9 @@ func unpackAndContinue(r request, stdout io.Writer) error {
 	if err := announceApp(stdout, result.App); err != nil {
 		return err
 	}
+	if err := announceJar(stdout, result.Jar); err != nil {
+		return err
+	}
 	return handOver(r.command)
 }
 
@@ -211,7 +247,7 @@ func failureCode(err error) string {
 	case errors.Is(err, ErrUnsupported), errors.Is(err, ErrNotMachO):
 		return "unsupported"
 	case errors.Is(err, ErrUnsafePath), errors.Is(err, ErrUnsafeLink), errors.Is(err, ErrUnsafeType), errors.Is(err, ErrThroughLink),
-		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal), errors.Is(err, ErrBadPackage), errors.Is(err, ErrBadASAR):
+		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal), errors.Is(err, ErrBadPackage), errors.Is(err, ErrBadASAR), errors.Is(err, ErrBadJar):
 		return "unsafe"
 	}
 	return "failed"
@@ -233,13 +269,20 @@ func run(args []string, stdout, stderr io.Writer) error {
 	flags.StringVar(&r.expect, "expect", "", "with -choose: fail unless the main program is of this kind")
 	thin := flags.Bool("thin", false, "treat the input as a Mach-O file and write one architecture of it to DIRECTORY/sample")
 	app := flags.Bool("app", false, "treat the input as an asar archive and write the application's own code, without node_modules, to DIRECTORY/app")
+	jar := flags.Bool("jar", false, "treat the input as a Java archive, report what its manifest and class list say, and copy it to DIRECTORY/sample.apk, the name the class tools require")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	r.command = flags.Args()
-	single := *thin || *app
+	single := *thin || *app || *jar
+	modes := 0
+	for _, chosen := range []bool{*thin, *app, *jar} {
+		if chosen {
+			modes++
+		}
+	}
 	needsChoice := r.prepare != "" || r.expect != "" || (len(r.command) > 0 && !single)
-	if r.in == "" || r.out == "" || (needsChoice && !r.choose) || (single && r.choose) || (*thin && *app) {
+	if r.in == "" || r.out == "" || (needsChoice && !r.choose) || (single && r.choose) || modes > 1 {
 		return errUsage
 	}
 	if *thin {
@@ -247,6 +290,9 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	if *app {
 		return appAndContinue(r.in, r.out, r.limits, r.command, stdout)
+	}
+	if *jar {
+		return jarAndContinue(r.in, r.out, r.limits, r.command, stdout)
 	}
 	return unpackAndContinue(r, stdout)
 }

@@ -2,7 +2,7 @@
 
 ## 当前
 - 里程碑：M12 Electron、Java、.NET（M7–M11 已完成；M8 的 `LICENSE` 等「待确认」第 2 项）
-- 累计模型花费：$0.6723 / $2.00
+- 累计模型花费：$0.7016 / $2.00
 
 ## 待确认
 第 1 项会让循环提前停；其余不阻塞，已按"推荐"先做，回复后再改。
@@ -346,3 +346,13 @@
   - 模型按约定走完了「分析一次 → 取摘要 → 按引用追」的流程，没有要完整结果；概览里自己填了两条 `incomplete`（4 个加载 Electron 的源文件没被完整解析；第三方模块与运行时没看）
   - 看出来的不足：`nodeIntegration`、`contextIsolation`、`sandbox` 的实际取值和 IPC 通道名都没读出来——rea 的静态语义没覆盖到那几个文件，而应用用 `electron-better-ipc` 封装了通道。模型如实写了「没解析到不等于不存在」，但这正是用户最想知道的部分，结论偏薄；「媒体键快捷键」那条的标签与正文（本地快捷键加 autoplay 模块）对不上
   - 这一步 24 步，是目前步数最多的一次，仍只花了不到 3 分钱
+- 2026-11-28 M12 第 2 项（jar、war）完成：
+  - spike 推翻了 M9 的结论：rea 按扩展名决定用不用 JADX，jar 换成以 `.apk` 结尾的名字后，列类、看成员、反编译方法、查引用四个工具都能用，war 里 `WEB-INF/classes` 下的类也能读。计划里的「复用 JADX」成立，没有往镜像里加任何东西。细节补进了 `docs/spike.md`
+  - `unpack -jar`：只读 zip 目录和 `META-INF/MANIFEST.MF`（上限 256KB，只取主段的 8 个字段），不解包；数类（按包统计，`META-INF/versions` 下的多版本副本和 `module-info` 不算）、列出内嵌的库 jar、判断是不是 war，生成一到两条发现，再把归档原样拷成 `/tmp/prepared/sample.apk`。清单值和条目名里带控制字符或不是 UTF-8 的一律丢弃，不进发现；没有自己的类（只有库或只有页面）时以「没有可分析的程序」结束，不调模型
+  - 配置：`jar` 与 `war` 两个 profile 共用 `runner/profiles/jar/`（profile 新增 `Conventions` 字段），白名单只有四个类工具，不含需要 Android 清单的 `inspect_android_package` 和 `inspect_android_jni_bindings`。约定里写明这不是 Android 应用、工具名里的 APK 只是沿用。压缩包里的 jar 也走同一步（war 在压缩包里暂不支持）。compose 默认接受 `jar,war`
+  - 样本：war 用 Tomcat 文档站的 `sample.war`（4.6KB，Apache-2.0，一个 Servlet 类），已记入 `samples.lock`
+  - 真实运行并逐条看了发现：jar（commons-lang3 3.14.0）11 步、12 条、$0.0234；war 7 步、12 条、$0.0059。两次都没有把它说成 Android 应用。jar 那份把它认成纯工具库，逐个说明反序列化、反射、按名加载类是「交给调用方的能力」而不是自身行为，并写明「结论只覆盖读过的约 10 个类」；war 那份读完了唯一的类，`doGet` 只输出常量 HTML 的结论与反编译结果一致
+  - 看出来的问题：（1）war 那份把「无危险调用」「无输入注入面」两条「查过了没有」归到 `risk`，在地图上会出现在「值得注意」里，容易误读；约定里已加一条「没发现风险不要记成 `risk`」，**加完后没有重跑**；（2）jar 那份的「不直接读写文件」标成 `observed`，但只读了约 10 个类，这个结论说得比证据宽；（3）准备步骤数的是 403 个类（含内部类），模型说 246 个（JADX 的顶层类），两个数并存，第一条发现里已注明「含内部类」
+  - 没覆盖：带入口类的可执行 jar、Spring Boot 的 fat jar（`BOOT-INF/classes` 的前缀已处理，只有单元测试）、混淆过的 jar、带内嵌库的真实 war（「内嵌库」那条发现只有单元测试）
+  - 累计 $0.7016 / $2.00
+- 2026-11-28 M12 第 3 项（.NET）spike 的前半（不调模型）：rea 有 `managed` 工具族，`inspect_managed_artifact`（身份、运行时、强名称、目标框架、引用数）、`inspect_managed_members`（类型与成员签名、`ldstr` 字符串）、`inspect_managed_native_boundaries`（P/Invoke）对 Newtonsoft.Json 13.0.3 的 `net45` 程序集都是 1–3 秒，不加载、不执行；不能反编译成 C#。完整输出 2.7MB、19MB（超过 MCP 单次 10MB 上限）、25KB；`detail: summary` 时前两个各约 5–7KB，完整结果留在会话里。**还没确认**：摘要之后用 `inspect_analysis_view` 分页能不能拿到类型清单和字符串、模型误用 `complete` 时 2.7MB 的结果会怎样。下一轮从这里接着做
