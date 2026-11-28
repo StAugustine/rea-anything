@@ -71,7 +71,7 @@
   | `/jobs/*/report`、`/jobs/*/report/opengraph-image` | 仅当响应是公开报告时缓存，边缘 TTL 5 分钟 |
   | `/api/*`、`/jobs/*`（实时页）、`/mine` | 不缓存 |
 
-- 公开报告页的缓存有三个前提，前两个代码里已做，第二个上线前要补：
+- 公开报告页的缓存有三个前提，第 1、3 个代码里已做，第 2 个上线前要补：
   1. （已做）缓存头由 `web/src/proxy.ts` 统一决定：对 `/jobs/{id}/report` 及其分享图，先不带任何凭证去问 api——匿名能读到且是公开的，响应带 `Cache-Control: public, s-maxage=300`，否则带 `private, no-store`。`/api/*` 的 JSON 一律 `private, no-store`。
   2. （未做）下架和取消公开时调 Cloudflare API 清掉对应 URL。否则下架后边缘最多还会再吐 5 分钟。
   3. （已做）可缓存的页面不含属主信息：公开报告的 HTML 永远按匿名视角渲染（不带文件名、不带「仅自己 / 公开」和删除按钮），属主的控件由浏览器再请求一次 `/api/jobs/{id}` 后补上。所以缓存键不需要带 `rea_owner` cookie，属主拿到边缘缓存的页面也能正常操作。`x-rea-view` 请求头由 proxy 每次覆盖，客户端伪造无效。
