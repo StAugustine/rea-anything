@@ -626,7 +626,7 @@ func TestArchiveProblemsEndTheJobBeforeAnyModelSpend(t *testing.T) {
 		"crashed":               {[]string{"panic: boom"}, 2, "the archive could not be unpacked safely"},
 		"no output":             {nil, 0, "the archive could not be unpacked safely"},
 		"kind without profile":  {[]string{`{"choice":{"primary":{"kind":"jar","size":10}}}`}, 0, "the main program in the archive is a jar file, which cannot be analyzed yet"},
-		"asar inside not yet":   {[]string{`{"choice":{"primary":{"kind":"asar","size":10}}}`}, 0, "the main program in the archive is a asar file, which cannot be analyzed yet"},
+		"jar inside not yet":    {[]string{`{"choice":{"primary":{"kind":"jar","size":11}}}`}, 0, "the main program in the archive is a jar file, which cannot be analyzed yet"},
 		"kind the server never": {[]string{`{"choice":{"primary":{"kind":"<script>alert(1)</script>","size":10}}}`}, 0, "the archive contains no program that can be analyzed"},
 	}
 	for name, tc := range cases {

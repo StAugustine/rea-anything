@@ -334,3 +334,9 @@
   - 本里程碑没做到的：AAB（需要 bundletool）、7z（依赖过重）、APKS 没有样本、带安装脚本的真实 deb / rpm、多架构 Mach-O 的端到端仍无自动化覆盖
 - 2026-11-28 用户问「最大允许 500MB 会不会有大问题」：答复是没有根本障碍，但有四个前提——上传绕开 Next、Cloudflare 单请求 100MB 的限制（分片）、沙箱解包空间（内存盘 1GB 不够，新发现）、磁盘水位。前两项与第四项 M14 已列，第三项和「上传绕开 Next」作为两条新任务加进了 M14。没有改任何上限
 - 2026-11-28 用户提议「用户提供 GitHub 下载链接、由服务器主动下载」来绕开 Cloudflare 的上传限制。答复：值得做，并且建议先于分片上传；关键是限制成只取 GitHub release 的文件，防止变成任意地址的下载器。这会改变 M14 的范围，写进「待确认」第 6 项等用户定，计划本身没有改
+- 2026-11-28 M12 第 1 项（Electron）代码完成，**真实分析未跑**（磁盘不足，见下一条）：
+  - 实测 rea 的 `analyze_javascript_application`：把整个 `app.asar`（23MB，其中 5880 个文件是 `node_modules`）交给它，一次调用 445 秒、峰值 2.1GB，最后以「会话保留上限用尽」失败；只给应用自己的代码（69 个文件、331KB）则 7.5 秒、峰值 1.2GB。完整结果超过 MCP 单次 10MB 的回复上限，工具会报 `resource_constraint`，但分析已保留在会话里，可用 `inspect_analysis_view`（summary）和 `trace_application_feature` 按引用查询——这一套流程写进了 `runner/profiles/asar/AGENTS.md`
+  - 因此 `unpack` 新增 `-app`：自己读 asar 头（纯 Go，无新依赖），只解出 `node_modules` 之外的文件到 `/tmp/prepared/app`，第三方模块只报清单（两条发现：分析范围、打包了哪些模块）。同样受总量、单文件、条目数、深度限制；越界偏移、带分隔符的名字、指向外面的链接都拒绝；存放在归档外的文件只计数
+  - 新 profile `asar`（工具：`analyze_javascript_application`、`inspect_analysis_view`、`trace_application_feature`、`trace_javascript_semantics`，都是静态的；`recover_javascript_sources` 会写文件、`inspect_electron_fuses` 这次用不上，没有放行）。`electron`（含 `app.asar` 的 zip）按压缩包走两段式，主程序选中 asar 后同样只解自有代码。compose 默认接受 `electron,asar`
+  - 已验证：`tools/check.sh` 全过；最终镜像里对 Caprine 样本不调模型地跑了准备阶段，三条发现和目录都正确。**没验证**：模型按约定走完整流程的真实分析（`tools/e2e-formats.sh --only electron`），计划里这一项因此没有勾
+- 2026-11-28 **循环停止：磁盘可用 14.78GB，低于 15GB 的构建线**。`tools/e2e-formats.sh` 会 `docker compose up --build`，按 `docs/loop.md` 不能继续，也不自行清理 Docker 缓存。腾出空间后重新 `/loop` 即可，从 `tools/e2e-formats.sh --only electron` 接着做

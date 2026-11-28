@@ -1,0 +1,24 @@
+- insert:
+    - id: mcp-rea
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: rea
+        transport: stdio
+        command: /usr/local/bin/mcp-gate
+        args:
+          - -allow
+          - analyze_javascript_application,inspect_analysis_view,trace_application_feature,trace_javascript_semantics
+          - -path-root
+          - /in,/tmp/prepared
+          - --
+          - /opt/rea/node_modules/.bin/rea
+          - mcp
+        env:
+          REA_MCP_TOOL_FAMILIES: electron,application,artifact,session
+          REA_JADX_MCP_JAR: !!js process.env.REA_JADX_MCP_JAR
+          JAVA_HOME: !!js process.env.JAVA_HOME
+          GHIDRA_INSTALL_DIR: !!js process.env.GHIDRA_INSTALL_DIR
+          PATH: !!js process.env.PATH
+          HOME: !!js process.env.HOME
+        toolCallTimeoutMs: 180000
+        failOnStartupError: true

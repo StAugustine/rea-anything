@@ -194,7 +194,15 @@ func TestProgramsFoundInsideArchivesReuseTheirOwnProfile(t *testing.T) {
 	if !ok || !strings.Contains(fromBundle.Task, "/tmp/prepared/sample.apk") || !strings.Contains(strings.Join(fromBundle.Command(), " "), "-expect apk") {
 		t.Errorf("an APK taken out of a bundle must keep its extension, the Android tools require it: %+v", fromBundle)
 	}
-	for _, kind := range []string{"jar", "asar", "zip", "dmg", ""} {
+	fromApp, ok := InsideArchive("asar")
+	if !ok || !strings.Contains(fromApp.Task, "/tmp/prepared/app") || !strings.Contains(strings.Join(fromApp.Command(), " "), "-prepare /tmp/prepared -expect asar") {
+		t.Errorf("an asar taken out of an app bundle is analyzed as a directory of its own code: %+v", fromApp)
+	}
+	direct, _ := For("asar")
+	if got := strings.Join(direct.Command(), " "); !strings.HasPrefix(got, "unpack -app -in /in/sample -out /tmp/prepared -- dsh ") {
+		t.Errorf("a directly uploaded asar: %q", got)
+	}
+	for _, kind := range []string{"jar", "zip", "dmg", ""} {
 		if _, ok := InsideArchive(kind); ok {
 			t.Errorf("%s inside an archive was accepted before it was added on purpose", kind)
 		}
@@ -202,7 +210,7 @@ func TestProgramsFoundInsideArchivesReuseTheirOwnProfile(t *testing.T) {
 }
 
 func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
-	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks"} {
+	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron"} {
 		if !IsArchive(kind) {
 			t.Errorf("%s is not treated as an archive", kind)
 		}

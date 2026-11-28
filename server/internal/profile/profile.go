@@ -106,6 +106,15 @@ var profiles = map[filekind.Kind]Profile{
 		},
 		ToolFamilies: "android",
 	},
+	filekind.ASAR: {
+		Kind:         filekind.ASAR,
+		SampleTarget: nativeSample,
+		Subject:      "packaged JavaScript application",
+		Task:         "Analyze the packaged JavaScript application in the directory " + PreparedRoot + "/app.",
+		Tools:        []string{"analyze_javascript_application", "inspect_analysis_view", "trace_application_feature", "trace_javascript_semantics"},
+		ToolFamilies: "electron,application,artifact,session",
+		Prepare:      []string{"unpack", "-app", "-in", nativeSample, "-out", PreparedRoot},
+	},
 	filekind.ELF: {
 		Kind:         filekind.ELF,
 		SampleTarget: nativeSample,
@@ -147,11 +156,18 @@ const (
 	UnpackedRoot  = "/tmp/unpacked"
 )
 
-var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS}
+var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS, filekind.Electron}
 
-var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO, filekind.APK}
+var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO, filekind.APK, filekind.ASAR}
 
-var preparedSuffix = map[filekind.Kind]string{filekind.APK: ".apk"}
+var preparedTarget = map[filekind.Kind]string{filekind.APK: prepared + ".apk", filekind.ASAR: PreparedRoot + "/app"}
+
+func targetInside(kind filekind.Kind) string {
+	if target, ok := preparedTarget[kind]; ok {
+		return target
+	}
+	return prepared
+}
 
 func IsArchive(kind string) bool {
 	for _, archive := range archiveKinds {
@@ -173,7 +189,7 @@ func InsideArchive(kind string) (Profile, bool) {
 		}
 		inner := profiles[allowed]
 		inner.SampleTarget = ArchiveSample
-		inner.Task = "Analyze the " + inner.Subject + " at " + prepared + preparedSuffix[allowed] + ". It was taken out of an archive the user uploaded."
+		inner.Task = "Analyze the " + inner.Subject + " at " + targetInside(allowed) + ". It was taken out of an archive the user uploaded."
 		inner.Prepare = []string{"unpack", "-in", ArchiveSample, "-out", UnpackedRoot, "-choose", "-prepare", PreparedRoot, "-expect", kind}
 		return inner, true
 	}

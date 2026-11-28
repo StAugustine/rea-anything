@@ -25,6 +25,7 @@ const (
 	architectureID = "prepare-architecture"
 	selectionID    = "prepare-selection"
 	packageID      = "prepare-package"
+	appID          = "prepare-app"
 )
 
 var (
@@ -51,6 +52,32 @@ func handOver(command []string) error {
 	return syscall.Exec(program, command, os.Environ())
 }
 
+func announceApp(stdout io.Writer, app *App) error {
+	if app == nil {
+		return nil
+	}
+	for i := range app.Findings {
+		if err := announce(stdout, fmt.Sprintf("%s-%d", appID, i+1), &app.Findings[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func appAndContinue(in, out string, limits Limits, command []string, stdout io.Writer) error {
+	app, err := ExtractApp(in, out, limits)
+	if err != nil {
+		return err
+	}
+	if len(command) == 0 {
+		return json.NewEncoder(stdout).Encode(app)
+	}
+	if err := announceApp(stdout, app); err != nil {
+		return err
+	}
+	return handOver(command)
+}
+
 func thinAndContinue(in, out string, limits Limits, command []string, stdout io.Writer) error {
 	result, err := Thin(in, out, limits)
 	if err != nil {
@@ -75,6 +102,7 @@ type summary struct {
 	Package      *Package `json:"package,omitempty"`
 	Choice       Choice   `json:"choice"`
 	Prepared     *Thinned `json:"prepared,omitempty"`
+	App          *App     `json:"app,omitempty"`
 }
 
 func summarize(manifest Manifest, choice Choice) summary {
@@ -129,7 +157,14 @@ func unpackAndContinue(r request, stdout io.Writer) error {
 	if r.expect != "" && choice.Primary.Kind != r.expect {
 		return errors.Join(fmt.Errorf("%w: found %s, expected %s", ErrUnexpectedKind, choice.Primary.Kind, r.expect), os.RemoveAll(r.out))
 	}
-	if r.prepare != "" {
+	switch {
+	case r.prepare != "" && choice.Primary.Kind == KindASAR:
+		app, err := ExtractApp(filepath.Join(r.out, filepath.FromSlash(choice.Primary.Path)), r.prepare, r.limits)
+		if err != nil {
+			return errors.Join(err, os.RemoveAll(r.out))
+		}
+		result.App = app
+	case r.prepare != "":
 		prepared, err := place(r.out, choice, r.prepare, r.limits)
 		if err != nil {
 			return errors.Join(err, os.RemoveAll(r.out))
@@ -154,6 +189,9 @@ func unpackAndContinue(r request, stdout io.Writer) error {
 			return err
 		}
 	}
+	if err := announceApp(stdout, result.App); err != nil {
+		return err
+	}
 	return handOver(r.command)
 }
 
@@ -173,7 +211,7 @@ func failureCode(err error) string {
 	case errors.Is(err, ErrUnsupported), errors.Is(err, ErrNotMachO):
 		return "unsupported"
 	case errors.Is(err, ErrUnsafePath), errors.Is(err, ErrUnsafeLink), errors.Is(err, ErrUnsafeType), errors.Is(err, ErrThroughLink),
-		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal), errors.Is(err, ErrBadPackage):
+		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal), errors.Is(err, ErrBadPackage), errors.Is(err, ErrBadASAR):
 		return "unsafe"
 	}
 	return "failed"
@@ -194,16 +232,21 @@ func run(args []string, stdout, stderr io.Writer) error {
 	flags.StringVar(&r.prepare, "prepare", "", "with -choose: copy the main program to this directory as 'sample', thinning a universal Mach-O")
 	flags.StringVar(&r.expect, "expect", "", "with -choose: fail unless the main program is of this kind")
 	thin := flags.Bool("thin", false, "treat the input as a Mach-O file and write one architecture of it to DIRECTORY/sample")
+	app := flags.Bool("app", false, "treat the input as an asar archive and write the application's own code, without node_modules, to DIRECTORY/app")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	r.command = flags.Args()
-	needsChoice := r.prepare != "" || r.expect != "" || (len(r.command) > 0 && !*thin)
-	if r.in == "" || r.out == "" || (needsChoice && !r.choose) || (*thin && r.choose) {
+	single := *thin || *app
+	needsChoice := r.prepare != "" || r.expect != "" || (len(r.command) > 0 && !single)
+	if r.in == "" || r.out == "" || (needsChoice && !r.choose) || (single && r.choose) || (*thin && *app) {
 		return errUsage
 	}
 	if *thin {
 		return thinAndContinue(r.in, r.out, r.limits, r.command, stdout)
+	}
+	if *app {
+		return appAndContinue(r.in, r.out, r.limits, r.command, stdout)
 	}
 	return unpackAndContinue(r, stdout)
 }
