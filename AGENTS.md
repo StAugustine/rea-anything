@@ -61,7 +61,7 @@
 │       ├── redact/   # 结果脱敏
 │       ├── keys/     # BYOK 与平台密钥管理
 │       └── store/    # 任务与结果元数据
-├── sandbox/          # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境
+├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境
 ├── mcp-findings/     # Go MCP server：emit_finding 工具
 └── deploy/           # 部署配置
 ```

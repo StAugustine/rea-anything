@@ -3,8 +3,8 @@
 每个里程碑都有可用命令验证的验收标准。前一个里程碑验收通过才能开始下一个。任务粒度：一次 loop 迭代能完成并提交的一小步。
 
 ## M0 沙箱 spike（不调用模型）
-- [ ] `runner/Dockerfile`：多阶段构建；Ghidra、JADX 从官方 release 下载并校验 sha256；基础镜像固定 digest；非 root
-- [ ] 本地构建成功（arm64），记录镜像大小
+- [x] `runner/Dockerfile`：多阶段构建；Ghidra 从官方 release、JADX 从 rea 固定的 jadx-headless-mcp release 下载并校验 sha256；基础镜像固定 digest；非 root
+- [x] 本地构建成功（arm64），记录镜像大小（2.57GB，压缩后约 829MB）
 - [ ] 在 runner 内用 `rea` CLI 分析一个开源 APK（来源：F-Droid，记录包名与 sha256），产出 JSON
 - [ ] `docs/spike.md`：rea 实际支持的格式、命令、输出结构、耗时、坑
 

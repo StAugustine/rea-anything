@@ -9,3 +9,7 @@
 
 ## 记录
 - 2026-11-27 初始化仓库、零注释检查、本地 lint 与单元测试门禁、构建计划与循环协议
+- 2026-11-27 M0：`runner/Dockerfile` 构建通过（linux/arm64，2.57GB）。rea-agents 6.10.1（lockfile 锁定，跳过可选依赖 frida）、Ghidra 12.2 + JDK 25、jadx-headless-mcp 0.7.1；`rea doctor` 对 ghidra、jadx 均 healthy
+  - 偏差：rea 的 JADX provider 需要第三方 `1013503897/jadx-headless-mcp` 的 JAR，不是官方 JADX release；版本与 sha256 取自 rea-agents 6.10.1 包内 `JadxRelease.js`（main 分支文档已是 0.8.0，与已发布包不一致，以包为准）
+  - 偏差：Ghidra 官方包不含 linux arm64 原生反编译器，镜像在 arm64 上用 gradle `buildNatives` 自行编译；amd64 跳过该阶段
+  - 目录名统一为 `runner/`（原 AGENTS.md 写 `sandbox/`）
