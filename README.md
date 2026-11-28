@@ -4,7 +4,7 @@
 
 平台在一次性的沙箱里用 [rea](https://github.com/morluto/rea)（Ghidra + JADX）和 DeepSeek 模型对上传的文件做**静态分析**，发现实时出现在地图上，结果默认只有上传者能看，可以选择公开分享。
 
-仅供学习与安全研究参考。目前支持 Android APK 和 Linux 的 ELF 程序，其他格式在计划中（见 [`docs/plan.md`](docs/plan.md)）。
+仅供学习与安全研究参考。目前支持 Android APK、Linux 的 ELF 程序和 Windows 的 PE 程序（EXE、DLL），其他格式在计划中（见 [`docs/plan.md`](docs/plan.md)）。
 
 ## 合规边界
 
@@ -46,7 +46,7 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 | `REA_WEB_PORT` | 网页端口，只监听本机 | `3000` |
 | `REA_SITE_URL` | 站点对外的地址，用于分享图和举报链接 | `http://localhost:3000` |
 | `REA_REPORT_URL` | 接收举报的仓库地址；不设就不显示举报入口 | 空 |
-| `REA_ACCEPT` | 接受分析的文件类型，逗号分隔；每一种都要有对应的分析配置 | `apk,elf` |
+| `REA_ACCEPT` | 接受分析的文件类型，逗号分隔；每一种都要有对应的分析配置 | `apk,elf,pe` |
 | `REA_RUN_LIMIT_USD` | 单次分析的费用上限 | `0.50` |
 | `REA_DAILY_LIMIT_USD` | 平台密钥每个 UTC 自然日的费用上限 | `2.00` |
 | `REA_TOTAL_LIMIT_USD` | 整本账的累计上限，`0` 为关闭 | `2.00` |

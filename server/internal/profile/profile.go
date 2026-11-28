@@ -70,6 +70,16 @@ var profiles = map[filekind.Kind]Profile{
 		ToolFamilies: nativeFamilies,
 		Timeout:      nativeTimeout,
 	},
+	filekind.PE: {
+		Kind:         filekind.PE,
+		SampleTarget: nativeSample,
+		Task:         "Analyze the Windows PE program at " + nativeSample + ".",
+		Tools: append([]string{
+			"inspect_pe_imports", "inspect_pe_resources", "inspect_pe_certificates", "inspect_pe_load_config",
+		}, nativeTools...),
+		ToolFamilies: nativeFamilies,
+		Timeout:      nativeTimeout,
+	},
 }
 
 func For(kind string) (Profile, bool) {

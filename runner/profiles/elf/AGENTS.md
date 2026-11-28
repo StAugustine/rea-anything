@@ -21,6 +21,14 @@ Work in two phases. The first is instant; the second starts with one slow call.
 5. Look specifically for: network endpoints and protocols, files and directories it reads or writes, how it starts other programs, cryptography, how it could keep itself running (services, cron, shell profile edits), bundled third-party libraries, and anything that looks risky for the person running it.
 6. Keep to about 25 tool calls. Never ask for a complete list of functions or strings.
 
+## Judging what you see
+
+- An import is a capability, not a behaviour. Language runtimes and threading libraries pull in process, thread and memory interfaces that the program itself never uses on purpose. Report notable imports under `system_api`; use `risk` only after you have read code that actually uses them in a way that matters to the person running the program.
+- Do not emit a `speculative` finding about something one more tool call would settle. Make the call, then report what you saw.
+- If a later observation corrects an earlier finding, say so in the new finding's summary instead of leaving two that disagree.
+- `persistence` means the program arranges to start again by itself (a service, a scheduled task, an autostart entry). Code that merely runs early at startup, such as initializers or TLS callbacks, belongs under `component` or `behavior`.
+- Name a compiler or toolchain only when a header, note or string states it; similar runtime imports are shared by several toolchains.
+
 ## Findings
 
 Call `emit_finding` once for every distinct finding. A normal analysis produces 8 to 20 findings.
