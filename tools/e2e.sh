@@ -82,7 +82,15 @@ expect_blocked() {
 }
 
 step "runner image"
-docker image inspect "$runner_image" >/dev/null 2>&1 || fail "image $runner_image not found; build it with: docker build -f runner/Dockerfile -t $runner_image ."
+found=0
+for _ in 1 2 3 4 5; do
+  if docker image inspect "$runner_image" >/dev/null 2>"$work/inspect.err"; then
+    found=1
+    break
+  fi
+  sleep 2
+done
+[ "$found" = "1" ] || { cat "$work/inspect.err" >&2; fail "image $runner_image not found; build it with: docker build -f runner/Dockerfile -t $runner_image ."; }
 
 step "compose up"
 mkdir -p "$REA_DATA_DIR"

@@ -1,8 +1,8 @@
 # 进度
 
 ## 当前
-- 里程碑：M8 举报走 GitHub Issues + 仓库公开前的准备（M7 已完成；第二阶段见 `docs/plan.md`）
-- 累计模型花费：$0.1648 / $2.00
+- 里程碑：M9 多格式的地基（M7、M8 已完成；M8 的 `LICENSE` 等「待确认」第 2 项）
+- 累计模型花费：$0.1823 / $2.00
 
 ## 待确认
 第 1 项会让循环提前停；其余不阻塞，已按"推荐"先做，回复后再改。
@@ -177,3 +177,6 @@
   - pre-push hook 在 `tools/check.sh` 之后加跑 `tools/audit-history.sh`，把上一轮「文档里抄了测试值」这类失误挡在推送之前；`AGENTS.md` 的质量门禁一节同步更新
   - README 里写明许可证尚未选定、没有 `LICENSE` 之前不附带使用授权；等「待确认」第 2 项答复后再加
   - README 的本地步骤里，`docker build`、`docker compose up` 与 `tools/e2e.sh` 都是本会话实际跑过的命令；F-Droid 的下载地址和 sha256 取自 `docs/spike.md`，这次没有重新下载验证
+- 2026-11-28 M8 完成：`tools/check.sh` 通过；`tools/e2e.sh` 通过（含「report link」：公开报告页的举报链接指向配置的仓库并带上编码后的报告地址，站内举报接口返回 404）；`tools/audit-history.sh` 全历史无命中。验收运行 11 步、19 条发现、$0.0175，累计 $0.1823 / $2.00
+  - `LICENSE` 一项按计划跳过，等「待确认」第 2 项；把仓库设为公开、打开私密漏洞报告、建标签由用户操作
+  - `tools/e2e.sh` 的镜像检查加了重试：间隔一段时间后的第一次 `docker image inspect` 两次都失败、随后立即成功，像是 Docker Desktop 从省电状态恢复时的瞬时错误；重试 5 次、每次隔 2 秒，仍失败时把引擎的报错打出来
