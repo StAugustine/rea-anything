@@ -58,16 +58,6 @@ export async function deleteJob(id: string): Promise<void> {
   if (!response.ok) await parse<never>(response);
 }
 
-export async function reportJob(id: string, reason: string): Promise<void> {
-  await parse<{ status: string }>(
-    await fetch(`/api/jobs/${encodeURIComponent(id)}/reports`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason }),
-    }),
-  );
-}
-
 export async function fetchMine(): Promise<Listing[]> {
   const body = await parse<{ jobs: Listing[] }>(await fetch("/api/mine", { cache: "no-store" }));
   return body.jobs;

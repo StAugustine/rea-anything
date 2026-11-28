@@ -10,6 +10,8 @@ sample="${1:-${REA_SAMPLE_PATH:-}}"
 
 export REA_DATA_DIR="${REA_DATA_DIR:-$root/data}"
 export REA_WEB_PORT="${REA_WEB_PORT:-3000}"
+export REA_SITE_URL="${REA_SITE_URL:-http://localhost:$REA_WEB_PORT}"
+export REA_REPORT_URL="${REA_REPORT_URL:-https://github.com/example/rea-anything}"
 runner_image="${REA_RUNNER_IMAGE:-rea-runner}"
 min_findings="${REA_E2E_MIN_FINDINGS:-5}"
 job_timeout="${REA_E2E_TIMEOUT_SECONDS:-600}"
@@ -154,6 +156,15 @@ expect_cache "public, s-maxage=300" "$base/jobs/$job/report"
 expect_cache "public, s-maxage=300" -H "Cookie: rea_owner=$token" "$base/jobs/$job/report"
 expect_cache "public, s-maxage=300" "$base/jobs/$job/report/opengraph-image"
 expect_cache "private, no-store" "$base/api/jobs/$job"
+
+step "report link"
+report_link="$REA_REPORT_URL/issues/new?template=report.yml&report-url=$(jq -rn --arg u "$REA_SITE_URL/jobs/$job/report" '$u | @uri')"
+curl -s "$base/jobs/$job/report" | sed 's/&amp;/\&/g' >"$work/report.html"
+grep -qF "href=\"$report_link\"" "$work/report.html" || fail "public report does not link to $report_link"
+if curl -s -H "Cookie: rea_owner=$token" "$base/api/jobs/$job" | jq -e '.mine != true' >/dev/null; then
+  fail "owner view is not marked as the owner's"
+fi
+expect_status 404 -X POST -H 'Content-Type: application/json' -d '{"reason":"on-site reports are gone"}' "$base/api/jobs/$job/reports"
 
 step "sandbox cleanup"
 leftover="$(docker ps -aq --filter "network=rea-sandbox" --filter "ancestor=$runner_image")"

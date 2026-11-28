@@ -90,7 +90,7 @@
 ## M8 举报走 GitHub Issues + 仓库公开前的准备（不调用模型）
 - [x] `.github/ISSUE_TEMPLATE/`：举报与下架模板（报告链接、理由、与应用的关系）、缺陷模板；`config.yml` 关闭空白 issue
 - [x] 模板与文档里写明：**不要把泄露的密钥或个人信息贴进公开 issue**，只贴报告链接和位置；敏感举报走 GitHub 的私密漏洞报告（`SECURITY.md` 说明）
-- [ ] 报告页的「举报」改成跳转到预填好报告链接的 issue 模板；仓库地址由 `REPORT_URL` 配置，未配置时不显示举报入口并在启动日志里告警
+- [x] 报告页的「举报」改成跳转到预填好报告链接的 issue 模板；仓库地址由 `REPORT_URL` 配置，未配置时不显示举报入口并在启动日志里告警
 - [ ] 移除站内举报接口 `POST /api/jobs/{id}/reports`、`reports` 表的写入路径和 `server reports` 命令；保留 `server takedown` / `server restore`
 - [ ] `docs/legal/report-process.md`、`privacy.md`、`terms.md`、`docs/deploy.md` 同步改成 GitHub Issues 流程
 - [ ] 公开前审计：用 gitleaks（固定版本、校验 sha256）扫描全部 git 历史；确认历史里没有样本文件、`.env`、真实密钥；结果写入 `docs/progress.md`。发现问题就写进「待确认」，**不改写历史**

@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
-import { ApiError, fetchJob, reportJob, setVisibility } from "@/lib/api";
+import { useEffect, useMemo, useState } from "react";
+import { ApiError, fetchJob, setVisibility } from "@/lib/api";
 import { formatBytes, formatDate, initialOf, platformOf, stoppedReason } from "@/lib/format";
 import { buildLenses, inLens, type LensId } from "@/lib/lenses";
 import { toMapNodes } from "@/lib/nodes";
@@ -19,38 +19,7 @@ function visibilityNote(job: Job): string {
   return job.visibility === "public" ? "已公开，拿到链接的人都能看" : "仅你可见";
 }
 
-function ReportForm({ jobId }: { jobId: string }) {
-  const fieldId = useId();
-  const [reason, setReason] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setState("sending");
-    try {
-      await reportJob(jobId, reason);
-      setState("sent");
-    } catch {
-      setState("failed");
-    }
-  }
-
-  if (state === "sent") {
-    return <p className={styles.formNote} style={{ padding: "0 22px 22px" }}>收到了。我们会尽快查看，必要时下架这份报告。</p>;
-  }
-  return (
-    <form className={styles.form} onSubmit={(event) => void submit(event)}>
-      <label htmlFor={fieldId}>哪里有问题？比如包含了不该公开的信息、侵犯了你的权益。</label>
-      <textarea id={fieldId} value={reason} onChange={(event) => setReason(event.target.value)} minLength={5} maxLength={1000} required />
-      <button type="submit" className={siteStyles.buttonDark} style={{ alignSelf: "flex-start" }} disabled={state === "sending"}>
-        提交举报
-      </button>
-      {state === "failed" ? <p className={styles.formNote}>没有提交成功，过一会儿再试。</p> : null}
-    </form>
-  );
-}
-
-export function ReportView({ initial }: { initial: Job }) {
+export function ReportView({ initial, reportHref }: { initial: Job; reportHref?: string | undefined }) {
   const router = useRouter();
   const [job, setJob] = useState(initial);
   const [lensId, setLensId] = useState<LensId>("all");
@@ -202,12 +171,13 @@ export function ReportView({ initial }: { initial: Job }) {
         </section>
       ) : null}
 
-      {job.visibility === "public" && !job.mine ? (
+      {job.visibility === "public" && !job.mine && reportHref ? (
         <section className={styles.expert} id="report">
-          <details className={styles.details}>
-            <summary>举报这份报告</summary>
-            <ReportForm jobId={job.id} />
-          </details>
+          <p className={styles.formNote}>
+            这份报告里有不该公开的内容，或侵犯了你的权益？
+            <a href={reportHref} target="_blank" rel="noopener noreferrer">去 GitHub 举报或申请下架</a>
+            。那里是公开的，请只写位置，不要粘贴密钥或个人信息本身。
+          </p>
         </section>
       ) : null}
 

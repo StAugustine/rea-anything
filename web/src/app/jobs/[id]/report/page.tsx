@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ReportView } from "@/components/ReportView";
 import { viewHeader } from "@/lib/cache";
+import { reportIssueUrl } from "@/lib/report-link";
 import { loadJob } from "@/lib/server-api";
 import { isTerminal } from "@/lib/types";
 
@@ -32,5 +33,6 @@ export default async function ReportPage({ params }: Props) {
   const job = await loadJob(id, asOwner);
   if (!job) notFound();
   if (!isTerminal(job.status)) redirect(`/jobs/${id}`);
-  return <ReportView initial={job} />;
+  const reportHref = reportIssueUrl(process.env.REPORT_URL, process.env.SITE_URL ?? "http://localhost:3000", id);
+  return <ReportView initial={job} reportHref={reportHref} />;
 }

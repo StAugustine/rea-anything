@@ -156,3 +156,6 @@
 - 2026-11-28 M8：issue 模板与安全策略 — `.github/ISSUE_TEMPLATE/report.yml`（举报与下架：报告链接、理由、与应用的关系、位置说明、「没有粘贴敏感内容」的必选确认；字段 id `report-url` 可由链接参数预填）、`bug.yml`、`config.yml`（关闭空白 issue，并把敏感举报指向私密漏洞报告）；`SECURITY.md`（漏洞走私密报告、公开 issue 里不贴泄露内容、破解类请求不在范围内）
   - 模板里的仓库地址写死为 `wquguru/rea-anything`（`config.yml` 的联系链接必须是绝对地址）；仓库改名或转移时要改这三个文件
   - 需要你手动做的两件事写进了「待确认」第 4 项
+- 2026-11-28 M8：举报入口改为 GitHub — 报告页底部的站内表单换成一个链接，指向 `REPORT_URL/issues/new?template=report.yml&report-url=<本报告地址>`；`REPORT_URL` 必须是 `https://主机/属主/仓库` 形式，否则不显示入口，web 启动时打一行告警（`web/src/instrumentation.ts`）。compose 里由 `REA_REPORT_URL` 传入；报告地址用 `SITE_URL` 拼
+  - 验证（本机 api + web，手工标成公开的任务）：配置后页面里的链接带上了模板名和编码过的报告地址；不配置时没有入口，日志里有告警
+  - `tools/e2e.sh` 增加「report link」一段，并默认设置 `REA_SITE_URL` 与 `REA_REPORT_URL`；这一段还断言站内举报接口已经不存在（下一项移除）
