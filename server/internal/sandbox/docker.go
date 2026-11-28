@@ -236,8 +236,9 @@ type cappedBuffer struct {
 }
 
 func (c *cappedBuffer) Write(p []byte) (int, error) {
-	if room := maxDiagnostics - len(c.data); room > 0 {
-		c.data = append(c.data, p[:min(room, len(p))]...)
+	c.data = append(c.data, p...)
+	if excess := len(c.data) - maxDiagnostics; excess > 0 {
+		c.data = append(c.data[:0], c.data[excess:]...)
 	}
 	return len(p), nil
 }

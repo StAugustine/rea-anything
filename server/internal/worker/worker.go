@@ -23,7 +23,7 @@ import (
 const (
 	keyVariable      = "ZENMUX_API_KEY"
 	maxFindings      = 200
-	diagnosticsShown = 800
+	diagnosticsShown = 2000
 	finishTimeout    = 30 * time.Second
 	maxExpansion     = 1000
 )
@@ -246,7 +246,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	case ctx.Err() != nil:
 		result.Status, result.Error = store.StatusFailed, "the worker was stopped during the analysis"
 	case runErr != nil || streamErr != nil || exit.Code != 0:
-		w.Log.Printf("job %s: sandbox failed: exit %d, run %v, stream %v, diagnostics %.*q", job.ID, exit.Code, runErr, streamErr, diagnosticsShown, exit.Diagnostics)
+		w.Log.Printf("job %s: sandbox failed: exit %d, run %v, stream %v, last diagnostics %q", job.ID, exit.Code, runErr, streamErr, lastOf(exit.Diagnostics, diagnosticsShown))
 		result.Status, result.Error = store.StatusFailed, "the analysis sandbox failed"
 	default:
 		result.Status = store.StatusCompleted
@@ -289,4 +289,11 @@ func (w *Worker) Run(ctx context.Context) error {
 		case <-time.After(w.Poll):
 		}
 	}
+}
+
+func lastOf(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	return text[len(text)-limit:]
 }

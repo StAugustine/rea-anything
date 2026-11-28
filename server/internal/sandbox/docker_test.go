@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -272,5 +273,21 @@ func TestDockerHostSchemes(t *testing.T) {
 		if _, err := NewDockerHost(bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
+	}
+}
+
+func TestDiagnosticsKeepTheEndOfWhatTheContainerSaid(t *testing.T) {
+	var kept cappedBuffer
+	for i := 0; i < 5; i++ {
+		if _, err := kept.Write(bytes.Repeat([]byte{byte('a' + i)}, maxDiagnostics/2)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const ending = "THE REASON IT DIED"
+	if _, err := kept.Write([]byte(ending)); err != nil {
+		t.Fatal(err)
+	}
+	if len(kept.data) != maxDiagnostics || !bytes.HasSuffix(kept.data, []byte(ending)) || bytes.ContainsAny(kept.data, "abc") {
+		t.Fatalf("kept %d bytes ending %q", len(kept.data), kept.data[len(kept.data)-20:])
 	}
 }
