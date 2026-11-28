@@ -240,10 +240,17 @@ func InsideArchive(kind string) (Profile, bool) {
 
 const encryptedNote = " Its code section is encrypted and cannot be read. Do not try to decompile it and do not explain how it could be decrypted. Report only what the headers, load commands, linked libraries and readable strings show, emit a packer finding only if none says so already, and declare the encrypted limitation in the overview."
 
-const iosNote = " It is the main executable of an iOS app the user uploaded as an IPA."
+const iosNote = " It is the main executable of an iOS app the user uploaded as an IPA; what the package declares is already reported."
 
 func (p Profile) FromIOSApp() Profile {
 	p.Task += iosNote
+	return p
+}
+
+const macAppNote = " It is the main executable of a macOS app bundle the user uploaded inside an archive; what the bundle declares is already reported."
+
+func (p Profile) FromMacApp() Profile {
+	p.Task += macAppNote
 	return p
 }
 

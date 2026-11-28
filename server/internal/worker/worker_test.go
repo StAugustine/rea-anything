@@ -668,6 +668,17 @@ func TestEncryptedMainProgramChangesOnlyTheTaskGivenToTheModel(t *testing.T) {
 	if job := h.runKind(t, "j1", "ipa", 5000); job.Status != store.StatusFailed || len(box.specs) != 1 || job.SpentUSD != 0 {
 		t.Errorf("inspection output that does not parse must not start the analysis: %+v", job)
 	}
+	for line, wanted := range map[string]bool{
+		`{"package":{"format":"app"},"choice":{"primary":{"kind":"macho","size":4096}}}`: true,
+		`{"package":{"format":"app"},"choice":{"primary":{"kind":"asar","size":4096}}}`:  false,
+		`{"package":{"format":"deb"},"choice":{"primary":{"kind":"macho","size":4096}}}`: false,
+	} {
+		desk := &fakeSandbox{script: [][]string{{line}, {stepEvent, finalEvent}}}
+		h = newHarness(t, desk)
+		if job := h.runKind(t, "j1", "zip", 5000); job.Status != store.StatusCompleted || strings.Contains(strings.Join(desk.specs[1].Command, " "), "macOS app bundle") != wanted {
+			t.Errorf("%s: %+v", line, job)
+		}
+	}
 	plain := &fakeSandbox{script: [][]string{{`{"choice":{"primary":{"kind":"macho","size":4096}}}`}, {stepEvent, finalEvent}}}
 	h = newHarness(t, plain)
 	if job := h.runKind(t, "j1", "zip", 5000); job.Status != store.StatusCompleted || strings.Contains(strings.Join(plain.specs[1].Command, " "), "iOS") {

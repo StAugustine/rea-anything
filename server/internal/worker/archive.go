@@ -19,6 +19,7 @@ const (
 	inspectTimeout   = 3 * time.Minute
 	maxInspectOutput = 1 << 20
 	isolatedNetwork  = "none"
+	macAppFormat     = "app"
 
 	noProgramInArchive = "the archive contains no program that can be analyzed"
 	archiveTooLarge    = "the archive unpacks to more than the allowed size"
@@ -30,7 +31,8 @@ type inspection struct {
 	Error   string `json:"error"`
 	Code    string `json:"code"`
 	Package struct {
-		Encrypted bool `json:"encrypted"`
+		Format    string `json:"format"`
+		Encrypted bool   `json:"encrypted"`
 	} `json:"package"`
 	Choice struct {
 		Primary struct {
@@ -119,8 +121,11 @@ func (w *Worker) plan(ctx context.Context, job store.Job, samplePath string, upl
 	if size <= 0 || size > upload.Size*maxExpansion {
 		size = upload.Size
 	}
-	if upload.Kind == string(filekind.IPA) {
+	switch {
+	case upload.Kind == string(filekind.IPA):
 		chosen = chosen.FromIOSApp()
+	case found.Package.Format == macAppFormat && kind == string(filekind.MachO):
+		chosen = chosen.FromMacApp()
 	}
 	if found.Package.Encrypted {
 		chosen = chosen.WithEncryptedCode()
