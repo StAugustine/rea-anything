@@ -69,6 +69,9 @@
 ├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境
 ├── mcp-findings/     # Go MCP server：emit_finding 工具
 ├── mcp-gate/         # Go MCP 白名单代理：只放行静态分析工具，其余 tools/call 在代理处拒绝
+├── egress-proxy/     # Go CONNECT 代理：runner 唯一的出网路径，只放行模型 API 的 host:port
+├── compose.yaml      # 本地整体编排：web、api、worker、socket-proxy、egress-proxy
+├── tools/e2e.sh      # 端到端验收：`tools/e2e.sh <apk>`，需要 ZENMUX_API_KEY 和已构建的 rea-runner 镜像
 └── deploy/           # 部署配置
 ```
 

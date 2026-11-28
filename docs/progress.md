@@ -1,16 +1,11 @@
 # 进度
 
 ## 当前
-- 里程碑：M5 本地整体编排与加固
-- 累计模型花费：$0.1222 / $2.00
+- 里程碑：M6 上线准备（只产出方案）
+- 累计模型花费：$0.1421 / $2.00
 
 ## 待确认
-第 0 项阻塞 M5；其余不阻塞，已按"推荐"先做，回复后再改。
-
-0. **Docker Desktop 的虚拟机磁盘损坏（阻塞 M5）**。2026-11-28 `docker compose build` 期间本机磁盘写满，`Docker.raw` 里的 ext4 报 I/O 错误（containerd 的镜像 blob 读不出，`docker images` 失败）；腾出空间并重启 Docker Desktop 后引擎仍起不来（API 返回 500，后端连不上虚拟机）。本项目在里面的东西（`rea-runner` 镜像和构建缓存）都能重建；但同一块虚拟磁盘里还有别的项目的容器和数据卷（`mirobody` 及其 `mirobody_mirobody_postgres`），清空会一并删除，所以没有动。
-   - A（推荐）：你确认 `mirobody` 的数据可以丢（或已另行备份）后，在 Docker Desktop 的 Troubleshoot 里执行 Clean / Purge data，然后重新 `/loop`。runner 镜像重建约 20 分钟。
-   - B：你自己先尝试修复或导出数据卷，Docker 能用之后再 `/loop`。
-   - C：换一个容器运行时（如 colima）跑本项目，不碰 Docker Desktop 的数据。需要你同意安装。
+以下都不阻塞，已按"推荐"先做，回复后再改。
 
 1. **账号与邮件通知**。设计稿有「登录」按钮和「轮到你时我们发邮件告诉你」。后端目前是匿名属主令牌（存在浏览器里，丢了就找不回私有结果），没有邮箱。
    - A（推荐，已按此做）：M4 不做登录和邮件，去掉这两处文案，「我的地图」凭本机令牌列出。
@@ -114,3 +109,10 @@
 - 2026-11-28 M5（进行中）：`egress-proxy/`（只放行指定 host:port 的 CONNECT 代理，解析到非公网地址即拒绝）、worker 的 `-docker-host`/`-runner-proxy`/`-host-uploads` 选项已提交
   - 未验证：`compose.yaml`、`server/Dockerfile`、`egress-proxy/Dockerfile`、`web/Dockerfile` 已写好并通过 `docker compose config -q`，但镜像一次都没构建成功；dsh 是否认 `HTTPS_PROXY` 也没测。M5 三个任务都保持未勾选
   - 阻塞：构建时本机磁盘写满，Docker Desktop 虚拟磁盘损坏，见「待确认」第 0 项
+- 2026-11-28 Docker 阻塞解除：用户腾出磁盘并重启 Docker Desktop 后引擎恢复，镜像与数据卷都在，「待确认」第 0 项撤销
+- 2026-11-28 M5 完成：`docker compose build` 四个镜像通过，`docker compose up` 五个服务起来；`tools/e2e.sh <apk>` 一条命令跑完（起栈 → 出网检查 → 上传 → 默认私有 404 → SSE → 等分析 → 公开 → 匿名 200 → 报告页 200 → 公开列表 → 无残留容器 → 停栈）
+  - 验收运行：F-Droid `org.woheller69.level` v35，19 步、19 条发现、0 条被拒、$0.0199；记入 `.loop/spend.jsonl`
+  - 出网验证（在 `rea-sandbox` 网络里用 runner 镜像探测）：直连 `zenmux.ai` 与 `1.1.1.1` 失败（内部网络无 DNS、无路由）；经代理只有 `zenmux.ai:443` 通，`example.com:443`、`zenmux.ai:80`、`zenmux.ai:8443` 被拒
+  - 确认：dsh 认 `HTTPS_PROXY` + `NODE_USE_ENV_PROXY=1`，整次分析的模型调用都走代理（代理日志只有 `zenmux.ai:443` 的隧道）
+  - 约定：compose 里 worker 的账本在 `${REA_DATA_DIR}/spend.jsonl`；开发期跑之前先把 `.loop/spend.jsonl` 拷过去，跑完拷回，保证 $2.00 总额按同一本账算
+  - 未覆盖：只在 macOS Docker Desktop 上跑过，Linux 下 bind mount 的属主（api/worker 以 65532 运行、runner 以 10001 读样本）没验证；socket-proxy 放开了 `CONTAINERS` + `POST`，worker 被攻破等于能在宿主上起任意容器，生产上要换成 gVisor 独立机器（见 M6）；e2e 没有覆盖 BYOK、举报与下架

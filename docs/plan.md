@@ -48,10 +48,10 @@
 
 验收：本地端到端走通：拖入 → 实时地图 → 报告 → 切换公开。
 
-## M5 本地整体编排与加固
-- [ ] `compose.yaml`：web、api、worker、socket-proxy、egress-proxy（只放行 ZenMux）
-- [ ] runner 网络只能经 egress-proxy 出网，验证访问其他域名失败
-- [ ] 端到端测试脚本：一条命令跑完 M4 的流程
+## M5 本地整体编排与加固 ✅
+- [x] `compose.yaml`：web、api、worker、socket-proxy、egress-proxy（只放行 ZenMux）
+- [x] runner 网络只能经 egress-proxy 出网，验证访问其他域名失败
+- [x] 端到端测试脚本：一条命令跑完 M4 的流程
 
 验收：`docker compose up` 后端到端脚本通过；runner 访问非白名单域名失败。
 
