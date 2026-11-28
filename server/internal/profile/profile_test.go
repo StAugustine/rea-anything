@@ -40,13 +40,13 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 			t.Errorf("%s: the image allows %q, the server expects %q", kind, allowed, strings.Join(p.Tools, ","))
 		}
 		root := rootLine.FindSubmatch(patch)
-		if root == nil || string(root[1]) != p.PathRoot || (p.PathRoot != "/in" && p.PathRoot != "/tmp/prepared") {
-			t.Errorf("%s: the gate confines paths to %q, the server expects %q", kind, root, p.PathRoot)
+		if root == nil || string(root[1]) != PathRoots {
+			t.Errorf("%s: the gate confines paths to %q, the server expects %q", kind, root, PathRoots)
 		}
-		if !strings.Contains(p.Task, p.PathRoot+"/") {
-			t.Errorf("%s: task %q points outside the confined directory %s", kind, p.Task, p.PathRoot)
+		if !strings.Contains(p.Task, SampleRoot+"/") && !strings.Contains(p.Task, PreparedRoot+"/") {
+			t.Errorf("%s: task %q points outside the confined directories", kind, p.Task)
 		}
-		if (p.PathRoot == "/in") != (len(p.Prepare) == 0) {
+		if strings.Contains(p.Task, PreparedRoot+"/") != (len(p.Prepare) > 0) {
 			t.Errorf("%s: a profile reads the upload directly or prepares a copy, not both", kind)
 		}
 		families := familiesLine.FindSubmatch(patch)
@@ -169,5 +169,50 @@ func TestNativeProgramsGetMoreTimeAndMemoryAsTheyGrow(t *testing.T) {
 	apk, _ := For("apk")
 	if timeout, memory := apk.Budget(50 << 20); timeout != 0 || memory != 0 {
 		t.Fatalf("apk has no tiers and uses the worker defaults: %s %d", timeout, memory)
+	}
+}
+
+func TestProgramsFoundInsideArchivesReuseTheirOwnProfile(t *testing.T) {
+	for _, kind := range []string{"elf", "pe", "macho"} {
+		direct, _ := For(kind)
+		inner, ok := InsideArchive(kind)
+		if !ok {
+			t.Fatalf("%s cannot be analyzed from inside an archive", kind)
+		}
+		if strings.Join(inner.Tools, ",") != strings.Join(direct.Tools, ",") || inner.ToolFamilies != direct.ToolFamilies || inner.Directory() != direct.Directory() || len(inner.Tiers) != len(direct.Tiers) {
+			t.Errorf("%s: the archive variant drifted from the direct profile", kind)
+		}
+		want := "unpack -in /in/sample -out /tmp/unpacked -choose -prepare /tmp/prepared -expect " + kind + " -- dsh --profile headless"
+		if got := strings.Join(inner.Command(), " "); !strings.HasPrefix(got, want) || !strings.Contains(got, "/tmp/prepared/sample") {
+			t.Errorf("%s: %q", kind, got)
+		}
+		if strings.Contains(strings.Join(direct.Command(), " "), "-choose") {
+			t.Errorf("%s: building the archive variant changed the direct profile", kind)
+		}
+	}
+	for _, kind := range []string{"apk", "jar", "asar", "zip", "dmg", ""} {
+		if _, ok := InsideArchive(kind); ok {
+			t.Errorf("%s inside an archive was accepted before it was added on purpose", kind)
+		}
+	}
+}
+
+func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
+	for _, kind := range []string{"zip", "gzip", "tar"} {
+		if !IsArchive(kind) {
+			t.Errorf("%s is not treated as an archive", kind)
+		}
+		if _, ok := For(kind); ok {
+			t.Errorf("%s has a profile of its own; archives are analyzed through what they contain", kind)
+		}
+	}
+	if IsArchive("elf") || IsArchive("xz") || IsArchive("7z") {
+		t.Error("a kind is treated as an archive before unpacking it is supported")
+	}
+	if missing := Covers(filekind.NewSet(filekind.APK, filekind.ZIP, filekind.GZIP, filekind.TAR)); len(missing) != 0 {
+		t.Fatalf("%v", missing)
+	}
+	if got := strings.Join(InspectArchive(), " "); got != "unpack -in /in/sample -out /tmp/unpacked -choose" {
+		t.Fatalf("%q", got)
 	}
 }

@@ -9,7 +9,7 @@
           - -allow
           - inspect_native_initializers,trace_dylib_resolution,get_objc_classes,open_binary,binary_overview,search_strings,search_procedures,procedure_pseudo_code,analyze_function,procedure_callers,procedure_callees,trace_feature,inspect_binary_hardening,inspect_byte_entropy,inspect_go_binary,inspect_rust_binary
           - -path-root
-          - /tmp/prepared
+          - /in,/tmp/prepared
           - --
           - /opt/rea/node_modules/.bin/rea
           - mcp

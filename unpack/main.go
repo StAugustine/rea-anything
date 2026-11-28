@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 )
 
@@ -20,16 +21,33 @@ type toolEvent struct {
 }
 
 const (
-	findingTool   = "mcp__findings__emit_finding"
-	preparationID = "prepare-architecture"
+	findingTool    = "mcp__findings__emit_finding"
+	architectureID = "prepare-architecture"
+	selectionID    = "prepare-selection"
 )
 
-func announce(stdout io.Writer, finding *Finding) error {
+var (
+	ErrUnexpectedKind = errors.New("the main program is not the kind that was expected")
+	errUsage          = errors.New("usage: unpack -in ARCHIVE -out DIRECTORY [-choose [-prepare DIRECTORY [-expect KIND]]] [limits] [-- COMMAND ...] | unpack -thin -in MACHO -out DIRECTORY [-- COMMAND ...]")
+)
+
+func announce(stdout io.Writer, callID string, finding *Finding) error {
+	if finding == nil {
+		return nil
+	}
 	encoder := json.NewEncoder(stdout)
-	if err := encoder.Encode(toolEvent{Type: "tool_call", CallID: preparationID, Tool: findingTool, Input: finding}); err != nil {
+	if err := encoder.Encode(toolEvent{Type: "tool_call", CallID: callID, Tool: findingTool, Input: finding}); err != nil {
 		return err
 	}
-	return encoder.Encode(toolEvent{Type: "tool_result", CallID: preparationID, Status: "completed"})
+	return encoder.Encode(toolEvent{Type: "tool_result", CallID: callID, Status: "completed"})
+}
+
+func handOver(command []string) error {
+	program, err := exec.LookPath(command[0])
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(program, command, os.Environ())
 }
 
 func thinAndContinue(in, out string, limits Limits, command []string, stdout io.Writer) error {
@@ -40,21 +58,92 @@ func thinAndContinue(in, out string, limits Limits, command []string, stdout io.
 	if len(command) == 0 {
 		return json.NewEncoder(stdout).Encode(result)
 	}
-	if result.Finding != nil {
-		if err := announce(stdout, result.Finding); err != nil {
-			return err
-		}
+	if err := announce(stdout, architectureID, result.Finding); err != nil {
+		return err
 	}
-	program, err := exec.LookPath(command[0])
+	return handOver(command)
+}
+
+type summary struct {
+	Format       string   `json:"format"`
+	Layers       []string `json:"layers"`
+	FileCount    int      `json:"file_count"`
+	Directories  int      `json:"directories"`
+	SkippedLinks int      `json:"skipped_links"`
+	TotalBytes   int64    `json:"total_bytes"`
+	Choice       Choice   `json:"choice"`
+	Prepared     *Thinned `json:"prepared,omitempty"`
+}
+
+func summarize(manifest Manifest, choice Choice) summary {
+	return summary{
+		Format: manifest.Format, Layers: manifest.Layers, FileCount: len(manifest.Files), Directories: manifest.Directories,
+		SkippedLinks: len(manifest.SkippedLinks), TotalBytes: manifest.TotalBytes, Choice: choice,
+	}
+}
+
+func place(unpacked string, choice Choice, prepared string, limits Limits) (Thinned, error) {
+	source := filepath.Join(unpacked, filepath.FromSlash(choice.Primary.Path))
+	if choice.Primary.Kind == KindMachO {
+		return Thin(source, prepared, limits)
+	}
+	if err := prepareOutput(prepared); err != nil {
+		return Thinned{}, err
+	}
+	file, err := os.Open(source)
+	if err != nil {
+		return Thinned{}, err
+	}
+	target := filepath.Join(prepared, preparedName)
+	copyErr := copyRange(file, target, 0, choice.Primary.Size, limits.MaxFileBytes)
+	if err := errors.Join(copyErr, file.Close()); err != nil {
+		return Thinned{}, errors.Join(err, os.RemoveAll(prepared))
+	}
+	return Thinned{Path: target, Slices: []Slice{}, Chosen: Slice{Architecture: "single", Size: choice.Primary.Size}}, nil
+}
+
+type request struct {
+	in, out, prepare, expect string
+	choose                   bool
+	limits                   Limits
+	command                  []string
+}
+
+func unpackAndContinue(r request, stdout io.Writer) error {
+	manifest, err := Extract(r.in, r.out, r.limits)
 	if err != nil {
 		return err
 	}
-	return syscall.Exec(program, command, os.Environ())
-}
-
-type chosen struct {
-	Manifest
-	Choice Choice `json:"choice"`
+	if !r.choose {
+		return json.NewEncoder(stdout).Encode(manifest)
+	}
+	choice, err := Choose(r.out, manifest.Files)
+	if err != nil {
+		return errors.Join(err, os.RemoveAll(r.out))
+	}
+	result := summarize(manifest, choice)
+	if r.expect != "" && choice.Primary.Kind != r.expect {
+		return errors.Join(fmt.Errorf("%w: found %s, expected %s", ErrUnexpectedKind, choice.Primary.Kind, r.expect), os.RemoveAll(r.out))
+	}
+	if r.prepare != "" {
+		prepared, err := place(r.out, choice, r.prepare, r.limits)
+		if err != nil {
+			return errors.Join(err, os.RemoveAll(r.out))
+		}
+		result.Prepared = &prepared
+	}
+	if len(r.command) == 0 {
+		return json.NewEncoder(stdout).Encode(result)
+	}
+	if err := announce(stdout, selectionID, &choice.Finding); err != nil {
+		return err
+	}
+	if result.Prepared != nil {
+		if err := announce(stdout, architectureID, result.Prepared.Finding); err != nil {
+			return err
+		}
+	}
+	return handOver(r.command)
 }
 
 type failure struct {
@@ -64,37 +153,30 @@ type failure struct {
 func run(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("unpack", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	limits := DefaultLimits()
-	in := flags.String("in", "", "archive to unpack")
-	out := flags.String("out", "", "directory to unpack into; must be empty or absent")
-	flags.Int64Var(&limits.MaxTotalBytes, "max-total-bytes", limits.MaxTotalBytes, "largest total size of unpacked files")
-	flags.Int64Var(&limits.MaxFileBytes, "max-file-bytes", limits.MaxFileBytes, "largest single unpacked file")
-	flags.IntVar(&limits.MaxFiles, "max-files", limits.MaxFiles, "most entries in the archive")
-	flags.IntVar(&limits.MaxPathDepth, "max-path-depth", limits.MaxPathDepth, "deepest directory nesting of an entry")
-	flags.IntVar(&limits.MaxLayers, "max-layers", limits.MaxLayers, "most nested compression layers")
-	choose := flags.Bool("choose", false, "also pick the main program among the unpacked files; fail when there is none")
+	r := request{limits: DefaultLimits()}
+	flags.StringVar(&r.in, "in", "", "archive to unpack")
+	flags.StringVar(&r.out, "out", "", "directory to unpack into; must be empty or absent")
+	flags.Int64Var(&r.limits.MaxTotalBytes, "max-total-bytes", r.limits.MaxTotalBytes, "largest total size of unpacked files")
+	flags.Int64Var(&r.limits.MaxFileBytes, "max-file-bytes", r.limits.MaxFileBytes, "largest single unpacked file")
+	flags.IntVar(&r.limits.MaxFiles, "max-files", r.limits.MaxFiles, "most entries in the archive")
+	flags.IntVar(&r.limits.MaxPathDepth, "max-path-depth", r.limits.MaxPathDepth, "deepest directory nesting of an entry")
+	flags.IntVar(&r.limits.MaxLayers, "max-layers", r.limits.MaxLayers, "most nested compression layers")
+	flags.BoolVar(&r.choose, "choose", false, "also pick the main program among the unpacked files; fail when there is none")
+	flags.StringVar(&r.prepare, "prepare", "", "with -choose: copy the main program to this directory as 'sample', thinning a universal Mach-O")
+	flags.StringVar(&r.expect, "expect", "", "with -choose: fail unless the main program is of this kind")
 	thin := flags.Bool("thin", false, "treat the input as a Mach-O file and write one architecture of it to DIRECTORY/sample")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if *in == "" || *out == "" || (flags.NArg() != 0 && !*thin) {
-		return errors.New("usage: unpack -in ARCHIVE -out DIRECTORY [limits] | unpack -thin -in MACHO -out DIRECTORY [-- COMMAND ...]")
+	r.command = flags.Args()
+	needsChoice := r.prepare != "" || r.expect != "" || (len(r.command) > 0 && !*thin)
+	if r.in == "" || r.out == "" || (needsChoice && !r.choose) || (*thin && r.choose) {
+		return errUsage
 	}
 	if *thin {
-		return thinAndContinue(*in, *out, limits, flags.Args(), stdout)
+		return thinAndContinue(r.in, r.out, r.limits, r.command, stdout)
 	}
-	manifest, err := Extract(*in, *out, limits)
-	if err != nil {
-		return err
-	}
-	if !*choose {
-		return json.NewEncoder(stdout).Encode(manifest)
-	}
-	choice, err := Choose(*out, manifest.Files)
-	if err != nil {
-		return errors.Join(err, os.RemoveAll(*out))
-	}
-	return json.NewEncoder(stdout).Encode(chosen{Manifest: manifest, Choice: choice})
+	return unpackAndContinue(r, stdout)
 }
 
 func main() {

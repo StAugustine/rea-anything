@@ -27,9 +27,10 @@ var nativeTiers = []Tier{
 }
 
 const (
-	sampleRoot   = "/in"
-	preparedRoot = "/tmp/prepared"
-	prepared     = preparedRoot + "/sample"
+	SampleRoot   = "/in"
+	PreparedRoot = "/tmp/prepared"
+	prepared     = PreparedRoot + "/sample"
+	PathRoots    = SampleRoot + "," + PreparedRoot
 )
 
 var machOTools = []string{
@@ -49,10 +50,10 @@ var nativeTools = []string{
 type Profile struct {
 	Kind         filekind.Kind
 	SampleTarget string
+	Subject      string
 	Task         string
 	Tools        []string
 	ToolFamilies string
-	PathRoot     string
 	Prepare      []string
 	MaxSteps     int
 	Timeout      time.Duration
@@ -97,48 +98,84 @@ var profiles = map[filekind.Kind]Profile{
 	filekind.APK: {
 		Kind:         filekind.APK,
 		SampleTarget: "/in/sample.apk",
+		Subject:      "Android APK",
 		Task:         "Analyze the Android APK at /in/sample.apk.",
 		Tools: []string{
 			"inspect_android_package", "search_android_classes", "inspect_android_class",
 			"inspect_android_method", "trace_android_references", "inspect_android_jni_bindings",
 		},
 		ToolFamilies: "android",
-		PathRoot:     sampleRoot,
 	},
 	filekind.ELF: {
 		Kind:         filekind.ELF,
 		SampleTarget: nativeSample,
+		Subject:      "Linux ELF program",
 		Task:         "Analyze the Linux ELF program at " + nativeSample + ".",
 		Tools: append([]string{
 			"inspect_native_initializers", "inspect_elf_dependencies", "inspect_elf_notes",
 		}, nativeTools...),
 		ToolFamilies: nativeFamilies,
-		PathRoot:     sampleRoot,
 		Tiers:        nativeTiers,
 	},
 	filekind.MachO: {
 		Kind:         filekind.MachO,
 		SampleTarget: nativeSample,
+		Subject:      "Mach-O program",
 		Task:         "Analyze the Mach-O program at " + prepared + ".",
 		Tools: append([]string{
 			"inspect_native_initializers", "trace_dylib_resolution", "get_objc_classes",
 		}, machOTools...),
 		ToolFamilies: nativeFamilies,
-		PathRoot:     preparedRoot,
-		Prepare:      []string{"unpack", "-thin", "-in", nativeSample, "-out", preparedRoot},
+		Prepare:      []string{"unpack", "-thin", "-in", nativeSample, "-out", PreparedRoot},
 		Tiers:        nativeTiers,
 	},
 	filekind.PE: {
 		Kind:         filekind.PE,
 		SampleTarget: nativeSample,
+		Subject:      "Windows PE program",
 		Task:         "Analyze the Windows PE program at " + nativeSample + ".",
 		Tools: append([]string{
 			"inspect_pe_imports", "inspect_pe_resources", "inspect_pe_certificates", "inspect_pe_load_config",
 		}, nativeTools...),
 		ToolFamilies: nativeFamilies,
-		PathRoot:     sampleRoot,
 		Tiers:        nativeTiers,
 	},
+}
+
+const (
+	ArchiveSample = "/in/sample"
+	UnpackedRoot  = "/tmp/unpacked"
+)
+
+var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR}
+
+var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO}
+
+func IsArchive(kind string) bool {
+	for _, archive := range archiveKinds {
+		if string(archive) == kind {
+			return true
+		}
+	}
+	return false
+}
+
+func InspectArchive() []string {
+	return []string{"unpack", "-in", ArchiveSample, "-out", UnpackedRoot, "-choose"}
+}
+
+func InsideArchive(kind string) (Profile, bool) {
+	for _, allowed := range unpackableInside {
+		if string(allowed) != kind {
+			continue
+		}
+		inner := profiles[allowed]
+		inner.SampleTarget = ArchiveSample
+		inner.Task = "Analyze the " + inner.Subject + " at " + prepared + ". It was taken out of an archive the user uploaded."
+		inner.Prepare = []string{"unpack", "-in", ArchiveSample, "-out", UnpackedRoot, "-choose", "-prepare", PreparedRoot, "-expect", kind}
+		return inner, true
+	}
+	return Profile{}, false
 }
 
 func For(kind string) (Profile, bool) {
@@ -157,7 +194,7 @@ func Kinds() []string {
 
 func Covers(accepted filekind.Set) (missing []string) {
 	for _, kind := range accepted.Names() {
-		if _, ok := profiles[filekind.Kind(kind)]; !ok {
+		if _, ok := profiles[filekind.Kind(kind)]; !ok && !IsArchive(kind) {
 			missing = append(missing, kind)
 		}
 	}

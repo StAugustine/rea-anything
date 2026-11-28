@@ -40,16 +40,24 @@ type Gate struct {
 	mu           sync.Mutex
 	allowed      map[string]struct{}
 	pendingLists map[string]struct{}
-	pathRoot     string
+	pathRoots    []string
 }
 
-func (g *Gate) ConfinePaths(root string) error {
-	cleaned := path.Clean(root)
-	if !path.IsAbs(root) || cleaned != root || root == "/" {
-		return fmt.Errorf("path root %q must be a clean absolute directory other than /", root)
+func (g *Gate) ConfinePaths(roots ...string) error {
+	if len(roots) == 0 {
+		return fmt.Errorf("at least one path root is required")
 	}
-	g.pathRoot = root
+	for _, root := range roots {
+		if !path.IsAbs(root) || path.Clean(root) != root || root == "/" {
+			return fmt.Errorf("path root %q must be a clean absolute directory other than /", root)
+		}
+	}
+	g.pathRoots = roots
 	return nil
+}
+
+func (g *Gate) rootList() string {
+	return strings.Join(g.pathRoots, " or ")
 }
 
 func namesAPath(key string) bool {
@@ -58,15 +66,22 @@ func namesAPath(key string) bool {
 }
 
 func (g *Gate) inside(candidate string) bool {
-	return path.IsAbs(candidate) && path.Clean(candidate) == candidate && !strings.ContainsRune(candidate, 0) &&
-		strings.HasPrefix(candidate, g.pathRoot+"/")
+	if !path.IsAbs(candidate) || path.Clean(candidate) != candidate || strings.ContainsRune(candidate, 0) {
+		return false
+	}
+	for _, root := range g.pathRoots {
+		if strings.HasPrefix(candidate, root+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *Gate) pathValue(key string, value any) error {
 	switch typed := value.(type) {
 	case string:
 		if !g.inside(typed) {
-			return fmt.Errorf("argument %q must be a path inside %s", key, g.pathRoot)
+			return fmt.Errorf("argument %q must be a path inside %s", key, g.rootList())
 		}
 	case []any:
 		for _, item := range typed {
@@ -78,7 +93,7 @@ func (g *Gate) pathValue(key string, value any) error {
 		return g.confined(typed)
 	case nil:
 	default:
-		return fmt.Errorf("argument %q must be a path inside %s", key, g.pathRoot)
+		return fmt.Errorf("argument %q must be a path inside %s", key, g.rootList())
 	}
 	return nil
 }
@@ -108,7 +123,7 @@ func (g *Gate) confined(value any) error {
 }
 
 func (g *Gate) argumentsStayInside(raw json.RawMessage) error {
-	if g.pathRoot == "" || len(bytes.TrimSpace(raw)) == 0 {
+	if len(g.pathRoots) == 0 || len(bytes.TrimSpace(raw)) == 0 {
 		return nil
 	}
 	var arguments any

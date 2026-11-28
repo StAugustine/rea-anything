@@ -266,3 +266,27 @@ func TestRunRejectsABadPathRoot(t *testing.T) {
 		t.Fatal("relative path root accepted")
 	}
 }
+
+func TestSeveralRootsAreEachAllowedAndNothingElse(t *testing.T) {
+	gate := newTestGate(t)
+	if err := gate.ConfinePaths("/in", "/tmp/prepared"); err != nil {
+		t.Fatal(err)
+	}
+	for _, arguments := range []string{`{"path":"/in/sample"}`, `{"path":"/tmp/prepared/sample"}`} {
+		if forward, reply := gate.FromClient(callWith(arguments)); forward == nil || reply != nil {
+			t.Errorf("%s was refused: %s", arguments, reply)
+		}
+	}
+	for _, arguments := range []string{`{"path":"/tmp/sample"}`, `{"path":"/tmp/unpacked/app/tool"}`, `{"path":"/tmp/prepared"}`, `{"path":"/tmp/preparedx/sample"}`, `{"path":"/etc/passwd"}`} {
+		forward, reply := gate.FromClient(callWith(arguments))
+		if forward != nil || !strings.Contains(string(reply), "inside /in or /tmp/prepared") {
+			t.Errorf("%s was forwarded: %s", arguments, reply)
+		}
+	}
+	if err := newTestGate(t).ConfinePaths("/in", "relative"); err == nil {
+		t.Error("a bad root among good ones was accepted")
+	}
+	if err := newTestGate(t).ConfinePaths(); err == nil {
+		t.Error("no roots accepted")
+	}
+}

@@ -73,7 +73,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("mcp-gate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	allow := flags.String("allow", "", "comma-separated tool names the client may list and call")
-	pathRoot := flags.String("path-root", "", "directory every path argument of a tool call must stay inside")
+	pathRoot := flags.String("path-root", "", "comma-separated directories; every path argument of a tool call must stay inside one of them")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *pathRoot != "" {
-		if err := gate.ConfinePaths(*pathRoot); err != nil {
+		if err := gate.ConfinePaths(strings.Split(*pathRoot, ",")...); err != nil {
 			return err
 		}
 	}
