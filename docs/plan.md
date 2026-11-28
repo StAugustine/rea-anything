@@ -36,15 +36,15 @@
 
 验收：`go test -race ./...` 通过；curl 上传示例 APK → SSE 收到 finding → 结果可查询且已脱敏。
 
-## M4 前端（B 方案）
+## M4 前端（B 方案）✅ 已完成
 设计与差距见 `docs/design.md`。前四项是前端需要的后端补充。
 - [x] 概览工具：`mcp-findings` 增加 `write_overview`（一句话结论 + 结构/连接/权限/值得学的 四个镜头的标题与正文），worker 校验、脱敏、入库；任务表记录脱敏次数
 - [x] 任务详情补上传元数据（文件名、大小、类型、sha256、分析时间）；可见性切换接口；公开视图不含属主信息
 - [x] 列表接口：公开地图（按完成时间倒序）、我的地图（凭属主令牌）
 - [x] 举报接口与 `server takedown` 下架命令
 - [x] `web/`：Next.js + TypeScript strict；`lint`、`typecheck`、`test` 脚本
-- [ ] 首页（B1）、分析中（B2，接 SSE）、报告（B3，镜头）、分享卡（B4，OG 图）
-- [ ] 手机宽度可用；`prefers-reduced-motion` 生效
+- [x] 首页（B1）、分析中（B2，接 SSE）、报告（B3，镜头）、分享卡（B4，OG 图）
+- [x] 手机宽度可用；`prefers-reduced-motion` 生效
 
 验收：本地端到端走通：拖入 → 实时地图 → 报告 → 切换公开。
 

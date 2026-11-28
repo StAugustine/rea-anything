@@ -1,5 +1,6 @@
 .canvas {
   position: relative;
+  height: var(--map-height);
   border-radius: 32px;
   background: var(--card);
   border: 1px solid var(--card-border);
@@ -178,6 +179,11 @@
 }
 
 @media (max-width: 720px) {
+  .canvas {
+    height: min(var(--map-height), 440px);
+    border-radius: 28px;
+  }
+
   .node {
     min-height: 32px;
     padding: 0 10px;
@@ -188,8 +194,8 @@
   .nodeCompact {
     padding: 0;
     min-height: 0;
-    width: 30px;
-    height: 30px;
+    width: 36px;
+    height: 36px;
     justify-content: center;
   }
 

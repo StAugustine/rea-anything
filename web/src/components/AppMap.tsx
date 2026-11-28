@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { colorOfGroup, lineOfGroup, type Group, type Point } from "@/lib/map";
 import styles from "./map.module.css";
 
@@ -54,7 +55,7 @@ function classOf(node: MapNode, interactive: boolean): string {
 export function AppMap({ nodes, initial, name, phase, ahead, height, label, onSelect }: Props) {
   const interactive = onSelect !== undefined;
   return (
-    <div className={styles.canvas} style={{ height }} role="group" aria-label={label}>
+    <div className={styles.canvas} style={{ "--map-height": `${height}px` } as CSSProperties} role="group" aria-label={label}>
       <span className={`${styles.region} ${styles.regionOwn}`}>自己的代码</span>
       <span className={`${styles.region} ${styles.regionThird}`}>第三方</span>
       <span className={`${styles.region} ${styles.regionPerm}`}>权限</span>

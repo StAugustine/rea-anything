@@ -7,7 +7,10 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono-face", display: "swap", weight: ["400", "500"] });
 const noto = Noto_Sans_SC({ variable: "--font-noto", display: "swap", weight: ["400", "500", "700"], preload: false });
 
+const siteUrl = process.env.SITE_URL ?? "http://localhost:3000";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: { default: "rea anything · 每个应用，都是一张地图", template: "%s · rea anything" },
   description: "拖进来一个安装包，看它怎么搭的、连了谁、哪里值得学。只读，不运行。仅供学习与安全研究参考。",
 };
