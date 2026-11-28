@@ -344,6 +344,7 @@ func TestAddressLimitAndFullQueue(t *testing.T) {
 		t.Fatalf("third upload from one address: %d", resp.StatusCode)
 	}
 	f.api.TrustedIPHeader = "CF-Connecting-IP"
+	f.api.TrustedProxies = proxies(t, "127.0.0.1")
 	f.headers = map[string]string{"CF-Connecting-IP": "203.0.113.77"}
 	if resp, data := f.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("other address blocked: %d %s", resp.StatusCode, data)

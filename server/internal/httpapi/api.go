@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"mime/multipart"
-	"net"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -34,6 +33,7 @@ type API struct {
 	Sealer  *keys.Sealer
 
 	TrustedIPHeader string
+	TrustedProxies  []netip.Prefix
 }
 
 type uploadView struct {
@@ -136,19 +136,6 @@ func (a *API) uploadFailure(w http.ResponseWriter, err error) {
 		a.Log.Printf("upload failed: %v", err)
 		a.fail(w, http.StatusInternalServerError, "upload could not be stored")
 	}
-}
-
-func (a *API) clientIP(r *http.Request) string {
-	if a.TrustedIPHeader != "" {
-		if addr, err := netip.ParseAddr(r.Header.Get(a.TrustedIPHeader)); err == nil {
-			return addr.String()
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }
 
 func (a *API) admit(w http.ResponseWriter, r *http.Request, req queue.Request) bool {

@@ -19,13 +19,20 @@ services:
       SITE_URL: ${REA_SITE_URL:-http://localhost:3000}
     tmpfs: ["/tmp"]
     ports: ["127.0.0.1:${REA_WEB_PORT:-3000}:3000"]
-    networks: [front]
+    networks:
+      front:
+        ipv4_address: ${REA_WEB_ADDRESS:-172.30.250.10}
     depends_on: [api]
 
   api:
     <<: *hardened
     build: ./server
-    command: ["api", "-addr", "0.0.0.0:8080", "-db", "/data/app.db", "-uploads", "/data/uploads"]
+    command:
+      - api
+      - -addr=0.0.0.0:8080
+      - -db=/data/app.db
+      - -uploads=/data/uploads
+      - -trusted-proxies=${REA_WEB_ADDRESS:-172.30.250.10}
     environment:
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}
     volumes: ["${REA_DATA_DIR:?set REA_DATA_DIR to an absolute host path}:/data"]
@@ -73,7 +80,10 @@ services:
     networks: [sandbox, egress]
 
 networks:
-  front: {}
+  front:
+    ipam:
+      config:
+        - subnet: ${REA_FRONT_SUBNET:-172.30.250.0/24}
   egress: {}
   control:
     internal: true
