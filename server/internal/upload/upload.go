@@ -189,6 +189,14 @@ func (s *Service) Receive(ctx context.Context, owner, filename string, body io.R
 	return s.adopt(ctx, temp, digest, size, owner, filename)
 }
 
+func (s *Service) Present(item store.Upload) bool {
+	if filepath.Dir(item.Path) != filepath.Clean(s.Dir) {
+		return false
+	}
+	info, err := os.Stat(item.Path)
+	return err == nil && info.Mode().IsRegular()
+}
+
 func (s *Service) removeFile(item store.Upload) error {
 	if filepath.Dir(item.Path) != filepath.Clean(s.Dir) {
 		return fmt.Errorf("upload %s is stored outside the upload directory", item.ID)

@@ -14,5 +14,5 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const { id } = await params;
   const job = await loadJob(id, true);
   if (!job) notFound();
-  return <LiveJob initial={job} />;
+  return <LiveJob key={job.id} initial={job} />;
 }

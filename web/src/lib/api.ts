@@ -191,6 +191,28 @@ export async function uploadFile(file: File, modelKey: string, onProgress?: Prog
   return (await submitFile(file, modelKey, options)).jobId;
 }
 
+export async function retryJob(id: string): Promise<string> {
+  const created = await parse<Created>(await fetch(`/api/jobs/${encodeURIComponent(id)}/retry`, { method: "POST" }));
+  return created.job_id;
+}
+
+export function retryErrorText(error: unknown): string {
+  if (!(error instanceof ApiError)) return "没有重试成功，请检查网络后再试。";
+  switch (error.status) {
+    case 410:
+      return "原始文件已经按期删除了，需要重新上传。";
+    case 409:
+      return "这个分析现在不能重试。";
+    case 404:
+      return "找不到这个分析，或者它不是你的。";
+    case 429:
+    case 503:
+      return uploadErrorText(error);
+    default:
+      return "没有重试成功，过一会儿再试。";
+  }
+}
+
 export async function fetchJob(id: string): Promise<Job> {
   return parse<Job>(await fetch(`/api/jobs/${encodeURIComponent(id)}`, { cache: "no-store" }));
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"rea-anything/server/internal/store"
 	"strings"
 	"testing"
@@ -251,5 +252,88 @@ func TestFailedJobIsNotHandedBackAsAResult(t *testing.T) {
 	var again createdView
 	if err := json.Unmarshal(data, &again); err != nil || resp.StatusCode != http.StatusCreated || again.Reused || again.JobID == first.JobID {
 		t.Fatalf("%d %s %v", resp.StatusCode, data, err)
+	}
+}
+
+func TestFailedAnalysisCanBeRetriedByItsOwnerWhileTheFileIsStillThere(t *testing.T) {
+	f := newFixture(t)
+	first := f.upload(t, "")
+	token := first.OwnerToken
+	retry := func(token, id string) (reply, createdView) {
+		resp, data := f.do(t, http.MethodPost, "/api/jobs/"+id+"/retry", token, "", nil)
+		var created createdView
+		if resp.StatusCode == http.StatusCreated {
+			if err := json.Unmarshal(data, &created); err != nil {
+				t.Fatalf("%s: %v", data, err)
+			}
+		}
+		return resp, created
+	}
+	if resp, _ := retry(token, first.JobID); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("a queued job is not retried: %d", resp.StatusCode)
+	}
+	if _, err := f.api.Store.ClaimNextJob(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := retry(token, first.JobID); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("a running job is not retried: %d", resp.StatusCode)
+	}
+	if err := f.api.Store.FinishJob(context.Background(), first.JobID, store.Result{Status: "timeout", Error: "exceeded 10m0s"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for name, other := range map[string]string{"anonymous": "", "another owner": f.upload(t, "").OwnerToken} {
+		if resp, _ := retry(other, first.JobID); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s retried someone else's job: %d", name, resp.StatusCode)
+		}
+	}
+	f.api.Limiter.Limits.OwnerDaily = 2
+	resp, second := retry(token, first.JobID)
+	if resp.StatusCode != http.StatusCreated || second.JobID == "" || second.JobID == first.JobID || second.Upload.SHA256 != first.Upload.SHA256 {
+		t.Fatalf("%d %+v", resp.StatusCode, second)
+	}
+	if n := f.stored(t); n != 2 {
+		t.Fatalf("a retry reuses the stored file instead of copying it: %d files", n)
+	}
+	job, err := f.api.Store.GetJob(context.Background(), second.JobID)
+	if err != nil || job.Status != store.StatusQueued || job.UploadID == "" {
+		t.Fatalf("%+v %v", job, err)
+	}
+	if resp, _ := retry(token, first.JobID); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("a retry counts toward the daily allowance like an upload: %d", resp.StatusCode)
+	}
+}
+
+func TestCompletedAnalysisHasNothingToRetry(t *testing.T) {
+	f := newFixture(t)
+	done := f.upload(t, "")
+	f.finish(t, done.JobID)
+	if resp, _ := f.do(t, http.MethodPost, "/api/jobs/"+done.JobID+"/retry", done.OwnerToken, "", nil); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+}
+
+func TestRetryIsRefusedOnceTheOriginalFileIsGone(t *testing.T) {
+	f := newFixture(t)
+	first := f.upload(t, "")
+	if _, err := f.api.Store.ClaimNextJob(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.FinishJob(context.Background(), first.JobID, store.Result{Status: store.StatusFailed, Error: "x"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	job, err := f.api.Store.GetJob(context.Background(), first.JobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := f.api.Store.GetUpload(context.Background(), job.UploadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(saved.Path); err != nil {
+		t.Fatal(err)
+	}
+	resp, data := f.do(t, http.MethodPost, "/api/jobs/"+first.JobID+"/retry", first.OwnerToken, "", nil)
+	if resp.StatusCode != http.StatusGone || !strings.Contains(string(data), "upload it again") {
+		t.Fatalf("%d %s", resp.StatusCode, data)
 	}
 }

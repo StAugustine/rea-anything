@@ -10,6 +10,7 @@ import { toMapNodes } from "@/lib/nodes";
 import { isTerminal, type Job } from "@/lib/types";
 import { AppMap } from "./AppMap";
 import { FindingDetail } from "./FindingDetail";
+import { RetryJob } from "./RetryJob";
 import styles from "./job.module.css";
 import { Header, siteStyles } from "./Site";
 
@@ -231,6 +232,7 @@ export function LiveJob({ initial }: { initial: Job }) {
                   整理成报告 →
                 </Link>
               ) : null}
+              {live.status !== "completed" && job.mine ? <RetryJob jobId={job.id} /> : null}
             </div>
           ) : null}
         </aside>

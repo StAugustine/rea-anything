@@ -106,6 +106,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/uploads/sessions/{id}/complete", a.finishUpload)
 	mux.HandleFunc("GET /api/jobs/{id}", a.getJob)
 	mux.HandleFunc("DELETE /api/jobs/{id}", a.deleteJob)
+	mux.HandleFunc("POST /api/jobs/{id}/retry", a.retryJob)
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
 	mux.HandleFunc("POST /api/jobs/{id}/visibility", a.setVisibility)
 	mux.HandleFunc("GET /api/public", a.listPublic)
@@ -418,4 +419,66 @@ func (a *API) deleteJob(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) retryJob(w http.ResponseWriter, r *http.Request) {
+	userKey, ok := a.userKey(w, r)
+	if !ok {
+		return
+	}
+	owner, known := knownOwner(r)
+	job, err := a.Store.GetJob(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (!known || job.Owner != owner)) {
+		a.fail(w, http.StatusNotFound, "job not found")
+		return
+	}
+	if err != nil {
+		a.Log.Printf("load job: %v", err)
+		a.fail(w, http.StatusInternalServerError, "job could not be loaded")
+		return
+	}
+	if !terminal(job.Status) || job.Status == store.StatusCompleted {
+		a.fail(w, http.StatusConflict, "only an analysis that ended without completing can be retried")
+		return
+	}
+	saved, err := a.Store.GetUpload(r.Context(), job.UploadID)
+	if err != nil {
+		a.Log.Printf("load upload: %v", err)
+		a.fail(w, http.StatusInternalServerError, "job could not be loaded")
+		return
+	}
+	if saved.DeletedAt != nil || !saved.ExpiresAt.After(a.Now()) || !a.Uploads.Present(saved) {
+		a.fail(w, http.StatusGone, "the original file has been deleted; upload it again")
+		return
+	}
+	request := queue.Request{Owner: owner, ClientIP: a.clientIP(r), PlatformKey: userKey == ""}
+	if !a.admit(w, r, request) {
+		return
+	}
+	jobID, err := upload.NewID()
+	if err != nil {
+		a.Log.Printf("enqueue job: %v", err)
+		a.fail(w, http.StatusInternalServerError, "analysis could not be queued")
+		return
+	}
+	sealed, ok := a.sealUserKey(w, userKey, jobID)
+	if !ok {
+		return
+	}
+	if err := a.Store.CreateJob(r.Context(), store.Job{ID: jobID, UploadID: saved.ID, Owner: owner, CreatedAt: a.Now()}, sealed); err != nil {
+		a.Log.Printf("enqueue job: %v", err)
+		a.fail(w, http.StatusInternalServerError, "analysis could not be queued")
+		return
+	}
+	if err := a.Limiter.Record(r.Context(), request); err != nil {
+		a.Log.Printf("record rate event: %v", err)
+	}
+	source := store.KeyPlatform
+	if sealed != nil {
+		source = store.KeyUser
+	}
+	a.respond(w, http.StatusCreated, createdView{
+		JobID: jobID, KeySource: source,
+		Upload: uploadView{SHA256: saved.SHA256, Filename: saved.Filename, Kind: saved.Kind, Size: saved.Size, ExpiresAt: saved.ExpiresAt.UTC()},
+	})
 }
