@@ -63,7 +63,7 @@ COPY --from=rea /opt/rea /opt/rea
 COPY --from=dsh /opt/dsh /opt/dsh
 COPY --from=gate /out/mcp-gate /out/mcp-findings /usr/local/bin/
 COPY runner/dsh.patch.yml /etc/runner/dsh.patch.yml
-COPY runner/AGENTS.md /work/AGENTS.md
+COPY runner/profiles/ /etc/runner/profiles/
 ENV JAVA_HOME=/opt/java/openjdk \
     GHIDRA_INSTALL_DIR=/opt/ghidra \
     REA_JADX_MCP_JAR=/opt/jadx/jadx-headless-mcp-0.7.1-all.jar \

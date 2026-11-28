@@ -60,7 +60,8 @@
 │       ├── upload/   # 上传、校验、写入本地私有存储
 │       ├── queue/    # 任务队列与排队/限流
 │       ├── sandbox/  # 沙箱创建、执行、回收
-│       ├── worker/   # 领取任务、熔断、驱动沙箱、finding 校验入库
+│       ├── profile/  # 每种文件类型一份分析配置：工具白名单、任务、上限；与 runner/profiles/ 一一对应
+│       ├── worker/   # 领取任务、按类型选配置、熔断、驱动沙箱、finding 校验入库
 │       ├── finding/  # finding 校验（与 mcp-findings 同一套规则，服务端边界再校验一次）
 │       ├── httpapi/  # HTTP 接口与匿名属主令牌
 │       ├── redact/   # 结果脱敏
@@ -68,7 +69,7 @@
 │       ├── cost/     # 实时价格、计费、单次/每日/累计熔断、花费账本
 │       ├── dshrun/   # 读 dsh 事件流，按步计费并在超限时终止
 │       └── store/    # 任务与结果元数据
-├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境
+├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境；`profiles/<kind>/` 放每种类型的工具白名单与分析约定
 ├── mcp-findings/     # Go MCP server：emit_finding 工具
 ├── mcp-gate/         # Go MCP 白名单代理：只放行静态分析工具，其余 tools/call 在代理处拒绝
 ├── egress-proxy/     # Go CONNECT 代理：runner 唯一的出网路径，只放行模型 API 的 host:port
@@ -94,6 +95,7 @@
   - 生成文件（`// Code generated ... DO NOT EDIT.`）、`next-env.d.ts`、锁文件、`node_modules/`、`vendor/` 不检查。
   - 不允许 `eslint-disable`、`@ts-ignore`、`nolint` 之类的抑制注释：遇到就修代码或调整配置。
 - 文档可用中文；代码标识符用英文。
+- **接入一种新格式**要同时改四处，测试会核对它们一致：`runner/profiles/<kind>/tools.patch.yml`（mcp-gate 白名单与 rea 工具族）、`runner/profiles/<kind>/AGENTS.md`（分析约定，必须含静态边界）、`server/internal/profile`（同一份白名单、任务、上限）、api 的 `-accept`。白名单只放静态工具；api 启动时拒绝接受没有配置的类型，worker 遇到没有配置的类型直接判失败、不起沙箱。
 
 ## 质量门禁（本地）
 唯一入口 `tools/check.sh`，hook 与手动运行用同一套规则：

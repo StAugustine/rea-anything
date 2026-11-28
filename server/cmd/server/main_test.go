@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,5 +145,17 @@ func TestTakedownCommand(t *testing.T) {
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAPIRefusesToAcceptKindsWithoutAProfile(t *testing.T) {
+	var stderr bytes.Buffer
+	path := filepath.Join(t.TempDir(), "app.db")
+	err := dispatch(context.Background(), []string{"api", "-db", path, "-addr", "127.0.0.1:0", "-accept", "apk,elf"}, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "elf") || !strings.Contains(err.Error(), "apk") {
+		t.Fatalf("%v", err)
+	}
+	if err := dispatch(context.Background(), []string{"api", "-db", path, "-addr", "127.0.0.1:0", "-accept", "exe"}, &stderr); err == nil {
+		t.Fatal("an unknown kind was accepted")
 	}
 }

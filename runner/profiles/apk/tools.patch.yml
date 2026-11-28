@@ -1,0 +1,22 @@
+- insert:
+    - id: mcp-rea
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: rea
+        transport: stdio
+        command: /usr/local/bin/mcp-gate
+        args:
+          - -allow
+          - inspect_android_package,search_android_classes,inspect_android_class,inspect_android_method,trace_android_references,inspect_android_jni_bindings
+          - --
+          - /opt/rea/node_modules/.bin/rea
+          - mcp
+        env:
+          REA_MCP_TOOL_FAMILIES: android
+          REA_JADX_MCP_JAR: !!js process.env.REA_JADX_MCP_JAR
+          JAVA_HOME: !!js process.env.JAVA_HOME
+          GHIDRA_INSTALL_DIR: !!js process.env.GHIDRA_INSTALL_DIR
+          PATH: !!js process.env.PATH
+          HOME: !!js process.env.HOME
+        toolCallTimeoutMs: 180000
+        failOnStartupError: true

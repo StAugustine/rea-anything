@@ -37,6 +37,7 @@ type Spec struct {
 	Env          []string
 	SamplePath   string
 	SampleTarget string
+	WorkingDir   string
 	Network      string
 	Runtime      string
 	MemoryBytes  int64
@@ -100,7 +101,7 @@ func (s Spec) createBody() map[string]any {
 		"Entrypoint":      s.Command[:1],
 		"Cmd":             s.Command[1:],
 		"Env":             s.Env,
-		"WorkingDir":      "/work",
+		"WorkingDir":      s.WorkingDir,
 		"Labels":          s.Labels,
 		"AttachStdin":     false,
 		"OpenStdin":       false,

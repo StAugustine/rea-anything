@@ -15,6 +15,7 @@ import (
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/keys"
+	"rea-anything/server/internal/profile"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
 )
@@ -159,7 +160,7 @@ func TestCompletedJobStoresValidatedFindingsAndReport(t *testing.T) {
 		t.Fatalf("%+v %v", findings, err)
 	}
 	spec := box.specs[0]
-	if spec.Name != "rea-job-j1" || spec.SamplePath != h.sample || spec.SampleTarget != sampleTarget || spec.Env[0] != "ZENMUX_API_KEY="+testKey {
+	if spec.Name != "rea-job-j1" || spec.SamplePath != h.sample || spec.SampleTarget != "/in/sample.apk" || spec.WorkingDir != "/etc/runner/profiles/apk" || spec.Env[0] != "ZENMUX_API_KEY="+testKey {
 		t.Fatalf("%+v", spec)
 	}
 	if strings.Contains(h.logs.String(), testKey) {
@@ -445,5 +446,60 @@ func TestProxyAndHostUploadMapping(t *testing.T) {
 	}
 	if spec.SamplePath != "/srv/rea/uploads/"+filepath.Base(h.sample) {
 		t.Fatalf("sample path %q", spec.SamplePath)
+	}
+}
+
+func TestProfileChoosesTheRunnerCommand(t *testing.T) {
+	box := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+	h := newHarness(t, box)
+	if job := h.runOne(t, "j1"); job.Status != store.StatusCompleted {
+		t.Fatalf("%+v", job)
+	}
+	want := "dsh --profile headless --patch /etc/runner/dsh.patch.yml --patch /etc/runner/profiles/apk/tools.patch.yml --json Analyze the Android APK at /in/sample.apk."
+	if got := strings.Join(box.specs[0].Command, " "); got != want {
+		t.Fatalf("%q", got)
+	}
+	if box.specs[0].MemoryBytes != h.worker.MemoryBytes {
+		t.Fatalf("memory %d", box.specs[0].MemoryBytes)
+	}
+}
+
+func TestKindWithoutAProfileFailsBeforeSpendingAnything(t *testing.T) {
+	box := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+	h := newHarness(t, box)
+	ctx := context.Background()
+	now := time.Now()
+	upload := store.Upload{ID: "native", Owner: "o", SHA256: "n", Filename: "tool", Kind: "elf", Size: 3, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	if err := h.worker.Store.CreateUpload(ctx, upload); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.worker.Store.CreateJob(ctx, store.Job{ID: "j-elf", UploadID: "native", Owner: "o", CreatedAt: now}, nil); err != nil {
+		t.Fatal(err)
+	}
+	job, err := h.worker.Store.ClaimNextJob(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.worker.process(ctx, job)
+	done, err := h.worker.Store.GetJob(ctx, "j-elf")
+	if err != nil || done.Status != store.StatusFailed || done.Error != "this file type cannot be analyzed yet" || done.SpentUSD != 0 {
+		t.Fatalf("%+v %v", done, err)
+	}
+	if len(box.specs) != 0 {
+		t.Fatalf("a sandbox was started for a kind without a profile: %+v", box.specs)
+	}
+}
+
+func TestProfileLimitsOverrideWorkerDefaults(t *testing.T) {
+	h := newHarness(t, &fakeSandbox{})
+	h.worker.RunLimits = dshrun.Limits{MaxSteps: 40, MaxTokens: 9, Timeout: time.Minute}
+	h.worker.MemoryBytes = 4 << 30
+	limits, memory := h.worker.limitsFor(profile.Profile{})
+	if limits != h.worker.RunLimits || memory != 4<<30 {
+		t.Fatalf("%+v %d", limits, memory)
+	}
+	limits, memory = h.worker.limitsFor(profile.Profile{MaxSteps: 12, Timeout: time.Hour, MemoryBytes: 6 << 30})
+	if limits.MaxSteps != 12 || limits.Timeout != time.Hour || limits.MaxTokens != 9 || memory != 6<<30 {
+		t.Fatalf("%+v %d", limits, memory)
 	}
 }

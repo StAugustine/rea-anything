@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/httpapi"
 	"rea-anything/server/internal/keys"
+	"rea-anything/server/internal/profile"
 	"rea-anything/server/internal/queue"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
@@ -141,6 +143,9 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	accepted, err := filekind.ParseSet(*accept)
 	if err != nil {
 		return err
+	}
+	if missing := profile.Covers(accepted); len(missing) > 0 {
+		return fmt.Errorf("no analysis profile for accepted kinds %s; available: %s", strings.Join(missing, ", "), strings.Join(profile.Kinds(), ", "))
 	}
 	sealer, err := sealerFromEnv()
 	if err != nil {

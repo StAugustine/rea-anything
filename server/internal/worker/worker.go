@@ -14,14 +14,13 @@ import (
 	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/finding"
 	"rea-anything/server/internal/keys"
+	"rea-anything/server/internal/profile"
 	"rea-anything/server/internal/redact"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
 )
 
 const (
-	sampleTarget     = "/in/sample.apk"
-	analysisTask     = "Analyze the Android APK at " + sampleTarget + "."
 	keyVariable      = "ZENMUX_API_KEY"
 	maxFindings      = 200
 	diagnosticsShown = 800
@@ -56,10 +55,6 @@ type Worker struct {
 	Now         func() time.Time
 }
 
-func (w *Worker) command() []string {
-	return []string{"dsh", "--profile", "headless", "--patch", "/etc/runner/dsh.patch.yml", "--json", analysisTask}
-}
-
 type credentials struct {
 	key    string
 	ledger *cost.Ledger
@@ -92,13 +87,27 @@ func (w *Worker) environment(key string) []string {
 	return env
 }
 
-func (w *Worker) spec(job store.Job, samplePath, key string) sandbox.Spec {
+func (w *Worker) limitsFor(p profile.Profile) (dshrun.Limits, int64) {
+	limits, memory := w.RunLimits, w.MemoryBytes
+	if p.MaxSteps > 0 {
+		limits.MaxSteps = p.MaxSteps
+	}
+	if p.Timeout > 0 {
+		limits.Timeout = p.Timeout
+	}
+	if p.MemoryBytes > 0 {
+		memory = p.MemoryBytes
+	}
+	return limits, memory
+}
+
+func (w *Worker) spec(job store.Job, p profile.Profile, samplePath, key string, memory int64) sandbox.Spec {
 	return sandbox.Spec{
-		Name: "rea-job-" + job.ID, Image: w.Image, Command: w.command(),
+		Name: "rea-job-" + job.ID, Image: w.Image, Command: p.Command(),
 		Env:        w.environment(key),
-		SamplePath: samplePath, SampleTarget: sampleTarget,
+		SamplePath: samplePath, SampleTarget: p.SampleTarget, WorkingDir: p.Directory(),
 		Network: w.Network, Runtime: w.Runtime,
-		MemoryBytes: w.MemoryBytes, CPUs: w.CPUs, PIDs: w.PIDs,
+		MemoryBytes: memory, CPUs: w.CPUs, PIDs: w.PIDs,
 		Labels: map[string]string{"app": "rea-anything", "job": job.ID},
 	}
 }
@@ -157,26 +166,33 @@ func failed(detail string) store.Result {
 	return store.Result{Status: store.StatusFailed, Error: detail}
 }
 
-func (w *Worker) samplePath(ctx context.Context, job store.Job) (string, error) {
+func (w *Worker) sample(ctx context.Context, job store.Job) (path, kind string, err error) {
 	upload, err := w.Store.GetUpload(ctx, job.UploadID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if upload.DeletedAt != nil {
-		return "", errors.New("the uploaded file has expired")
+		return "", "", errors.New("the uploaded file has expired")
 	}
 	if w.HostUploads != "" {
-		return filepath.Join(w.HostUploads, filepath.Base(upload.Path)), nil
+		return filepath.Join(w.HostUploads, filepath.Base(upload.Path)), upload.Kind, nil
 	}
-	return filepath.Abs(upload.Path)
+	path, err = filepath.Abs(upload.Path)
+	return path, upload.Kind, err
 }
 
 func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
-	path, err := w.samplePath(ctx, job)
+	path, kind, err := w.sample(ctx, job)
 	if err != nil {
 		w.Log.Printf("job %s: sample unavailable: %v", job.ID, err)
 		return failed("the uploaded file is no longer available")
 	}
+	chosen, ok := profile.For(kind)
+	if !ok {
+		w.Log.Printf("job %s: no analysis profile for kind %q", job.ID, kind)
+		return failed("this file type cannot be analyzed yet")
+	}
+	limits, memory := w.limitsFor(chosen)
 	rates, err := w.Rates(ctx)
 	if err != nil {
 		w.Log.Printf("job %s: pricing unavailable: %v", job.ID, err)
@@ -199,7 +215,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 		return failed("spend tracking is unavailable, so the analysis was not started")
 	}
 
-	runCtx, cancel := context.WithTimeout(ctx, w.RunLimits.Timeout)
+	runCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 	stored := 0
 	scrub := &scrubber{redactor: redact.New(w.APIKey, creds.key)}
@@ -211,8 +227,8 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	})
 	var outcome dshrun.Outcome
 	var streamErr error
-	exit, runErr := w.Sandbox.Run(runCtx, w.spec(job, path, creds.key), func(stdout io.Reader) {
-		outcome, streamErr = dshrun.Consume(stdout, meter, w.RunLimits, events.handle)
+	exit, runErr := w.Sandbox.Run(runCtx, w.spec(job, chosen, path, creds.key, memory), func(stdout io.Reader) {
+		outcome, streamErr = dshrun.Consume(stdout, meter, limits, events.handle)
 	})
 	result := store.Result{Report: scrub.clean(events.report), SpentUSD: meter.Spent(), Steps: outcome.Steps}
 	switch {
@@ -222,7 +238,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	case outcome.Status != "":
 		result.Status, result.Error = outcome.Status, outcome.Detail
 	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
-		result.Status, result.Error = dshrun.StatusTimeout, fmt.Sprintf("exceeded %s", w.RunLimits.Timeout)
+		result.Status, result.Error = dshrun.StatusTimeout, fmt.Sprintf("exceeded %s", limits.Timeout)
 	case ctx.Err() != nil:
 		result.Status, result.Error = store.StatusFailed, "the worker was stopped during the analysis"
 	case runErr != nil || streamErr != nil || exit.Code != 0:
