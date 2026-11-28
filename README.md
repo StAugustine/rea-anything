@@ -75,6 +75,7 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 | `runner/` | 沙箱镜像：rea、Ghidra、JADX、dsh，以及给模型的分析约定 |
 | `mcp-findings/` | 模型上报发现与概览用的 MCP server |
 | `mcp-gate/` | MCP 白名单代理，只放行静态分析工具 |
+| `unpack/` | 在沙箱里安全解开压缩包的工具，带大小、数量、深度上限 |
 | `egress-proxy/` | 沙箱唯一的出网路径，只放行模型 API |
 | `tools/` | 质量门禁、端到端脚本、历史审计、样本下载 |
 | `samples.lock` | 测试用的开源样本清单：来源、sha256、许可证。样本本身不进仓库 |

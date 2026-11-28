@@ -48,8 +48,10 @@ FROM golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56
 WORKDIR /src
 COPY mcp-gate/ mcp-gate/
 COPY mcp-findings/ mcp-findings/
+COPY unpack/ unpack/
 RUN CGO_ENABLED=0 go -C mcp-gate build -trimpath -ldflags="-s -w" -o /out/mcp-gate . \
-    && CGO_ENABLED=0 go -C mcp-findings build -trimpath -ldflags="-s -w" -o /out/mcp-findings .
+    && CGO_ENABLED=0 go -C mcp-findings build -trimpath -ldflags="-s -w" -o /out/mcp-findings . \
+    && CGO_ENABLED=0 go -C unpack build -trimpath -ldflags="-s -w" -o /out/unpack .
 
 FROM base
 RUN apt-get update \
@@ -61,7 +63,7 @@ COPY --from=natives /opt/ghidra /opt/ghidra
 COPY --from=fetch /opt/jadx /opt/jadx
 COPY --from=rea /opt/rea /opt/rea
 COPY --from=dsh /opt/dsh /opt/dsh
-COPY --from=gate /out/mcp-gate /out/mcp-findings /usr/local/bin/
+COPY --from=gate /out/mcp-gate /out/mcp-findings /out/unpack /usr/local/bin/
 COPY runner/dsh.patch.yml /etc/runner/dsh.patch.yml
 COPY runner/profiles/ /etc/runner/profiles/
 ENV JAVA_HOME=/opt/java/openjdk \
