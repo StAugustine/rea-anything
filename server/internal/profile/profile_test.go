@@ -70,6 +70,9 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 		if err != nil || !strings.Contains(string(conventions), "Static analysis only") {
 			t.Errorf("%s: conventions are missing the static-only boundary: %v", kind, err)
 		}
+		if !strings.Contains(string(conventions), "`risk` and `packer` are for things that are there") {
+			t.Errorf("%s: conventions let a checked absence be filed as a risk or as packing", kind)
+		}
 		if !strings.HasPrefix(p.SampleTarget, "/in/") {
 			t.Errorf("%s: sample is mounted at %q", kind, p.SampleTarget)
 		}

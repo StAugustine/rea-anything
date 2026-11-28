@@ -45,7 +45,7 @@ Report as you go: the user watches findings arrive live. After every tool result
 - `evidence`: the class or method each claim was read from, with a short detail.
 - `confidence`: `observed` when read directly from tool output, `inferred` when it follows from observations, `speculative` when it is a guess.
 
-Record the absence of something only when you checked for it, and say what you checked. If `emit_finding` rejects a call, fix the arguments and call it again.
+Record the absence of something only when you checked for it, and say what you checked. `risk` and `packer` are for things that are there: never file "nothing dangerous was found", "not packed" or "not encrypted" under them, because both are shown to the reader as things to worry about. A checked absence goes under the category of what you looked for when that is neither of those two (no network code under `network`, no stored data under `storage`), and otherwise under `behavior`. If `emit_finding` rejects a call, fix the arguments and call it again.
 
 ## Overview
 
