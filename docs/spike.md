@@ -141,3 +141,26 @@ go build -o /tmp/meter ./server/cmd/meter
 4. **容器需 `--init`**：dsh 作为 PID 1 时不响应 SIGTERM，熔断终止会拖到超时。
 5. **出网尚未限制**：本次容器走默认 bridge 网络。M5 用 egress-proxy 收紧到只放行 ZenMux。
 6. **rea MCP 子进程的环境是被清洗过的**：`JAVA_HOME`、`REA_JADX_MCP_JAR`、`PATH`、`HOME` 要在 patch 的 `env` 里显式传入；API key 不会传给 rea。
+
+# M2 发现流
+
+2026-11-27。镜像加入 `mcp-findings` 与 `/work/AGENTS.md`（分析流程与输出约定，dsh 从工作目录自动加载）。任务文本只剩一句 `Analyze the Android APK at /in/<file>.`，其余由 `AGENTS.md` 约束。
+
+运行方式同 M1，另挂一个可写目录到 `/out`，`mcp-findings` 把通过校验的 finding 逐行写入 `/out/findings.jsonl`。
+
+| 项 | 值 |
+| --- | --- |
+| 状态 | completed |
+| 模型步数 | 17 |
+| 工具调用 | 48：rea 31（2 次参数错误被 rea 拒绝，模型自行改正）、`emit_finding` 17（全部通过校验） |
+| finding | 17 条：behavior 8，identity、permission、component、sensor、storage、network、third_party、native、risk 各 1；16 条 observed、1 条 inferred |
+| token | 输入 76,450 + 缓存读 706,816 + 输出 14,081 |
+| 费用 | $0.0220，上限 $0.50 |
+
+样例留档：`docs/reports/m2-level-findings.jsonl`（模型输出，未经人工核对）。
+
+观察：
+
+- 模型按约定边分析边调用 `emit_finding`，没有攒到最后，适合驱动实时地图。
+- 加了发现流后步数与上下文明显增长（6 步 → 17 步，总 token 约 3.6 万 → 约 80 万），但绝大部分是缓存读，费用只到 $0.022。token 上限要按"含缓存"来定，默认 300 万够用。
+- `tool_call` 事件里已带 `emit_finding` 的完整入参，后端既可以读 `/out/findings.jsonl`，也可以直接从事件流取；以 `mcp-findings` 校验过的 JSONL 为准。

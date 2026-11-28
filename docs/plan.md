@@ -19,9 +19,9 @@
 
 验收：熔断测试通过；真实运行的花费记录在 `.loop/spend.jsonl`，累计不超过 $2.00。
 
-## M2 发现流
+## M2 发现流 ✅ 已完成
 - [x] `mcp-findings/`：Go MCP server，`emit_finding` 工具（节点类别、标签、证据、可信度），输出 JSONL
-- [ ] runner 的 `AGENTS.md`：分析流程与输出约定，要求每个发现都调用 `emit_finding`
+- [x] runner 的 `AGENTS.md`：分析流程与输出约定，要求每个发现都调用 `emit_finding`
 - [x] 单元测试：schema 校验、非法输入拒绝
 
 验收：一次真实运行产出 ≥5 条合法 finding。

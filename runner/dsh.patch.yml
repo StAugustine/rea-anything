@@ -42,6 +42,16 @@
           HOME: !!js process.env.HOME
         toolCallTimeoutMs: 180000
         failOnStartupError: true
+    - id: mcp-findings
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: findings
+        transport: stdio
+        command: /usr/local/bin/mcp-findings
+        args:
+          - -out
+          - /out/findings.jsonl
+        failOnStartupError: true
 - id: tool-bash
   disabled: true
 - id: tool-pwsh
