@@ -39,6 +39,7 @@ func newFixture(t *testing.T) *fixture {
 		Uploads: &upload.Service{Store: db, Dir: dir, MaxBytes: 64 << 10, TTL: time.Hour, Now: time.Now},
 		Log:     log.New(io.Discard, "", 0),
 		Now:     time.Now,
+		Events:  EventSettings{Poll: 10 * time.Millisecond, Heartbeat: 50 * time.Millisecond, MaxStream: 10 * time.Second},
 	}
 	mux := http.NewServeMux()
 	api.Routes(mux)

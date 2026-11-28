@@ -19,19 +19,22 @@ type runEvent struct {
 	Tool   string          `json:"tool"`
 	Input  json.RawMessage `json:"input"`
 	Status string          `json:"status"`
+	Phase  string          `json:"phase"`
 	Text   string          `json:"text"`
 }
 
 type collector struct {
 	pending  map[string]json.RawMessage
 	accept   func(finding.Finding) error
+	progress func(steps int)
+	steps    int
 	report   string
 	accepted int
 	rejected int
 }
 
-func newCollector(accept func(finding.Finding) error) *collector {
-	return &collector{pending: map[string]json.RawMessage{}, accept: accept}
+func newCollector(accept func(finding.Finding) error, progress func(steps int)) *collector {
+	return &collector{pending: map[string]json.RawMessage{}, accept: accept, progress: progress}
 }
 
 func truncateRunes(text string, limit int) string {
@@ -71,6 +74,11 @@ func (c *collector) handle(line []byte) error {
 			return err
 		}
 		c.accepted++
+	case "status":
+		if event.Phase == "step_end" {
+			c.steps++
+			c.progress(c.steps)
+		}
 	case "final":
 		c.report = truncateRunes(event.Text, maxReportRunes)
 	}

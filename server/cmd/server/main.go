@@ -95,6 +95,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 		Uploads: &upload.Service{Store: db, Dir: *uploadDir, MaxBytes: *maxUpload, TTL: *uploadTTL, Now: time.Now},
 		Log:     logger,
 		Now:     time.Now,
+		Events:  httpapi.DefaultEventSettings(),
 	}
 	mux := newMux()
 	api.Routes(mux)

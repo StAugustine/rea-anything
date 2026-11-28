@@ -237,3 +237,41 @@ func TestFindingsAreSequencedPerJob(t *testing.T) {
 		t.Fatal("finding for unknown job accepted")
 	}
 }
+
+func TestProgressOnlyUpdatesRunningJobs(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedJob(t, s, "j", "u1", base)
+	if err := s.UpdateProgress(ctx, "j", 1, 0.1); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("queued job progressed: %v", err)
+	}
+	if _, err := s.ClaimNextJob(ctx, base); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateProgress(ctx, "j", 3, 0.25); err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.GetJob(ctx, "j")
+	if err != nil || job.Steps != 3 || job.SpentUSD != 0.25 {
+		t.Fatalf("%+v %v", job, err)
+	}
+}
+
+func TestConcurrentOpenOnFreshDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			s, err := Open(context.Background(), path)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if err := s.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+}

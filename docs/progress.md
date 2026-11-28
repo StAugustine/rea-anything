@@ -2,7 +2,7 @@
 
 ## 当前
 - 里程碑：M3 后端
-- 累计模型花费：$0.0527 / $2.00
+- 累计模型花费：$0.0652 / $2.00
 
 ## 待确认
 （暂无）
@@ -50,3 +50,7 @@
 - 2026-11-27 M3：脱敏 — `server/internal/redact`，在 worker 写库前作用于 finding 的 label、summary、evidence 与最终报告，替换为 `[redacted:类别]` 并保留上下文。覆盖：PEM 私钥与证书（含被截断的）、URL 内嵌凭据、JWT、AWS/Google/GitHub/GitLab/Slack/Stripe/SendGrid/`sk-` 密钥、Bearer token、名字像密钥的赋值（`password=`、`"apiKey": "…"`、`put("token", "…")`）、邮箱、RFC1918/回环/链路本地/IPv6 ULA 地址、`.internal` 等内网主机名、`localhost`；另把平台密钥原文作为字面量强制替换。负例测试确认 sha256、evidence id、类名、公网 IP、版本号不被误伤
   - 局限：基于模式匹配，认不出没有特征的自定义密钥（例如一段无前缀的随机串单独出现）；手机号、身份证号等个人信息未覆盖。公开前的人工确认与下架通道仍然必要
   - 局限：只在入库这一处做；库里没有未脱敏的副本，所以私有结果也是脱敏后的
+- 2026-11-27 M3：SSE — `GET /api/jobs/{id}/events`，事件 `status`（状态、排队位次、步数、花费，有变化才发）、`finding`（`id` 为序号，支持 `Last-Event-ID` 断点续传）、`done`（终态后关闭连接）；15 秒心跳，单连接最长 15 分钟；可见性规则同任务详情。api 与 worker 是两个进程，SSE 靠每 500ms 轮询 SQLite 实现，没有引入消息总线。worker 每步把步数与花费写回任务（`store.UpdateProgress`）
+  - 查清：上次 finding 末段才出现不是缓冲问题，是模型攒着发（事件序列显示 17 条里 15 条在最后 4 步）。`runner/AGENTS.md` 改为"每个工具结果后的下一步就上报，未上报的不超过两条"后，端到端实测 finding 从第 14 秒起陆续到达，98 秒完成、13 步、15 条、$0.0125
+  - 修复：api 与 worker 同时启动抢建表时 worker 报 `database is locked` 退出。原因是连接参数里 `journal_mode(WAL)` 排在 `busy_timeout` 之前；已调换顺序并对建表加忙等重试，补了 8 个并发 `Open` 的测试
+  - 已知：worker 不在时任务一直停在 queued，SSE 只会发心跳；没有"无 worker"的告警

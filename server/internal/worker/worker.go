@@ -130,7 +130,11 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	runCtx, cancel := context.WithTimeout(ctx, w.RunLimits.Timeout)
 	defer cancel()
 	stored, redactions := 0, 0
-	events := newCollector(w.storeFinding(context.WithoutCancel(ctx), job.ID, &stored, &redactions))
+	events := newCollector(w.storeFinding(context.WithoutCancel(ctx), job.ID, &stored, &redactions), func(steps int) {
+		if err := w.Store.UpdateProgress(context.WithoutCancel(ctx), job.ID, steps, meter.Spent()); err != nil {
+			w.Log.Printf("job %s: progress not recorded: %v", job.ID, err)
+		}
+	})
 	var outcome dshrun.Outcome
 	var streamErr error
 	exit, runErr := w.Sandbox.Run(runCtx, w.spec(job, path), func(stdout io.Reader) {

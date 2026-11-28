@@ -31,7 +31,7 @@
 - [x] 上传：大小与类型校验、sha256、私有存储、过期删除
 - [x] worker：通过 Docker Engine API 创建 runner，加固参数齐全（见 AGENTS.md），超时与费用熔断即杀
 - [x] 结果脱敏：入库前扫描密钥/token/私钥/内网地址，单元测试覆盖
-- [ ] SSE：实时推送 finding 与状态（排队位次、进度、完成）
+- [x] SSE：实时推送 finding 与状态（排队位次、进度、完成）
 - [ ] 平台密钥排队、按用户/IP 限流；BYOK 仅驻留内存
 
 验收：`go test -race ./...` 通过；curl 上传示例 APK → SSE 收到 finding → 结果可查询且已脱敏。

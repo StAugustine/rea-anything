@@ -23,6 +23,7 @@ type API struct {
 	Uploads *upload.Service
 	Log     *log.Logger
 	Now     func() time.Time
+	Events  EventSettings
 }
 
 type uploadView struct {
@@ -61,6 +62,7 @@ type errorView struct {
 func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/uploads", a.createUpload)
 	mux.HandleFunc("GET /api/jobs/{id}", a.getJob)
+	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
 }
 
 func (a *API) respond(w http.ResponseWriter, status int, body any) {

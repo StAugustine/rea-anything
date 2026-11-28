@@ -1,0 +1,194 @@
+package httpapi
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"rea-anything/server/internal/store"
+)
+
+type sse struct {
+	name string
+	id   string
+	data string
+}
+
+func readEvents(body io.Reader, events chan<- sse) {
+	defer close(events)
+	scanner := bufio.NewScanner(body)
+	current := sse{}
+	for scanner.Scan() {
+		line := scanner.Text()
+		switch {
+		case strings.HasPrefix(line, "event: "):
+			current.name = strings.TrimPrefix(line, "event: ")
+		case strings.HasPrefix(line, "id: "):
+			current.id = strings.TrimPrefix(line, "id: ")
+		case strings.HasPrefix(line, "data: "):
+			current.data = strings.TrimPrefix(line, "data: ")
+		case strings.HasPrefix(line, ":"):
+			current = sse{name: "comment"}
+		case line == "" && current.name != "":
+			events <- current
+			current = sse{}
+		}
+	}
+}
+
+func withStream(t *testing.T, f *fixture, jobID, token, lastEventID string, use func(events <-chan sse, code int)) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.server.URL+"/api/jobs/"+jobID+"/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if lastEventID != "" {
+		req.Header.Set("Last-Event-ID", lastEventID)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Log(err)
+		}
+	}()
+	events := make(chan sse, 64)
+	go readEvents(resp.Body, events)
+	use(events, resp.StatusCode)
+}
+
+func next(t *testing.T, events <-chan sse, want string) sse {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case event, ok := <-events:
+			if !ok {
+				t.Fatalf("stream closed while waiting for %s", want)
+			}
+			if event.name == want {
+				return event
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", want)
+		}
+	}
+}
+
+func status(t *testing.T, event sse) statusEvent {
+	t.Helper()
+	var decoded statusEvent
+	if err := json.Unmarshal([]byte(event.data), &decoded); err != nil {
+		t.Fatalf("%q: %v", event.data, err)
+	}
+	return decoded
+}
+
+func addFinding(t *testing.T, f *fixture, jobID, label string) {
+	t.Helper()
+	item := store.Finding{Category: "permission", Label: label, Summary: "s", Confidence: "observed", CreatedAt: time.Now(), Evidence: []store.Evidence{{Source: "manifest"}}}
+	if _, err := f.api.Store.AddFinding(context.Background(), jobID, item); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStreamFollowsJobFromQueueToCompletion(t *testing.T) {
+	f := newFixture(t)
+	ahead := f.upload(t, "")
+	mine := f.upload(t, ahead.OwnerToken)
+	withStream(t, f, mine.JobID, ahead.OwnerToken, "", func(events <-chan sse, code int) {
+		followToCompletion(t, f, mine.JobID, events, code)
+	})
+}
+
+func followToCompletion(t *testing.T, f *fixture, jobID string, events <-chan sse, code int) {
+	t.Helper()
+	ctx := context.Background()
+	if code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	if first := status(t, next(t, events, "status")); first.Status != store.StatusQueued || first.QueuePosition != 2 {
+		t.Fatalf("%+v", first)
+	}
+	if _, err := f.api.Store.ClaimNextJob(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if moved := status(t, next(t, events, "status")); moved.QueuePosition != 1 {
+		t.Fatalf("%+v", moved)
+	}
+	if _, err := f.api.Store.ClaimNextJob(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if running := status(t, next(t, events, "status")); running.Status != store.StatusRunning || running.QueuePosition != 0 {
+		t.Fatalf("%+v", running)
+	}
+	addFinding(t, f, jobID, "first")
+	if got := next(t, events, "finding"); got.id != "1" || !strings.Contains(got.data, `"label":"first"`) {
+		t.Fatalf("%+v", got)
+	}
+	if err := f.api.Store.UpdateProgress(ctx, jobID, 4, 0.01); err != nil {
+		t.Fatal(err)
+	}
+	if progressed := status(t, next(t, events, "status")); progressed.Steps != 4 {
+		t.Fatalf("%+v", progressed)
+	}
+	addFinding(t, f, jobID, "second")
+	if err := f.api.Store.FinishJob(ctx, jobID, store.Result{Status: store.StatusCompleted, Report: "r", Steps: 5}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := next(t, events, "finding"); got.id != "2" {
+		t.Fatalf("%+v", got)
+	}
+	if done := status(t, next(t, events, "done")); done.Status != store.StatusCompleted || done.Steps != 5 {
+		t.Fatalf("%+v", done)
+	}
+	select {
+	case _, open := <-events:
+		if open {
+			t.Fatal("stream sent more after done")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("stream not closed after done")
+	}
+}
+
+func TestStreamResumesAfterLastEventID(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	if _, err := f.api.Store.ClaimNextJob(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"one", "two", "three"} {
+		addFinding(t, f, created.JobID, label)
+	}
+	withStream(t, f, created.JobID, created.OwnerToken, "2", func(events <-chan sse, _ int) {
+		if got := next(t, events, "finding"); got.id != "3" {
+			t.Fatalf("replayed %+v", got)
+		}
+	})
+}
+
+func TestStreamIsOwnerOnlyAndSendsHeartbeats(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	withStream(t, f, created.JobID, "", "", func(_ <-chan sse, code int) {
+		if code != http.StatusNotFound {
+			t.Fatalf("anonymous stream status %d", code)
+		}
+	})
+	withStream(t, f, created.JobID, created.OwnerToken, "", func(events <-chan sse, _ int) {
+		next(t, events, "comment")
+	})
+}

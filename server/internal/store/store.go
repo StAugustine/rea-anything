@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -20,6 +21,9 @@ const (
 
 	VisibilityPrivate = "private"
 	VisibilityPublic  = "public"
+
+	schemaWait  = 15 * time.Second
+	schemaRetry = 50 * time.Millisecond
 )
 
 var (
@@ -84,18 +88,33 @@ type Store struct {
 
 func Open(ctx context.Context, path string) (*Store, error) {
 	query := url.Values{}
-	query.Add("_pragma", "journal_mode(WAL)")
 	query.Add("_pragma", "busy_timeout(5000)")
+	query.Add("_pragma", "journal_mode(WAL)")
 	query.Add("_pragma", "foreign_keys(1)")
 	query.Set("_txlock", "immediate")
 	db, err := sql.Open("sqlite", "file:"+path+"?"+query.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, schema); err != nil {
+	if err := applySchema(ctx, db); err != nil {
 		return nil, errors.Join(fmt.Errorf("apply schema: %w", err), db.Close())
 	}
 	return &Store{db: db}, nil
+}
+
+func applySchema(ctx context.Context, db *sql.DB) error {
+	deadline := time.Now().Add(schemaWait)
+	for {
+		_, err := db.ExecContext(ctx, schema)
+		if err == nil || !strings.Contains(err.Error(), "SQLITE_BUSY") || time.Now().After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(schemaRetry):
+		}
+	}
 }
 
 func (s *Store) Close() error {
@@ -245,6 +264,11 @@ func (s *Store) FinishJob(ctx context.Context, id string, r Result, now time.Tim
 		`UPDATE jobs SET status = ?, error = ?, report = ?, spent_usd = ?, steps = ?, finished_at = ? WHERE id = ? AND status = ?`,
 		r.Status, r.Error, r.Report, r.SpentUSD, r.Steps, millis(now), id, StatusRunning)
 	return expectOneRow(result, err, "finish job", ErrInvalidTransition)
+}
+
+func (s *Store) UpdateProgress(ctx context.Context, id string, steps int, spentUSD float64) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE jobs SET steps = ?, spent_usd = ? WHERE id = ? AND status = ?`, steps, spentUSD, id, StatusRunning)
+	return expectOneRow(result, err, "update progress", ErrInvalidTransition)
 }
 
 func (s *Store) FailRunningJobs(ctx context.Context, reason string, now time.Time) (int64, error) {
