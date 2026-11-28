@@ -17,6 +17,7 @@ import (
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/httpapi"
+	"rea-anything/server/internal/redact"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
 	"rea-anything/server/internal/upload"
@@ -164,6 +165,7 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 		sweepExpired(ctx, sweeper, logger, sweepInterval)
 		close(swept)
 	}()
+	apiKey := os.Getenv(keyVariable)
 	runner := &worker.Worker{
 		Store: db, Sandbox: sandbox.NewDocker(o.socket), Rates: liveRates(o.modelsURL, o.model),
 		Ledger:     cost.OpenLedger(o.ledger),
@@ -171,7 +173,7 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 		RunLimits:  dshrun.Limits{MaxSteps: o.maxSteps, MaxTokens: o.maxTokens, Timeout: o.timeout},
 		Image:      o.image, Network: o.network, Runtime: o.runtime,
 		MemoryBytes: o.memoryBytes, CPUs: o.cpus, PIDs: o.pids,
-		APIKey: os.Getenv(keyVariable), Poll: o.poll, Log: logger, Now: time.Now,
+		APIKey: apiKey, Redactor: redact.New(apiKey), Poll: o.poll, Log: logger, Now: time.Now,
 	}
 	runErr := runner.Run(ctx)
 	if runErr != nil {

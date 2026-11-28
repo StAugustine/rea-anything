@@ -14,6 +14,7 @@ import (
 
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
+	"rea-anything/server/internal/redact"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
 )
@@ -96,7 +97,7 @@ func newHarness(t *testing.T, box *fakeSandbox) *harness {
 		CostLimits: cost.Limits{RunUSD: 0.5, TotalUSD: 2},
 		RunLimits:  dshrun.Limits{MaxSteps: 50, MaxTokens: 1 << 40, Timeout: 5 * time.Second},
 		Image:      "rea-runner", Network: "bridge", MemoryBytes: 1 << 30, CPUs: 1, PIDs: 64,
-		APIKey: testKey, Poll: 10 * time.Millisecond, Log: log.New(logs, "", 0), Now: time.Now,
+		APIKey: testKey, Redactor: redact.New(testKey), Poll: 10 * time.Millisecond, Log: log.New(logs, "", 0), Now: time.Now,
 	}
 	return &harness{worker: w, box: box, logs: logs, sample: sample}
 }
@@ -274,5 +275,27 @@ func TestRunRejectsIncompleteConfiguration(t *testing.T) {
 	h.worker.APIKey = ""
 	if err := h.worker.Run(context.Background()); err == nil {
 		t.Fatal("missing key accepted")
+	}
+}
+
+func TestSecretsAreRedactedBeforeStorage(t *testing.T) {
+	leaky := `{"category":"risk","label":"Embedded key AKIAIOSFODNN7EXAMPLE","summary":"Backend at 10.1.2.3:8080 with password = \"S3cretPassw0rd!\" and ` + testKey + `","confidence":"observed","evidence":[{"source":"com.app.Config ghp_abcdefghijklmnopqrstuvwxyz0123456789","detail":"mail ops@example.com"}]}`
+	report := `{"type":"final","text":"Key sk-proj-abcdefghijklmnopqrstuvwx and ` + testKey + ` found; calls https://user:hunter2pass@api.example.com"}`
+	box := &fakeSandbox{lines: []string{call("a", leaky), result("a", "completed"), stepEvent, report}}
+	h := newHarness(t, box)
+	job := h.runOne(t, "j1")
+	findings, err := h.worker.Store.Findings(context.Background(), "j1", 0)
+	if err != nil || len(findings) != 1 {
+		t.Fatalf("%+v %v", findings, err)
+	}
+	f := findings[0]
+	stored := strings.Join([]string{f.Label, f.Summary, f.Evidence[0].Source, f.Evidence[0].Detail, job.Report}, "\n")
+	for _, secret := range []string{"AKIAIOSFODNN7EXAMPLE", "10.1.2.3", "S3cretPassw0rd!", testKey, "ghp_abcdefghijklmnopqrstuvwxyz0123456789", "ops@example.com", "sk-proj-abcdefghijklmnopqrstuvwx", "hunter2pass"} {
+		if strings.Contains(stored, secret) {
+			t.Errorf("%q reached storage: %s", secret, stored)
+		}
+	}
+	if !strings.Contains(f.Label, "Embedded key [redacted:aws-key]") || !strings.Contains(f.Evidence[0].Source, "com.app.Config") {
+		t.Errorf("context lost: %+v", f)
 	}
 }

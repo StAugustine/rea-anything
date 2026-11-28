@@ -12,6 +12,7 @@ import (
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/finding"
+	"rea-anything/server/internal/redact"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
 )
@@ -43,6 +44,7 @@ type Worker struct {
 	CPUs        float64
 	PIDs        int64
 	APIKey      string
+	Redactor    *redact.Redactor
 	Poll        time.Duration
 	Log         *log.Logger
 	Now         func() time.Time
@@ -63,17 +65,23 @@ func (w *Worker) spec(job store.Job, samplePath string) sandbox.Spec {
 	}
 }
 
-func (w *Worker) storeFinding(ctx context.Context, jobID string, count *int) func(finding.Finding) error {
+func (w *Worker) clean(text string, redactions *int) string {
+	cleaned, found := w.Redactor.Text(text)
+	*redactions += found
+	return cleaned
+}
+
+func (w *Worker) storeFinding(ctx context.Context, jobID string, count, redactions *int) func(finding.Finding) error {
 	return func(parsed finding.Finding) error {
 		if *count >= maxFindings {
 			return nil
 		}
 		evidence := make([]store.Evidence, 0, len(parsed.Evidence))
 		for _, item := range parsed.Evidence {
-			evidence = append(evidence, store.Evidence{Source: item.Source, Detail: item.Detail})
+			evidence = append(evidence, store.Evidence{Source: w.clean(item.Source, redactions), Detail: w.clean(item.Detail, redactions)})
 		}
 		_, err := w.Store.AddFinding(ctx, jobID, store.Finding{
-			Category: parsed.Category, Label: parsed.Label, Summary: parsed.Summary,
+			Category: parsed.Category, Label: w.clean(parsed.Label, redactions), Summary: w.clean(parsed.Summary, redactions),
 			Evidence: evidence, Confidence: parsed.Confidence, CreatedAt: w.Now(),
 		})
 		if err != nil {
@@ -121,14 +129,14 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 
 	runCtx, cancel := context.WithTimeout(ctx, w.RunLimits.Timeout)
 	defer cancel()
-	stored := 0
-	events := newCollector(w.storeFinding(context.WithoutCancel(ctx), job.ID, &stored))
+	stored, redactions := 0, 0
+	events := newCollector(w.storeFinding(context.WithoutCancel(ctx), job.ID, &stored, &redactions))
 	var outcome dshrun.Outcome
 	var streamErr error
 	exit, runErr := w.Sandbox.Run(runCtx, w.spec(job, path), func(stdout io.Reader) {
 		outcome, streamErr = dshrun.Consume(stdout, meter, w.RunLimits, events.handle)
 	})
-	result := store.Result{Report: events.report, SpentUSD: meter.Spent(), Steps: outcome.Steps}
+	result := store.Result{Report: w.clean(events.report, &redactions), SpentUSD: meter.Spent(), Steps: outcome.Steps}
 	switch {
 	case outcome.Status == dshrun.StatusFailed:
 		w.Log.Printf("job %s: run failed: %s", job.ID, outcome.Detail)
@@ -145,7 +153,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	default:
 		result.Status = store.StatusCompleted
 	}
-	w.Log.Printf("job %s: %s, %d steps, %d findings stored, %d rejected, $%.4f", job.ID, result.Status, result.Steps, stored, events.rejected, result.SpentUSD)
+	w.Log.Printf("job %s: %s, %d steps, %d findings stored, %d rejected, %d redactions, $%.4f", job.ID, result.Status, result.Steps, stored, events.rejected, redactions, result.SpentUSD)
 	return result
 }
 
@@ -162,8 +170,8 @@ func (w *Worker) Run(ctx context.Context) error {
 	if err := w.RunLimits.Validate(); err != nil {
 		return err
 	}
-	if w.APIKey == "" || w.Image == "" || w.Poll <= 0 {
-		return errors.New("worker needs an API key, a runner image and a poll interval")
+	if w.APIKey == "" || w.Image == "" || w.Poll <= 0 || w.Redactor == nil {
+		return errors.New("worker needs an API key, a runner image, a poll interval and a redactor")
 	}
 	for {
 		job, err := w.Store.ClaimNextJob(ctx, w.Now())

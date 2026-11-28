@@ -47,3 +47,6 @@
   - 取舍：对用户可见的错误信息是固定文案，引擎报错与沙箱 stderr 只进 worker 日志
   - 观察：这次 finding 在运行末段才集中出现（前 105 秒为 0），需在 SSE 任务里确认是模型攒着发还是日志流有缓冲
   - 默认 `-network none`；开发期需显式 `-network bridge` 才能调模型，M5 换成只放行 ZenMux 的 egress 网络
+- 2026-11-27 M3：脱敏 — `server/internal/redact`，在 worker 写库前作用于 finding 的 label、summary、evidence 与最终报告，替换为 `[redacted:类别]` 并保留上下文。覆盖：PEM 私钥与证书（含被截断的）、URL 内嵌凭据、JWT、AWS/Google/GitHub/GitLab/Slack/Stripe/SendGrid/`sk-` 密钥、Bearer token、名字像密钥的赋值（`password=`、`"apiKey": "…"`、`put("token", "…")`）、邮箱、RFC1918/回环/链路本地/IPv6 ULA 地址、`.internal` 等内网主机名、`localhost`；另把平台密钥原文作为字面量强制替换。负例测试确认 sha256、evidence id、类名、公网 IP、版本号不被误伤
+  - 局限：基于模式匹配，认不出没有特征的自定义密钥（例如一段无前缀的随机串单独出现）；手机号、身份证号等个人信息未覆盖。公开前的人工确认与下架通道仍然必要
+  - 局限：只在入库这一处做；库里没有未脱敏的副本，所以私有结果也是脱敏后的
