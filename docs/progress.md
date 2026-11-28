@@ -2,7 +2,7 @@
 
 ## 当前
 - 里程碑：M10 原生可执行文件（M7–M9 已完成；M8 的 `LICENSE` 等「待确认」第 2 项）
-- 累计模型花费：$0.3355 / $2.00
+- 累计模型花费：$0.3627 / $2.00
 
 ## 待确认
 第 1 项会让循环提前停；其余不阻塞，已按"推荐"先做，回复后再改。
@@ -248,3 +248,10 @@
   - **这次逐条看了发现的内容。** 多数有依据且对得上：64 位控制台 EXE、14 个 DLL 共 210 个导入且没有网络 / 注册表 / 加密接口、没有 Authenticode 签名、资源里只有一个清单且是 `asInvoker`、熵 6.08 未见加壳、开启 ASLR 与 NX、从字符串认出是 jq 1.7.1、断言没有关闭
   - 看出来的四个问题：（1）把运行库带进来的 `OpenProcess`、`SuspendThread` 等导入报成了 `risk`，后面又自己补了一条说「很可能是未使用的导入」，两条并存；（2）在读清单之前先发了一条 `speculative` 的「空清单避 UAC」，随后查到是 `asInvoker` 又发了一条更正，标签本身有误导性；（3）把 TLS 回调归到了 `persistence`；（4）凭相似的运行库导入推断「MSVC 构建」，而 jq 的 Windows 发布物其实是 MinGW 构建
   - 针对这四点，ELF 与 PE 的约定各加了一节「Judging what you see」：导入是能力不是行为，读到真正使用它的代码才算 `risk`；再调一次工具就能确定的事不要先发猜测；后面的观察推翻前面的发现时要在新发现里写明；`persistence` 只指自己安排再次启动；只有头部、note 或字符串明说时才点名编译器。**这一节加完后还没有重新跑过**，效果要到 M10 验收的那几次运行里看
+- 2026-11-28 M10：Mach-O 分析配置（含多架构）— 实测 rea 的 Ghidra provider 不接受 universal 文件（`capability_unavailable`，要求先取出单个架构），所以给 `unpack` 加了 `-thin`：解析 32 位与 64 位两种 fat 表头，按 arm64 → x86_64 → arm64e → i386 → armv7 → 第一个的顺序取一份，写到 `/tmp/prepared/sample`；是多架构时生成一条发现（有哪几份、选了哪份、其余没看），然后 `exec` 后面的分析命令。服务端 profile 增加 `Prepare` 与 `PathRoot`，Mach-O 的 `mcp-gate` 允许目录是 `/tmp/prepared`。compose 默认接受 `apk,elf,pe,macho`
+  - 准备步骤的发现怎么进库：`unpack` 在启动 dsh 之前，用与模型调用 `emit_finding` 相同的事件格式往标准输出打两行，worker 的收集器照常校验、脱敏、入库，没有另开通道
+  - Mach-O 专用工具在 Linux 沙箱里的情况：`inspect_native_initializers`、`trace_dylib_resolution`、`get_objc_classes` 可用；`inspect_macho`、`inspect_signature`、`list_architectures` 不可用（依赖 macOS 的工具）。约定里因此要求模型在 `signature` 下如实写一条「签名、权限声明、公证在这里没法检查」，不得声称已签名或未签名
+  - 真实运行两次并逐条看了发现：单架构样本 12 步、14 条、$0.0155；自己拼的双架构样本 10 步、13 条、$0.0116，第一条就是「多架构，只看 arm64」。两次都如实写了签名无法核验，都没有把导入当成风险（PE 那次暴露的问题在这里没有再出现，但这只是两次运行）。累计 $0.3627 / $2.00
+  - 看出来的问题：双架构那次把程序说成「静态链接」，同时又写「只依赖 libSystem」，前者不对；它还说「未出现 `~/` 路径」，而单架构那次明明找到了 `~/.jq`——同一份代码两次分析的结论不一致，属于模型漏看
+  - 双架构样本是用 jq 1.7.1 的 arm64 与 x86-64 两个官方发布物拼的（x86-64 那份的 sha256 与发布页一致），只放在临时目录，没有进 `samples.lock`；`tools/e2e-formats.sh --only macho` 走的是单架构样本，多架构这条路径目前没有自动化的端到端覆盖，只有 `unpack` 的单元测试和这一次手工运行
+  - 过程中一条组合命令被 Claude Code 的安全检查拦下，没有执行；拆成几步重做，没有绕过

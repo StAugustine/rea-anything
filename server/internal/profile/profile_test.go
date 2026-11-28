@@ -12,7 +12,7 @@ import (
 
 var (
 	allowLine    = regexp.MustCompile(`(?m)^\s*- -allow\n\s*- (\S+)$`)
-	rootLine     = regexp.MustCompile(`(?m)^\s*- -path-root\n\s*- /in\n\s*- --$`)
+	rootLine     = regexp.MustCompile(`(?m)^\s*- -path-root\n\s*- (\S+)\n\s*- --$`)
 	familiesLine = regexp.MustCompile(`(?m)^\s*REA_MCP_TOOL_FAMILIES: (\S+)$`)
 	executing    = regexp.MustCompile(`capture|debug|launch|attach|observe|execute|adb|frida|gdb|lldb|cutter|jeb|install|update|setup|extract_|annotate|^export_|^import_|^set_|^unset_|^update_|^record_|decompile_all|build_computer`)
 )
@@ -38,8 +38,15 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 		if allowed == nil || string(allowed[1]) != strings.Join(p.Tools, ",") {
 			t.Errorf("%s: the image allows %q, the server expects %q", kind, allowed, strings.Join(p.Tools, ","))
 		}
-		if !rootLine.Match(patch) {
-			t.Errorf("%s: the gate does not confine path arguments to /in", kind)
+		root := rootLine.FindSubmatch(patch)
+		if root == nil || string(root[1]) != p.PathRoot || (p.PathRoot != "/in" && p.PathRoot != "/tmp/prepared") {
+			t.Errorf("%s: the gate confines paths to %q, the server expects %q", kind, root, p.PathRoot)
+		}
+		if !strings.Contains(p.Task, p.PathRoot+"/") {
+			t.Errorf("%s: task %q points outside the confined directory %s", kind, p.Task, p.PathRoot)
+		}
+		if (p.PathRoot == "/in") != (len(p.Prepare) == 0) {
+			t.Errorf("%s: a profile reads the upload directly or prepares a copy, not both", kind)
 		}
 		families := familiesLine.FindSubmatch(patch)
 		if families == nil || string(families[1]) != p.ToolFamilies {
@@ -49,8 +56,8 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 		if err != nil || !strings.Contains(string(conventions), "Static analysis only") {
 			t.Errorf("%s: conventions are missing the static-only boundary: %v", kind, err)
 		}
-		if !strings.Contains(p.Task, p.SampleTarget) || !strings.HasPrefix(p.SampleTarget, "/in/") {
-			t.Errorf("%s: task %q does not point at %q", kind, p.Task, p.SampleTarget)
+		if !strings.HasPrefix(p.SampleTarget, "/in/") {
+			t.Errorf("%s: sample is mounted at %q", kind, p.SampleTarget)
 		}
 	}
 }
@@ -118,5 +125,21 @@ func TestStaticToolCheckCatchesTheToolsThatMustNeverBeAllowed(t *testing.T) {
 		if executing.MatchString(tool) {
 			t.Errorf("%s is static but would be refused", tool)
 		}
+	}
+}
+
+func TestPreparedProfilesRunThePreparationFirst(t *testing.T) {
+	p, ok := For("macho")
+	if !ok {
+		t.Fatal("no macho profile")
+	}
+	want := "unpack -thin -in /in/sample -out /tmp/prepared -- dsh --profile headless --patch /etc/runner/dsh.patch.yml --patch /etc/runner/profiles/macho/tools.patch.yml --json " + p.Task
+	if got := strings.Join(p.Command(), " "); got != want {
+		t.Fatalf("%q", got)
+	}
+	again := p.Command()
+	again[0] = "changed"
+	if p.Prepare[0] != "unpack" {
+		t.Fatal("building a command modified the profile")
 	}
 }

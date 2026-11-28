@@ -19,6 +19,19 @@ const (
 	nativeTimeout  = 25 * time.Minute
 )
 
+const (
+	sampleRoot   = "/in"
+	preparedRoot = "/tmp/prepared"
+	prepared     = preparedRoot + "/sample"
+)
+
+var machOTools = []string{
+	"open_binary", "binary_overview", "search_strings", "search_procedures", "procedure_pseudo_code",
+	"analyze_function", "procedure_callers", "procedure_callees", "trace_feature",
+	"inspect_binary_hardening", "inspect_byte_entropy",
+	"inspect_go_binary", "inspect_rust_binary",
+}
+
 var nativeTools = []string{
 	"open_binary", "binary_overview", "search_strings", "search_procedures", "procedure_pseudo_code",
 	"analyze_function", "procedure_callers", "procedure_callees", "trace_feature",
@@ -32,6 +45,8 @@ type Profile struct {
 	Task         string
 	Tools        []string
 	ToolFamilies string
+	PathRoot     string
+	Prepare      []string
 	MaxSteps     int
 	Timeout      time.Duration
 	MemoryBytes  int64
@@ -46,7 +61,11 @@ func (p Profile) ToolPatch() string {
 }
 
 func (p Profile) Command() []string {
-	return []string{"dsh", "--profile", "headless", "--patch", BasePatch, "--patch", p.ToolPatch(), "--json", p.Task}
+	analysis := []string{"dsh", "--profile", "headless", "--patch", BasePatch, "--patch", p.ToolPatch(), "--json", p.Task}
+	if len(p.Prepare) == 0 {
+		return analysis
+	}
+	return append(append(append([]string{}, p.Prepare...), "--"), analysis...)
 }
 
 var profiles = map[filekind.Kind]Profile{
@@ -59,6 +78,7 @@ var profiles = map[filekind.Kind]Profile{
 			"inspect_android_method", "trace_android_references", "inspect_android_jni_bindings",
 		},
 		ToolFamilies: "android",
+		PathRoot:     sampleRoot,
 	},
 	filekind.ELF: {
 		Kind:         filekind.ELF,
@@ -68,6 +88,19 @@ var profiles = map[filekind.Kind]Profile{
 			"inspect_native_initializers", "inspect_elf_dependencies", "inspect_elf_notes",
 		}, nativeTools...),
 		ToolFamilies: nativeFamilies,
+		PathRoot:     sampleRoot,
+		Timeout:      nativeTimeout,
+	},
+	filekind.MachO: {
+		Kind:         filekind.MachO,
+		SampleTarget: nativeSample,
+		Task:         "Analyze the Mach-O program at " + prepared + ".",
+		Tools: append([]string{
+			"inspect_native_initializers", "trace_dylib_resolution", "get_objc_classes",
+		}, machOTools...),
+		ToolFamilies: nativeFamilies,
+		PathRoot:     preparedRoot,
+		Prepare:      []string{"unpack", "-thin", "-in", nativeSample, "-out", preparedRoot},
 		Timeout:      nativeTimeout,
 	},
 	filekind.PE: {
@@ -78,6 +111,7 @@ var profiles = map[filekind.Kind]Profile{
 			"inspect_pe_imports", "inspect_pe_resources", "inspect_pe_certificates", "inspect_pe_load_config",
 		}, nativeTools...),
 		ToolFamilies: nativeFamilies,
+		PathRoot:     sampleRoot,
 		Timeout:      nativeTimeout,
 	},
 }

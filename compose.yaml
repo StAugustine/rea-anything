@@ -34,7 +34,7 @@ services:
       - -db=/data/app.db
       - -uploads=/data/uploads
       - -trusted-proxies=${REA_WEB_ADDRESS:-172.30.250.10}
-      - -accept=${REA_ACCEPT:-apk,elf,pe}
+      - -accept=${REA_ACCEPT:-apk,elf,pe,macho}
     environment:
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}
     volumes: ["${REA_DATA_DIR:?set REA_DATA_DIR to an absolute host path}:/data"]
