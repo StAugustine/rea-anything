@@ -41,29 +41,43 @@ const (
 type command func(ctx context.Context, args []string, stderr io.Writer) error
 
 func commands() map[string]command {
-	return map[string]command{"api": runAPI, "worker": runWorker, "takedown": runTakedown, "reports": runReports}
+	return map[string]command{"api": runAPI, "worker": runWorker, "reports": runReports,
+		"takedown": moderate("takedown", "every job for sample %s is now private and cannot be published", takedown),
+		"restore":  moderate("restore", "sample %s may be published again; its jobs stay private until their owners publish them", restore),
+	}
 }
 
-func runTakedown(ctx context.Context, args []string, stderr io.Writer) error {
-	flags := flag.NewFlagSet("takedown", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	dbPath := flags.String("db", "data/app.db", "SQLite database path")
-	jobID := flags.String("job", "", "id of the job to take down")
-	if err := flags.Parse(args); err != nil {
-		return err
+func moderate(name, usage string, act func(context.Context, *store.Store, string) (string, error)) command {
+	return func(ctx context.Context, args []string, stderr io.Writer) error {
+		flags := flag.NewFlagSet(name, flag.ContinueOnError)
+		flags.SetOutput(stderr)
+		dbPath := flags.String("db", "data/app.db", "SQLite database path")
+		jobID := flags.String("job", "", "id of the job")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if *jobID == "" {
+			return fmt.Errorf("usage: server %s -job ID [-db PATH]", name)
+		}
+		db, err := store.Open(ctx, *dbPath)
+		if err != nil {
+			return err
+		}
+		sha256, err := act(ctx, db, *jobID)
+		if err != nil {
+			return errors.Join(err, db.Close())
+		}
+		log.New(stderr, "", log.LstdFlags).Printf(usage, sha256)
+		return db.Close()
 	}
-	if *jobID == "" {
-		return errors.New("usage: server takedown -job ID [-db PATH]")
-	}
-	db, err := store.Open(ctx, *dbPath)
-	if err != nil {
-		return err
-	}
-	if err := db.Takedown(ctx, *jobID); err != nil {
-		return errors.Join(err, db.Close())
-	}
-	log.New(stderr, "", log.LstdFlags).Printf("job %s is now private and cannot be published again", *jobID)
-	return db.Close()
+}
+
+func takedown(ctx context.Context, db *store.Store, jobID string) (string, error) {
+	return db.Takedown(ctx, jobID, time.Now())
+}
+
+func restore(ctx context.Context, db *store.Store, jobID string) (string, error) {
+	return db.Restore(ctx, jobID)
 }
 
 func runReports(ctx context.Context, args []string, stderr io.Writer) error {
@@ -303,11 +317,11 @@ func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logg
 
 func dispatch(ctx context.Context, args []string, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: server <api|worker|reports|takedown> [flags]")
+		return errors.New("usage: server <api|worker|reports|takedown|restore> [flags]")
 	}
 	run, ok := commands()[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown command %q, want api, worker, reports or takedown", args[0])
+		return fmt.Errorf("unknown command %q, want api, worker, reports, takedown or restore", args[0])
 	}
 	return run(ctx, args[1:], stderr)
 }

@@ -27,7 +27,12 @@ func open(t *testing.T) *Store {
 
 func seedUpload(t *testing.T, s *Store, id string, expires time.Time) {
 	t.Helper()
-	err := s.CreateUpload(context.Background(), Upload{ID: id, Owner: "owner-a", SHA256: "abc", Filename: "a.apk", Kind: "apk", Size: 10, Path: "/data/" + id, CreatedAt: base, ExpiresAt: expires})
+	seedSample(t, s, id, "abc", expires)
+}
+
+func seedSample(t *testing.T, s *Store, id, sha256 string, expires time.Time) {
+	t.Helper()
+	err := s.CreateUpload(context.Background(), Upload{ID: id, Owner: "owner-a", SHA256: sha256, Filename: "a.apk", Kind: "apk", Size: 10, Path: "/data/" + id, CreatedAt: base, ExpiresAt: expires})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,8 +407,13 @@ func TestListingsReportsAndTakedown(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
 	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedSample(t, s, "u2", "another sample", base.Add(time.Hour))
 	for i, id := range []string{"old", "new", "private", "pending"} {
-		seedJob(t, s, id, "u1", base.Add(time.Duration(i)*time.Second))
+		upload := "u1"
+		if id == "old" {
+			upload = "u2"
+		}
+		seedJob(t, s, id, upload, base.Add(time.Duration(i)*time.Second))
 	}
 	for i := range 3 {
 		id := complete(t, s, base.Add(time.Duration(10+i)*time.Minute))
@@ -446,8 +456,8 @@ func TestListingsReportsAndTakedown(t *testing.T) {
 	if err != nil || len(reports) != 1 || reports[0].JobID != "new" || reports[0].Reason != "contains my data" {
 		t.Fatalf("%+v %v", reports, err)
 	}
-	if err := s.Takedown(ctx, "new"); err != nil {
-		t.Fatal(err)
+	if sha256, err := s.Takedown(ctx, "new", base); err != nil || sha256 != "abc" {
+		t.Fatalf("%q %v", sha256, err)
 	}
 	if public, err := s.ListPublic(ctx, 10); err != nil || len(public) != 1 || public[0].Job.ID != "old" {
 		t.Fatalf("after takedown %+v %v", public, err)
@@ -458,7 +468,7 @@ func TestListingsReportsAndTakedown(t *testing.T) {
 	if job, _ := s.GetJob(ctx, "new"); !job.TakenDown || job.Visibility != VisibilityPrivate {
 		t.Fatalf("%+v", job)
 	}
-	if err := s.Takedown(ctx, "missing"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Takedown(ctx, "missing", base); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("takedown of unknown job: %v", err)
 	}
 }
@@ -530,5 +540,81 @@ func TestDeleteJobRemovesEverythingTheOwnerStored(t *testing.T) {
 	}
 	if kept, err := s.GetUpload(ctx, "u2"); err != nil || !kept.ExpiresAt.Equal(base.Add(time.Hour)) {
 		t.Fatalf("%+v %v", kept, err)
+	}
+}
+
+func publish(t *testing.T, s *Store, id string) error {
+	t.Helper()
+	return s.SetVisibility(context.Background(), id, "owner-a", VisibilityPublic)
+}
+
+func TestTakedownFollowsTheSampleAndCanBeRestored(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedSample(t, s, "first", "bad sample", base.Add(time.Hour))
+	seedSample(t, s, "again", "bad sample", base.Add(time.Hour))
+	seedSample(t, s, "clean", "good sample", base.Add(time.Hour))
+	seedJob(t, s, "j-first", "first", base)
+	seedJob(t, s, "j-again", "again", base.Add(time.Second))
+	seedJob(t, s, "j-clean", "clean", base.Add(2*time.Second))
+	for range 3 {
+		complete(t, s, base.Add(time.Minute))
+	}
+	for _, id := range []string{"j-first", "j-again", "j-clean"} {
+		if err := publish(t, s, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Takedown(ctx, "j-first", base); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Takedown(ctx, "j-again", base); err != nil {
+		t.Fatalf("second takedown of one sample: %v", err)
+	}
+	public, err := s.ListPublic(ctx, 10)
+	if err != nil || len(public) != 1 || public[0].Job.ID != "j-clean" {
+		t.Fatalf("%+v %v", public, err)
+	}
+	if err := publish(t, s, "j-again"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("published another job of the sample: %v", err)
+	}
+
+	seedSample(t, s, "later", "bad sample", base.Add(time.Hour))
+	seedJob(t, s, "j-later", "later", base.Add(time.Hour))
+	complete(t, s, base.Add(2*time.Hour))
+	if job, err := s.GetJob(ctx, "j-later"); err != nil || !job.TakenDown {
+		t.Fatalf("a later upload of the sample is not blocked: %+v %v", job, err)
+	}
+	if err := publish(t, s, "j-later"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("published a later upload of the sample: %v", err)
+	}
+
+	if _, err := s.DeleteJob(ctx, "j-first", "owner-a", base); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteUpload(ctx, "first"); err != nil {
+		t.Fatal(err)
+	}
+	seedSample(t, s, "after-delete", "bad sample", base.Add(time.Hour))
+	seedJob(t, s, "j-after-delete", "after-delete", base.Add(3*time.Hour))
+	if job, err := s.GetJob(ctx, "j-after-delete"); err != nil || !job.TakenDown {
+		t.Fatalf("deleting the job lifted the block: %+v %v", job, err)
+	}
+
+	if _, err := s.Restore(ctx, "j-clean"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("restore of a sample that was never taken down: %v", err)
+	}
+	if sha256, err := s.Restore(ctx, "j-first"); err != nil || sha256 != "bad sample" {
+		t.Fatalf("restore by the deleted job that was taken down: %q %v", sha256, err)
+	}
+	job, err := s.GetJob(ctx, "j-again")
+	if err != nil || job.TakenDown || job.Visibility != VisibilityPrivate {
+		t.Fatalf("%+v %v", job, err)
+	}
+	if err := publish(t, s, "j-again"); err != nil {
+		t.Fatalf("publish after restore: %v", err)
+	}
+	if _, err := s.Restore(ctx, "j-again"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second restore: %v", err)
 	}
 }

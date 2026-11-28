@@ -195,6 +195,8 @@ func TestUploadIssuesOwnerAndQueuesJob(t *testing.T) {
 func TestSecondUploadReusesOwnerAndQueuesBehind(t *testing.T) {
 	f := newFixture(t)
 	first := f.upload(t, "")
+	arrival := time.Now().Add(time.Second)
+	f.api.Now = func() time.Time { return arrival }
 	second := f.upload(t, first.OwnerToken)
 	if second.OwnerToken != "" {
 		t.Fatalf("token reissued: %+v", second)
@@ -488,7 +490,7 @@ func TestReportsAndTakedown(t *testing.T) {
 	if err != nil || len(reports) != 1 || reports[0].Reason != "this exposes my company secrets" {
 		t.Fatalf("%+v %v", reports, err)
 	}
-	if err := f.api.Store.Takedown(context.Background(), created.JobID); err != nil {
+	if _, err := f.api.Store.Takedown(context.Background(), created.JobID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if resp, _ := f.do(t, http.MethodGet, path, "", "", nil); resp.StatusCode != http.StatusNotFound {

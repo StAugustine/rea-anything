@@ -233,8 +233,9 @@ func (s *Store) CreateJob(ctx context.Context, j Job, sealedKey []byte) (err err
 		}
 	}()
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO jobs (id, upload_id, owner, status, visibility, key_source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		j.ID, j.UploadID, j.Owner, StatusQueued, VisibilityPrivate, source, millis(j.CreatedAt)); err != nil {
+		`INSERT INTO jobs (id, upload_id, owner, status, visibility, key_source, created_at, taken_down) VALUES (?, ?, ?, ?, ?, ?, ?,
+		 EXISTS (SELECT 1 FROM takedowns t JOIN uploads u ON u.sha256 = t.sha256 WHERE u.id = ?))`,
+		j.ID, j.UploadID, j.Owner, StatusQueued, VisibilityPrivate, source, millis(j.CreatedAt), j.UploadID); err != nil {
 		return fmt.Errorf("create job: %w", err)
 	}
 	if sealedKey != nil {
@@ -534,9 +535,58 @@ func (s *Store) DeleteUpload(ctx context.Context, id string) error {
 	return expectOneRow(result, err, "delete upload", ErrNotFound)
 }
 
-func (s *Store) Takedown(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE jobs SET visibility = ?, taken_down = 1 WHERE id = ?`, VisibilityPrivate, id)
-	return expectOneRow(result, err, "take down job", ErrNotFound)
+const sameSampleJobs = `upload_id IN (SELECT id FROM uploads WHERE sha256 = ?)`
+
+func (s *Store) inTx(ctx context.Context, action string, work func(tx *sql.Tx) error) (err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+	if err := work(tx); err != nil {
+		return errors.Join(fmt.Errorf("%s: %w", action, err), tx.Rollback())
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+	return nil
+}
+
+func (s *Store) Takedown(ctx context.Context, id string, now time.Time) (sha256 string, err error) {
+	err = s.inTx(ctx, "take down job", func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT u.sha256 FROM jobs j JOIN uploads u ON u.id = j.upload_id WHERE j.id = ?`, id).Scan(&sha256)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO takedowns (sha256, job_id, created_at) VALUES (?, ?, ?) ON CONFLICT (sha256) DO NOTHING`, sha256, id, millis(now)); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE jobs SET visibility = ?, taken_down = 1 WHERE `+sameSampleJobs, VisibilityPrivate, sha256)
+		return err
+	})
+	return sha256, err
+}
+
+func (s *Store) Restore(ctx context.Context, id string) (sha256 string, err error) {
+	err = s.inTx(ctx, "restore job", func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx,
+			`SELECT sha256 FROM takedowns WHERE job_id = ? OR sha256 = (SELECT u.sha256 FROM jobs j JOIN uploads u ON u.id = j.upload_id WHERE j.id = ?)`,
+			id, id).Scan(&sha256)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM takedowns WHERE sha256 = ?`, sha256); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE jobs SET taken_down = 0 WHERE `+sameSampleJobs, sha256)
+		return err
+	})
+	return sha256, err
 }
 
 func (s *Store) AddReport(ctx context.Context, jobID, reason string, at time.Time) error {

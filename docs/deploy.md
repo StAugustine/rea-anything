@@ -125,7 +125,7 @@
 3. api 取真实客户端 IP（现在 IP 限流是全站共用一个额度，见上）。
 4. 费用总额改成可重置的周期额度。
 5. 分享图字体本地化。
-6. 举报的"已处理"状态与撤销下架命令（见 `docs/legal/report-process.md`）。
+6. 举报的"已处理"状态（撤销下架已有 `server restore`；举报改走 GitHub Issues 后这一项随 M8 取消）。
 7. 条款、隐私政策、举报流程页面（草案在 `docs/legal/`，现有 `/terms` 页是更早的简版）。
 8. BYOK 在真实环境跑一次（目前只有单元测试）。
 9. 在目标 Linux 机器上以 runsc 跑通 `tools/e2e.sh`。

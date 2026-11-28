@@ -61,6 +61,12 @@ CREATE INDEX IF NOT EXISTS rate_events_lookup ON rate_events (subject, at);
 CREATE INDEX IF NOT EXISTS jobs_public ON jobs (finished_at) WHERE visibility = 'public';
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs (owner, created_at);
 
+CREATE TABLE IF NOT EXISTS takedowns (
+	sha256 TEXT PRIMARY KEY,
+	job_id TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS reports (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	job_id TEXT NOT NULL REFERENCES jobs (id),
