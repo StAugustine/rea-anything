@@ -88,3 +88,154 @@ func TestKnownLiteralsAreAlwaysRemoved(t *testing.T) {
 		t.Fatalf("%q count %d", got, count)
 	}
 }
+
+type ruleCase struct {
+	kind     string
+	leaks    []string
+	harmless []string
+}
+
+func TestRegionalAndCloudRules(t *testing.T) {
+	slackHook := "https://hooks.slack.com/" + "services/T00000000/B00000000/" + strings.Repeat("x", 24)
+	cases := []ruleCase{
+		{
+			kind: "phone",
+			leaks: []string{
+				"客服电话 13812345678，工作日接听",
+				"tel:+8613912345678",
+				"callback to +86 186-1234-5678 on failure",
+				"mobile=8615012345678;",
+				"contact 199 1234 5678",
+			},
+			harmless: []string{
+				"timestamp 1700000000000 ms",
+				"versionCode 12345678901",
+				"build 138123456789",
+				"offset 0x13812345678a",
+				"sha1 a13812345678b2c4",
+				"区号 010-12345678",
+			},
+		},
+		{
+			kind: "resident-id",
+			leaks: []string{
+				"身份证号 11010519491231002X 已实名",
+				`{"idCard":"11010519491231002x"}`,
+			},
+			harmless: []string{
+				"校验位不对的 110105194912310021",
+				"订单号 110105194913310028",
+				"serial 1101051949123100299",
+				"hash 911010519491231002Xf",
+			},
+		},
+		{
+			kind: "aliyun-key",
+			leaks: []string{
+				"OSS client uses " + "LTAI" + "5tAbCdEfGhIjKlMnOpQrSt",
+				"accessKeyId: " + "LTAI" + "abcdEFGH1234",
+			},
+			harmless: []string{
+				"class LTAIHelper",
+				"prefix LTAI is used by Alibaba Cloud",
+				"field mLTAI5tAbCdEfGhIjKlMnOpQrSt",
+			},
+		},
+		{
+			kind: "tencent-key",
+			leaks: []string{
+				"COS SecretId " + "AKID" + "z8krbsJ5yKBZQpn74WFkmLPx3EXAMPLE",
+			},
+			harmless: []string{
+				"enum AKID_TYPE",
+				"the AKID prefix marks a Tencent Cloud SecretId",
+			},
+		},
+		{
+			kind: "aws-key",
+			leaks: []string{
+				"temporary " + "ASIA" + "IOSFODNN7EXAMPLE",
+				"bedrock " + "ABIA" + "IOSFODNN7EXAMPLE",
+			},
+			harmless: []string{
+				"constant AKIAEXAMPLE",
+				"region ASIA_PACIFIC_SOUTHEAST_1",
+				"lowercase akiaiosfodnn7example",
+			},
+		},
+		{
+			kind: "github-token",
+			leaks: []string{
+				"gho_" + strings.Repeat("a1B2", 9),
+				"github_pat_" + strings.Repeat("a1B2_", 8),
+			},
+			harmless: []string{
+				"ghp_short",
+				"uses the github_pat_ prefix",
+			},
+		},
+		{
+			kind: "slack-token",
+			leaks: []string{
+				"xoxp-" + "123456789012-123456789012-abcdef",
+				"xapp-" + "1-A0123456789-1234567890123-abcdef",
+			},
+			harmless: []string{
+				"xoxb- is the bot token prefix",
+				"package com.xapp.reader",
+			},
+		},
+		{
+			kind: "slack-webhook",
+			leaks: []string{
+				"posts crashes to " + slackHook,
+			},
+			harmless: []string{
+				"see https://hooks.slack.com/ for incoming webhooks",
+				"https://api.slack.com/messaging/webhooks",
+			},
+		},
+	}
+	redactor := New()
+	for _, tc := range cases {
+		for _, leak := range tc.leaks {
+			got, count := redactor.Text(leak)
+			if count != 1 || !strings.Contains(got, "[redacted:"+tc.kind+"]") {
+				t.Errorf("%s: %q became %q (count %d)", tc.kind, leak, got, count)
+			}
+		}
+		for _, text := range tc.harmless {
+			if got, count := redactor.Text(text); got != text || count != 0 {
+				t.Errorf("%s: harmless %q became %q (count %d)", tc.kind, text, got, count)
+			}
+		}
+	}
+}
+
+func TestCloudSecretsAreCaughtByTheirFieldNames(t *testing.T) {
+	inputs := map[string]string{
+		`accessKeySecret = "` + strings.Repeat("Zq9", 10) + `"`:             strings.Repeat("Zq9", 10),
+		`"SecretKey": "` + strings.Repeat("Hw7", 11) + `"`:                  strings.Repeat("Hw7", 11),
+		`aws_secret_access_key=` + strings.Repeat("wJalrXUtnFEMI", 3) + `x`: strings.Repeat("wJalrXUtnFEMI", 3),
+	}
+	redactor := New()
+	for input, secret := range inputs {
+		if got, count := redactor.Text(input); count == 0 || strings.Contains(got, secret) {
+			t.Errorf("%q became %q (count %d)", input, got, count)
+		}
+	}
+}
+
+func TestOneSecretIsRedactedOnce(t *testing.T) {
+	inputs := map[string]string{
+		"api_key: " + "AKIA" + "IOSFODNN7EXAMPLE":               "api_key: [redacted:aws-key]",
+		`"token": "` + "ghp_" + strings.Repeat("a1B2", 9) + `"`: `"token": "[redacted:github-token]"`,
+		"password=[redacted:platform-secret] next":              "password=[redacted:platform-secret] next",
+	}
+	redactor := New()
+	for input, want := range inputs {
+		if got, count := redactor.Text(input); got != want || count > 1 {
+			t.Errorf("%q became %q (count %d), want %q", input, got, count, want)
+		}
+	}
+}
