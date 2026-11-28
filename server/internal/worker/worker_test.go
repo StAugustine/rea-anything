@@ -211,7 +211,7 @@ func TestTimeout(t *testing.T) {
 	box := &fakeSandbox{lines: []string{stepEvent}, block: true}
 	h := newHarness(t, box)
 	h.worker.RunLimits.Timeout = 150 * time.Millisecond
-	job := h.runOne(t, "j1")
+	job := h.runKind(t, "j1", "jar", 100)
 	if job.Status != dshrun.StatusTimeout || job.Steps != 1 {
 		t.Fatalf("%+v", job)
 	}
@@ -551,7 +551,7 @@ func TestTimeoutKeepsWhatWasFoundAndSaysWhy(t *testing.T) {
 	box := &fakeSandbox{lines: []string{call("a", goodInput), result("a", "completed"), stepEvent}, block: true}
 	h := newHarness(t, box)
 	h.worker.RunLimits.Timeout = 150 * time.Millisecond
-	job := h.runOne(t, "j1")
+	job := h.runKind(t, "j1", "jar", 100)
 	if job.Status != dshrun.StatusTimeout || !strings.Contains(job.Error, "exceeded") {
 		t.Fatalf("%+v", job)
 	}

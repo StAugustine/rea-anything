@@ -180,8 +180,14 @@ func TestNativeProgramsGetMoreTimeAndMemoryAsTheyGrow(t *testing.T) {
 		}
 	}
 	apk, _ := For("apk")
-	if timeout, memory := apk.Budget(50 << 20); timeout != 0 || memory != 0 {
-		t.Fatalf("apk has no tiers and uses the worker defaults: %s %d", timeout, memory)
+	for size, want := range map[int64]time.Duration{1 << 20: 10 * time.Minute, 4 << 20: 10 * time.Minute, 17 << 20: 20 * time.Minute, 90 << 20: 30 * time.Minute} {
+		if timeout, memory := apk.Budget(size); timeout != want || memory != 0 {
+			t.Errorf("apk of %d bytes: %s and %d bytes of memory", size, timeout, memory)
+		}
+	}
+	jar, _ := For("jar")
+	if timeout, memory := jar.Budget(50 << 20); timeout != 0 || memory != 0 {
+		t.Fatalf("jar has no tiers and uses the worker defaults: %s %d", timeout, memory)
 	}
 }
 

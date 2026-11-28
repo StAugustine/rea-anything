@@ -26,6 +26,12 @@ var nativeTiers = []Tier{
 	{UpToBytes: 1 << 62, Timeout: 60 * time.Minute, MemoryBytes: 6 * gigabyte},
 }
 
+var androidTiers = []Tier{
+	{UpToBytes: 4 * megabyte, Timeout: 10 * time.Minute},
+	{UpToBytes: 40 * megabyte, Timeout: 20 * time.Minute},
+	{UpToBytes: 1 << 62, Timeout: 30 * time.Minute},
+}
+
 const (
 	SampleRoot   = "/in"
 	PreparedRoot = "/tmp/prepared"
@@ -129,6 +135,7 @@ var profiles = map[filekind.Kind]Profile{
 			"inspect_android_method", "trace_android_references", "inspect_android_jni_bindings",
 		},
 		ToolFamilies: "android",
+		Tiers:        androidTiers,
 	},
 	filekind.ASAR: {
 		Kind:         filekind.ASAR,
