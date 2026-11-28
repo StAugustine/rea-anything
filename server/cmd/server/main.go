@@ -34,6 +34,7 @@ const (
 	staleJobReason    = "worker restarted while the job was running"
 	sweepInterval     = time.Minute
 	defaultMaxUpload  = 100 << 20
+	defaultMinFree    = 2 << 30
 	defaultUploadTTL  = 24 * time.Hour
 	pricingTimeout    = 30 * time.Second
 	keyVariable       = "ZENMUX_API_KEY"
@@ -125,6 +126,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	uploadDir := flags.String("uploads", "data/uploads", "private directory for uploaded files")
 	maxUpload := flags.Int64("max-upload-bytes", defaultMaxUpload, "largest accepted upload")
 	uploadTTL := flags.Duration("upload-ttl", defaultUploadTTL, "how long an uploaded file is kept")
+	minFree := flags.Int64("min-free-bytes", defaultMinFree, "free space that must remain on the upload disk after the largest possible upload; 0 turns the check off")
 	limits := queue.DefaultLimits()
 	flags.IntVar(&limits.MaxQueued, "max-queued", limits.MaxQueued, "most jobs waiting at once")
 	flags.IntVar(&limits.OwnerActive, "owner-active", limits.OwnerActive, "platform-key jobs one owner may have queued or running")
@@ -154,6 +156,9 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	if *maxUpload <= 0 || *uploadTTL <= 0 {
 		return errors.New("max-upload-bytes and upload-ttl must be positive")
 	}
+	if *minFree < 0 {
+		return errors.New("min-free-bytes must not be negative")
+	}
 	db, err := store.Open(ctx, *dbPath)
 	if err != nil {
 		return err
@@ -164,8 +169,11 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	logger := log.New(stderr, "", log.LstdFlags)
 	api := &httpapi.API{
-		Store:   db,
-		Uploads: &upload.Service{Store: db, Dir: *uploadDir, MaxBytes: *maxUpload, Accept: accepted, TTL: *uploadTTL, Now: time.Now},
+		Store: db,
+		Uploads: &upload.Service{
+			Store: db, Dir: *uploadDir, MaxBytes: *maxUpload, Accept: accepted, TTL: *uploadTTL, Now: time.Now,
+			MinFreeBytes: *minFree, FreeBytes: upload.FreeBytesOnDisk,
+		},
 		Log:     logger,
 		Now:     time.Now,
 		Events:  httpapi.DefaultEventSettings(),

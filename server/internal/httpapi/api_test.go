@@ -646,6 +646,24 @@ func (f *fixture) formats(t *testing.T) map[string]string {
 	return levels
 }
 
+func TestUploadIsRefusedWhenTheDiskIsNearlyFull(t *testing.T) {
+	f := newFixture(t)
+	f.api.Uploads.MinFreeBytes = 1 << 30
+	f.api.Uploads.FreeBytes = func(string) (int64, error) { return 1 << 20, nil }
+	resp, data := f.post(t, "", "file", "app.apk", apk(t))
+	var body errorView
+	if err := json.Unmarshal(data, &body); err != nil || resp.StatusCode != http.StatusInsufficientStorage || !strings.Contains(body.Error, "storage is nearly full") || resp.RetryAfter == "" {
+		t.Fatalf("%d %s %v", resp.StatusCode, data, err)
+	}
+	if strings.Contains(string(data), "bytes") || f.stored(t) != 0 {
+		t.Fatalf("the reply must not describe the disk, and nothing may be stored: %s", data)
+	}
+	f.api.Uploads.FreeBytes = func(string) (int64, error) { return 1 << 40, nil }
+	if resp, data := f.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("with room again: %d %s", resp.StatusCode, data)
+	}
+}
+
 func TestInstallersAreNotAnalyzedAsTheProgramsTheyWrap(t *testing.T) {
 	f := newFixture(t)
 	f.api.Uploads.Accept = filekind.NewSet(filekind.PE)

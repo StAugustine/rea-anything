@@ -29,6 +29,7 @@ var (
 	ErrTooLarge        = errors.New("upload exceeds the size limit")
 	ErrEmpty           = errors.New("upload is empty")
 	ErrUnsupportedType = errors.New("unsupported file type")
+	ErrStorageFull     = errors.New("storage is too full to accept an upload")
 )
 
 type Service struct {
@@ -38,6 +39,23 @@ type Service struct {
 	Accept   filekind.Set
 	TTL      time.Duration
 	Now      func() time.Time
+
+	MinFreeBytes int64
+	FreeBytes    func(dir string) (int64, error)
+}
+
+func (s *Service) roomFor(incoming int64) error {
+	if s.MinFreeBytes <= 0 || s.FreeBytes == nil {
+		return nil
+	}
+	free, err := s.FreeBytes(s.Dir)
+	if err != nil {
+		return fmt.Errorf("measure free space: %w", err)
+	}
+	if free-incoming < s.MinFreeBytes {
+		return fmt.Errorf("%w: %d bytes free, %d must stay free after an upload of up to %d", ErrStorageFull, free, s.MinFreeBytes, incoming)
+	}
+	return nil
 }
 
 func NewID() (string, error) {
@@ -99,6 +117,9 @@ func (s *Service) accepted(path string) (filekind.Kind, error) {
 func (s *Service) spool(body io.Reader) (path, digest string, size int64, err error) {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return "", "", 0, fmt.Errorf("prepare storage: %w", err)
+	}
+	if err := s.roomFor(s.MaxBytes); err != nil {
+		return "", "", 0, err
 	}
 	file, err := os.CreateTemp(s.Dir, "incoming-*")
 	if err != nil {

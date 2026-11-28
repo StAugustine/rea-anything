@@ -120,6 +120,8 @@ func (a *API) fail(w http.ResponseWriter, status int, message string) {
 	a.respond(w, status, errorView{Error: message})
 }
 
+const storageRetrySeconds = "900"
+
 func filePart(r *http.Request) (*multipart.Part, error) {
 	reader, err := r.MultipartReader()
 	if err != nil {
@@ -146,6 +148,10 @@ func (a *API) uploadFailure(w http.ResponseWriter, err error) {
 		a.unsupported(w, rejected)
 	case errors.Is(err, upload.ErrEmpty):
 		a.fail(w, http.StatusBadRequest, "file is empty")
+	case errors.Is(err, upload.ErrStorageFull):
+		a.Log.Printf("upload refused: %v", err)
+		w.Header().Set("Retry-After", storageRetrySeconds)
+		a.fail(w, http.StatusInsufficientStorage, "storage is nearly full; try again later")
 	default:
 		a.Log.Printf("upload failed: %v", err)
 		a.fail(w, http.StatusInternalServerError, "upload could not be stored")

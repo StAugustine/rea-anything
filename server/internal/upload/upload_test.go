@@ -7,8 +7,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -246,5 +248,92 @@ func TestRejectionSaysWhetherTheTypeWasRecognized(t *testing.T) {
 	got, err := s.Receive(context.Background(), "o", "tool.apk", bytes.NewReader(elf))
 	if err != nil || got.Kind != string(filekind.ELF) {
 		t.Fatalf("an accepted kind is stored under what it is, not what it is named: %+v %v", got, err)
+	}
+}
+
+type endless struct {
+	left int64
+}
+
+func (e *endless) Read(p []byte) (int, error) {
+	if e.left == 0 {
+		return 0, io.EOF
+	}
+	n := int64(len(p))
+	if n > e.left {
+		n = e.left
+	}
+	clear(p[:n])
+	e.left -= n
+	return int(n), nil
+}
+
+func TestStorageWatermarkRefusesBeforeAnythingIsWritten(t *testing.T) {
+	s, _ := newService(t)
+	s.MaxBytes, s.MinFreeBytes = 1<<20, 10<<20
+	free := int64(0)
+	s.FreeBytes = func(dir string) (int64, error) {
+		if dir != s.Dir {
+			t.Errorf("measured %q, uploads go to %q", dir, s.Dir)
+		}
+		return free, nil
+	}
+	for name, tc := range map[string]struct {
+		free int64
+		full bool
+	}{
+		"exactly enough":   {11 << 20, false},
+		"one byte short":   {11<<20 - 1, true},
+		"nothing free":     {0, true},
+		"plenty":           {1 << 40, false},
+		"less than a file": {1 << 19, true},
+	} {
+		free = tc.free
+		_, err := s.Receive(context.Background(), "o", "a.apk", bytes.NewReader(fakeAPK(t)))
+		if errors.Is(err, ErrStorageFull) != tc.full || (!tc.full && err != nil) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	entries, err := os.ReadDir(s.Dir)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("only the two accepted uploads may be on disk: %d %v", len(entries), err)
+	}
+	s.FreeBytes = func(string) (int64, error) { return 0, errors.New("statfs broke") }
+	if _, err := s.Receive(context.Background(), "o", "a.apk", bytes.NewReader(fakeAPK(t))); err == nil || errors.Is(err, ErrStorageFull) {
+		t.Fatalf("an unreadable disk must refuse the upload as a server fault: %v", err)
+	}
+	s.MinFreeBytes = 0
+	if _, err := s.Receive(context.Background(), "o", "a.apk", bytes.NewReader(fakeAPK(t))); err != nil {
+		t.Fatalf("a watermark of zero turns the check off: %v", err)
+	}
+}
+
+func TestFreeSpaceIsReadFromTheRealDisk(t *testing.T) {
+	free, err := FreeBytesOnDisk(t.TempDir())
+	if err != nil || free <= 0 {
+		t.Fatalf("%d %v", free, err)
+	}
+	if _, err := FreeBytesOnDisk(filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Fatal("a directory that does not exist has no free space to report")
+	}
+}
+
+func TestLargeUploadIsStreamedToDiskNotHeldInMemory(t *testing.T) {
+	s, _ := newService(t)
+	const size = 256 << 20
+	s.MaxBytes = size
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	_, err := s.Receive(context.Background(), "o", "big.bin", &endless{left: size})
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, ErrUnsupportedType) {
+		t.Fatalf("256 MB of zeros is received in full and then declined by type: %v", err)
+	}
+	if grown := int64(after.TotalAlloc - before.TotalAlloc); grown > 16<<20 {
+		t.Fatalf("receiving %d bytes allocated %d", int64(size), grown)
+	}
+	if entries, err := os.ReadDir(s.Dir); err != nil || len(entries) != 0 {
+		t.Fatalf("a declined upload was left on disk: %d %v", len(entries), err)
 	}
 }

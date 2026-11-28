@@ -102,6 +102,8 @@ export function uploadErrorText(error: unknown): string {
       return "今天的免费额度用完了，可以换成自己的密钥，或者明天再来。";
     case 503:
       return "排队的人太多了，过一会儿再试。";
+    case 507:
+      return "服务器的存储空间快满了，暂时收不了新文件，过一会儿再试。";
     case 400:
       return error.message.includes("key") ? "这把密钥的格式不对，或者服务器没有开启自带密钥。" : "这个文件读不了，换一个试试。";
     default:

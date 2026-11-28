@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { uploadErrorText, uploadFile } from "./api";
+import { ApiError, uploadErrorText, uploadFile } from "./api";
 import { kindName, unsupportedText } from "./format";
 
 afterEach(() => {
@@ -41,6 +41,12 @@ describe("unsupportedText", () => {
     const msi = unsupportedText("msi", ["pe", "zip"]);
     expect(msi).toContain("Windows 安装包（MSI）");
     expect(msi).toContain("msiexec /a");
+  });
+
+  it("tells the uploader when the server has no room, without blaming the file", () => {
+    const text = uploadErrorText(new ApiError(507, "storage is nearly full; try again later"));
+    expect(text).toContain("存储空间快满了");
+    expect(text).not.toContain("文件太大");
   });
 
   it("says so when the type is unknown", () => {
