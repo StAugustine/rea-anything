@@ -45,6 +45,7 @@ services:
       - -ip-hourly=${REA_IP_HOURLY:-10}
       - -max-upload-bytes=${REA_MAX_UPLOAD_BYTES:-524288000}
       - -min-free-bytes=${REA_MIN_FREE_BYTES:-2147483648}
+      - -worker-lanes=${REA_CONCURRENCY:-1}
     environment:
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}
     volumes: ["${REA_DATA_DIR:?set REA_DATA_DIR to an absolute host path}:/data"]

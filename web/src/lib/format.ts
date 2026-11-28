@@ -239,3 +239,11 @@ export function reportLimitations(status: JobStatus, declared: readonly Limitati
   }
   return limitations;
 }
+
+export function waitText(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "";
+  if (seconds < 90) return "大约还要等 1 分钟";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `大约还要等 ${minutes} 分钟`;
+  return `大约还要等 ${Math.round(minutes / 6) / 10} 小时`;
+}

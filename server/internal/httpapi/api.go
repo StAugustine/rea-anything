@@ -35,6 +35,7 @@ type API struct {
 
 	TrustedIPHeader string
 	TrustedProxies  []netip.Prefix
+	WorkerLanes     int
 }
 
 type uploadView struct {
@@ -68,6 +69,7 @@ type jobView struct {
 	Status        string          `json:"status"`
 	Visibility    string          `json:"visibility"`
 	QueuePosition int             `json:"queue_position"`
+	WaitSeconds   int             `json:"wait_seconds"`
 	Error         string          `json:"error,omitempty"`
 	Report        string          `json:"report,omitempty"`
 	Steps         int             `json:"steps"`
@@ -346,7 +348,7 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 	}
 	a.respond(w, http.StatusOK, jobView{
 		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,
-		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position,
+		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position, WaitSeconds: a.expectedWait(r.Context(), position),
 		Error: job.Error, Report: job.Report, Steps: job.Steps, SpentUSD: job.SpentUSD,
 		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: findings,
 		Redactions: job.Redactions, Overview: json.RawMessage(job.Overview),

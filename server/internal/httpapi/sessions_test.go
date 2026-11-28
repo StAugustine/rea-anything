@@ -2,11 +2,14 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"rea-anything/server/internal/store"
 	"strings"
 	"testing"
+	"time"
 )
 
 func (f *fixture) part(t *testing.T, token, id string, offset int, data []byte) (reply, sessionView) {
@@ -144,5 +147,45 @@ func TestUploadSessionsAreAdmittedAndBoundedLikeUploads(t *testing.T) {
 	}
 	if resp, _ := limited.begin(t, "", "a.apk", 500); resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("starting sessions counts against the hourly limit, or parts would be free storage: %d", resp.StatusCode)
+	}
+}
+
+func TestQueuedJobIsToldRoughlyHowLongItWillWait(t *testing.T) {
+	f := newFixture(t)
+	first := f.upload(t, "")
+	waitOf := func(token, id string) (int, int) {
+		_, data := f.do(t, http.MethodGet, "/api/jobs/"+id, token, "", nil)
+		var job struct {
+			QueuePosition int `json:"queue_position"`
+			WaitSeconds   int `json:"wait_seconds"`
+		}
+		if err := json.Unmarshal(data, &job); err != nil {
+			t.Fatal(err)
+		}
+		return job.QueuePosition, job.WaitSeconds
+	}
+	if position, wait := waitOf(first.OwnerToken, first.JobID); position != 1 || wait != 0 {
+		t.Fatalf("with no history there is nothing to estimate from: %d %d", position, wait)
+	}
+	started := time.Now()
+	if _, err := f.api.Store.ClaimNextJob(context.Background(), started); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.FinishJob(context.Background(), first.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, started.Add(100*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, wait := waitOf(first.OwnerToken, first.JobID); wait != 0 {
+		t.Fatalf("a finished job is not waiting: %d", wait)
+	}
+	second, third, fourth := f.upload(t, ""), f.upload(t, ""), f.upload(t, "")
+	_, head := waitOf(second.OwnerToken, second.JobID)
+	positionThird, waitThird := waitOf(third.OwnerToken, third.JobID)
+	positionFourth, waitFourth := waitOf(fourth.OwnerToken, fourth.JobID)
+	if head != 0 || positionThird != 2 || positionFourth != 3 || waitThird != 120 || waitFourth != 210 {
+		t.Fatalf("head %d, third %d at %d, fourth %d at %d", head, waitThird, positionThird, waitFourth, positionFourth)
+	}
+	f.api.WorkerLanes = 2
+	if _, halved := waitOf(fourth.OwnerToken, fourth.JobID); halved >= waitFourth {
+		t.Fatalf("two lanes must shorten the estimate: %d then %d", waitFourth, halved)
 	}
 }

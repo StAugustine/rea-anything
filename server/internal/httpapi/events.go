@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -24,6 +25,7 @@ func DefaultEventSettings() EventSettings {
 type statusEvent struct {
 	Status        string  `json:"status"`
 	QueuePosition int     `json:"queue_position"`
+	WaitSeconds   int     `json:"wait_seconds"`
 	Steps         int     `json:"steps"`
 	SpentUSD      float64 `json:"spent_usd"`
 	Error         string  `json:"error,omitempty"`
@@ -80,7 +82,7 @@ func (a *API) snapshot(ctx context.Context, id string) (statusEvent, error) {
 	if err != nil {
 		return statusEvent{}, err
 	}
-	return statusEvent{Status: job.Status, QueuePosition: position, Steps: job.Steps, SpentUSD: job.SpentUSD, Error: job.Error}, nil
+	return statusEvent{Status: job.Status, QueuePosition: position, WaitSeconds: a.expectedWait(ctx, position), Steps: job.Steps, SpentUSD: job.SpentUSD, Error: job.Error}, nil
 }
 
 func (a *API) pump(ctx context.Context, stream *eventStream, jobID string, lastSeq int) error {
@@ -155,4 +157,31 @@ func (a *API) streamJob(w http.ResponseWriter, r *http.Request) {
 	if err := a.pump(ctx, &eventStream{w: w, flusher: flusher}, job.ID, resumeFrom(r)); err != nil && ctx.Err() == nil {
 		a.Log.Printf("stream job %s: %v", job.ID, err)
 	}
+}
+
+const (
+	recentRuns        = 20
+	waitRoundingSecs  = 30
+	runningJobPortion = 0.5
+)
+
+func (a *API) expectedWait(ctx context.Context, position int) int {
+	if position <= 0 {
+		return 0
+	}
+	typical, err := a.Store.TypicalRunSeconds(ctx, recentRuns)
+	if err != nil || typical <= 0 {
+		return 0
+	}
+	running, err := a.Store.RunningJobs(ctx)
+	if err != nil {
+		return 0
+	}
+	lanes := max(a.WorkerLanes, 1)
+	ahead := float64(position-1) + runningJobPortion*float64(min(running, lanes))
+	if ahead == 0 {
+		return 0
+	}
+	seconds := ahead * typical / float64(lanes)
+	return int(math.Ceil(seconds/waitRoundingSecs)) * waitRoundingSecs
 }

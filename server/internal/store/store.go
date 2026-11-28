@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -368,6 +369,37 @@ func (s *Store) FailRunningJobs(ctx context.Context, reason string, now time.Tim
 		return 0, fmt.Errorf("fail running jobs: %w", err)
 	}
 	return result.RowsAffected()
+}
+
+func (s *Store) TypicalRunSeconds(ctx context.Context, recent int) (seconds float64, err error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT finished_at - started_at FROM jobs WHERE status = ? AND started_at IS NOT NULL AND finished_at IS NOT NULL AND finished_at >= started_at
+		 ORDER BY finished_at DESC LIMIT ?`, StatusCompleted, recent)
+	if err != nil {
+		return 0, fmt.Errorf("recent run times: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	var durations []int64
+	for rows.Next() {
+		var millisTaken int64
+		if err := rows.Scan(&millisTaken); err != nil {
+			return 0, fmt.Errorf("read run time: %w", err)
+		}
+		durations = append(durations, millisTaken)
+	}
+	if err := rows.Err(); err != nil || len(durations) == 0 {
+		return 0, err
+	}
+	sort.Slice(durations, func(a, b int) bool { return durations[a] < durations[b] })
+	return float64(durations[len(durations)/2]) / 1000, nil
+}
+
+func (s *Store) RunningJobs(ctx context.Context) (int, error) {
+	var running int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM jobs WHERE status = ?`, StatusRunning).Scan(&running); err != nil {
+		return 0, fmt.Errorf("count running jobs: %w", err)
+	}
+	return running, nil
 }
 
 func (s *Store) QueuePosition(ctx context.Context, id string) (int, error) {

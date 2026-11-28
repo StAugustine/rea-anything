@@ -86,6 +86,7 @@ export interface Job {
   status: JobStatus;
   visibility: Visibility;
   queue_position: number;
+  wait_seconds?: number;
   error?: string;
   report?: string;
   steps: number;
@@ -114,6 +115,7 @@ export interface Listing {
 export interface StatusEvent {
   status: JobStatus;
   queue_position: number;
+  wait_seconds?: number;
   steps: number;
   spent_usd: number;
   error?: string;

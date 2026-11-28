@@ -6,12 +6,17 @@ function finding(seq: number, category: Finding["category"]): Finding {
   return { seq, category, label: `f${seq}`, summary: "s", evidence: [{ source: "x" }], confidence: "observed", time: "2026-11-28T00:00:00Z" };
 }
 
-const queued: LiveState = { status: "queued", queuePosition: 2, steps: 0, findings: [] };
+const queued: LiveState = { status: "queued", queuePosition: 2, waitSeconds: 240, steps: 0, findings: [] };
 
 describe("applyLive", () => {
   it("tracks queue position, status and steps", () => {
     const running = applyLive(queued, { kind: "status", data: { status: "running", queue_position: 0, steps: 3, spent_usd: 0.01 } });
     expect(running).toMatchObject({ status: "running", queuePosition: 0, steps: 3 });
+    expect(running.waitSeconds).toBe(0);
+    const stillQueued = applyLive(queued, { kind: "status", data: { status: "queued", queue_position: 1, wait_seconds: 90, steps: 0, spent_usd: 0 } });
+    expect(stillQueued).toMatchObject({ queuePosition: 1, waitSeconds: 90 });
+    expect(parseEvent("status", '{"status":"queued","queue_position":3,"wait_seconds":"soon"}')).toMatchObject({ data: { wait_seconds: 0 } });
+    expect(parseEvent("status", '{"status":"queued","queue_position":3,"wait_seconds":-5}')).toMatchObject({ data: { wait_seconds: 0 } });
     expect(queued.status).toBe("queued");
   });
 

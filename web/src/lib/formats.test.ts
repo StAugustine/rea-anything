@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptedText, advisedKinds, describedKinds, kindName, supportLabel, supportNote } from "./format";
+import { acceptedText, advisedKinds, describedKinds, kindName, supportLabel, supportNote, waitText } from "./format";
 import { parseFormats } from "./formats";
 
 const published: Record<string, "full" | "metadata" | "unsupported"> = {
@@ -52,5 +52,17 @@ describe("acceptedText with many kinds", () => {
   it("summarizes by platform instead of listing twenty names", () => {
     const text = acceptedText(["apk", "elf", "pe", "macho", "zip", "deb", "ipa", "jar", "dotnet", "pkg"], 100 * 1024 * 1024);
     expect(text).toBe("支持 Android、iOS、Windows 程序、macOS 程序、Linux 程序 等 10 种格式，最大 100 MB");
+  });
+});
+
+describe("waitText", () => {
+  it("rounds to something a person would say and says nothing when there is no estimate", () => {
+    expect(waitText(0)).toBe("");
+    expect(waitText(-30)).toBe("");
+    expect(waitText(Number.NaN)).toBe("");
+    expect(waitText(30)).toBe("大约还要等 1 分钟");
+    expect(waitText(120)).toBe("大约还要等 2 分钟");
+    expect(waitText(1500)).toBe("大约还要等 25 分钟");
+    expect(waitText(5400)).toBe("大约还要等 1.5 小时");
   });
 });

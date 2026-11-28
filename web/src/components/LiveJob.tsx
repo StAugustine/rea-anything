@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { fetchJob } from "@/lib/api";
-import { formatBytes, initialOf, platformOf, stoppedReason } from "@/lib/format";
+import { formatBytes, initialOf, platformOf, stoppedReason, waitText } from "@/lib/format";
 import { applyLive, countGroups, initialLive, matchesFilter, parseEvent, type Filter, type LiveEvent, type LiveState } from "@/lib/live";
 import { colorOfGroup, colors, groupNames, groupOfCategory } from "@/lib/map";
 import { toMapNodes } from "@/lib/nodes";
@@ -65,7 +65,9 @@ function useLiveJob(initial: Job) {
 
 function narrationOf(live: LiveState, shownCount: number): string {
   if (live.status === "queued") {
-    return live.queuePosition > 1 ? `你排在第 ${live.queuePosition} 位。轮到你，地图就开始生长。` : "马上轮到你。地图就要开始生长。";
+    const wait = waitText(live.waitSeconds);
+    if (live.queuePosition <= 1) return wait ? `前面那个分析完就轮到你，${wait}。` : "马上轮到你。地图就要开始生长。";
+    return `你前面还有 ${live.queuePosition - 1} 个${wait ? `，${wait}` : ""}。轮到你，地图就开始生长。`;
   }
   const stopped = stoppedReason(live.status);
   if (stopped) return `${stopped}。已经找到的 ${live.findings.length} 个发现都保留着。`;
@@ -76,7 +78,10 @@ function narrationOf(live: LiveState, shownCount: number): string {
 }
 
 function pillOf(live: LiveState, paused: boolean): { text: string; done: boolean; idle: boolean } {
-  if (live.status === "queued") return { text: `排队中 · 第 ${Math.max(live.queuePosition, 1)} 位`, done: false, idle: true };
+  if (live.status === "queued") {
+    const wait = waitText(live.waitSeconds);
+    return { text: `排队中 · 第 ${Math.max(live.queuePosition, 1)} 位${wait ? ` · ${wait}` : ""}`, done: false, idle: true };
+  }
   if (live.status === "running") return { text: paused ? "已暂停跟随" : "正在读", done: false, idle: false };
   if (live.status === "completed") return { text: "完成", done: true, idle: false };
   return { text: "提前结束", done: true, idle: true };

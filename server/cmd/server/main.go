@@ -126,6 +126,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	uploadDir := flags.String("uploads", "data/uploads", "private directory for uploaded files")
 	maxUpload := flags.Int64("max-upload-bytes", defaultMaxUpload, "largest accepted upload")
 	uploadTTL := flags.Duration("upload-ttl", defaultUploadTTL, "how long an uploaded file is kept")
+	workerLanes := flags.Int("worker-lanes", 1, "how many analyses the worker runs at once; only used to estimate queue waits")
 	minFree := flags.Int64("min-free-bytes", defaultMinFree, "free space that must remain on the upload disk after the largest possible upload; 0 turns the check off")
 	limits := queue.DefaultLimits()
 	flags.IntVar(&limits.MaxQueued, "max-queued", limits.MaxQueued, "most jobs waiting at once")
@@ -174,11 +175,12 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 			Store: db, Dir: *uploadDir, MaxBytes: *maxUpload, Accept: accepted, TTL: *uploadTTL, Now: time.Now,
 			MinFreeBytes: *minFree, FreeBytes: upload.FreeBytesOnDisk,
 		},
-		Log:     logger,
-		Now:     time.Now,
-		Events:  httpapi.DefaultEventSettings(),
-		Limiter: &queue.Limiter{Store: db, Limits: limits, Now: time.Now},
-		Sealer:  sealer,
+		Log:         logger,
+		Now:         time.Now,
+		Events:      httpapi.DefaultEventSettings(),
+		Limiter:     &queue.Limiter{Store: db, Limits: limits, Now: time.Now},
+		Sealer:      sealer,
+		WorkerLanes: *workerLanes,
 
 		TrustedIPHeader: *trustedIPHeader,
 		TrustedProxies:  proxies,

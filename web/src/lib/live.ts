@@ -4,6 +4,7 @@ import type { Finding, Job, JobStatus, StatusEvent } from "./types";
 export interface LiveState {
   status: JobStatus;
   queuePosition: number;
+  waitSeconds: number;
   steps: number;
   findings: Finding[];
 }
@@ -13,12 +14,12 @@ export type LiveEvent =
   | { kind: "finding"; data: Finding };
 
 export function initialLive(job: Job): LiveState {
-  return { status: job.status, queuePosition: job.queue_position, steps: job.steps, findings: job.findings };
+  return { status: job.status, queuePosition: job.queue_position, waitSeconds: job.wait_seconds ?? 0, steps: job.steps, findings: job.findings };
 }
 
 export function applyLive(state: LiveState, event: LiveEvent): LiveState {
   if (event.kind === "status") {
-    return { ...state, status: event.data.status, queuePosition: event.data.queue_position, steps: event.data.steps };
+    return { ...state, status: event.data.status, queuePosition: event.data.queue_position, waitSeconds: event.data.wait_seconds ?? 0, steps: event.data.steps };
   }
   if (state.findings.some((item) => item.seq === event.data.seq)) return state;
   const findings = [...state.findings, event.data].sort((a, b) => a.seq - b.seq);
@@ -32,7 +33,8 @@ export function parseEvent(kind: "status" | "finding", raw: string): LiveEvent |
     if (kind === "status") {
       const candidate = data as Partial<StatusEvent>;
       if (typeof candidate.status !== "string" || typeof candidate.queue_position !== "number") return undefined;
-      return { kind, data: { status: candidate.status, queue_position: candidate.queue_position, steps: candidate.steps ?? 0, spent_usd: candidate.spent_usd ?? 0 } };
+      const wait = typeof candidate.wait_seconds === "number" && candidate.wait_seconds > 0 ? candidate.wait_seconds : 0;
+      return { kind, data: { status: candidate.status, queue_position: candidate.queue_position, wait_seconds: wait, steps: candidate.steps ?? 0, spent_usd: candidate.spent_usd ?? 0 } };
     }
     const candidate = data as Partial<Finding>;
     if (typeof candidate.seq !== "number" || typeof candidate.label !== "string" || typeof candidate.category !== "string" || !Array.isArray(candidate.evidence)) {
