@@ -12,6 +12,7 @@ import (
 
 var (
 	allowLine    = regexp.MustCompile(`(?m)^\s*- -allow\n\s*- (\S+)$`)
+	rootLine     = regexp.MustCompile(`(?m)^\s*- -path-root\n\s*- /in\n\s*- --$`)
 	familiesLine = regexp.MustCompile(`(?m)^\s*REA_MCP_TOOL_FAMILIES: (\S+)$`)
 	executing    = regexp.MustCompile(`capture|debug|launch|attach|observe|execute|adb|frida|gdb|lldb|cutter|jeb|install|update|setup|extract_firmware|annotate|export|import`)
 )
@@ -36,6 +37,9 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 		allowed := allowLine.FindSubmatch(patch)
 		if allowed == nil || string(allowed[1]) != strings.Join(p.Tools, ",") {
 			t.Errorf("%s: the image allows %q, the server expects %q", kind, allowed, strings.Join(p.Tools, ","))
+		}
+		if !rootLine.Match(patch) {
+			t.Errorf("%s: the gate does not confine path arguments to /in", kind)
 		}
 		families := familiesLine.FindSubmatch(patch)
 		if families == nil || string(families[1]) != p.ToolFamilies {

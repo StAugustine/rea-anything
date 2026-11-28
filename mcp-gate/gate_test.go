@@ -183,3 +183,86 @@ func TestRunRequiresAllowlistAndCommand(t *testing.T) {
 		t.Error("missing command accepted")
 	}
 }
+
+func confinedGate(t *testing.T) *Gate {
+	t.Helper()
+	gate := newTestGate(t)
+	if err := gate.ConfinePaths("/in"); err != nil {
+		t.Fatal(err)
+	}
+	return gate
+}
+
+func callWith(arguments string) []byte {
+	return []byte(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"inspect","arguments":` + arguments + `}}`)
+}
+
+func TestPathArgumentsMustStayInsideTheRoot(t *testing.T) {
+	gate := confinedGate(t)
+	allowed := []string{
+		`{"path":"/in/sample.apk"}`,
+		`{"path":"/in/sample.apk","class_name":"/etc/passwd","query":"../../x"}`,
+		`{"path":"/in/a/b","mapping_path":"/in/mapping.txt","library_paths":["/in/lib/a.so","/in/lib/b.so"]}`,
+		`{"pattern":"usage","detail":"summary"}`,
+		`{"roots":["/in/app"],"source":{"kind":"file","path":"/in/evidence.json"}}`,
+		`{"snapshot_path":null}`,
+		`{}`,
+	}
+	for _, arguments := range allowed {
+		if forward, reply := gate.FromClient(callWith(arguments)); forward == nil || reply != nil {
+			t.Errorf("%s was refused: %s", arguments, reply)
+		}
+	}
+	refused := []string{
+		`{"path":"/etc/passwd"}`,
+		`{"path":"/proc/self/environ"}`,
+		`{"path":"/in"}`,
+		`{"path":"/in/../etc/passwd"}`,
+		`{"path":"/in//sample.apk"}`,
+		`{"path":"/in/./sample.apk"}`,
+		`{"path":"/input/sample.apk"}`,
+		`{"path":"in/sample.apk"}`,
+		`{"path":"sample.apk"}`,
+		`{"path":""}`,
+		`{"path":"/in/a\u0000b"}`,
+		`{"path":42}`,
+		`{"path":"/in/sample.apk","mapping_path":"/home/runner/.config/x"}`,
+		`{"path":"/in/sample.apk","snapshot_path":"/tmp/snap"}`,
+		`{"path":"/in/sample.apk","output_root":"/tmp/out"}`,
+		`{"library_paths":["/in/lib/a.so","/usr/lib/libc.so"]}`,
+		`{"roots":["/"]}`,
+		`{"source":{"kind":"file","path":"/home/runner/x.json"}}`,
+		`{"items":[{"path":"/etc/shadow"}]}`,
+		`{"path":{"nested":{"path":"/etc/passwd"}}}`,
+	}
+	for _, arguments := range refused {
+		forward, reply := gate.FromClient(callWith(arguments))
+		if forward != nil || reply == nil || !strings.Contains(string(reply), "inside /in") {
+			t.Errorf("%s was forwarded: %s %s", arguments, forward, reply)
+		}
+	}
+	if forward, reply := gate.FromClient(callWith(`"not an object"`)); forward == nil || reply != nil {
+		t.Errorf("non-object arguments are the server's to reject: %s", reply)
+	}
+	if forward, reply := gate.FromClient(callWith(`{"path":`)); forward != nil && reply == nil {
+		t.Errorf("malformed call forwarded: %s", forward)
+	}
+}
+
+func TestPathsAreUnconfinedOnlyWhenNoRootIsSet(t *testing.T) {
+	if forward, _ := newTestGate(t).FromClient(callWith(`{"path":"/etc/passwd"}`)); forward == nil {
+		t.Fatal("a gate without a path root must not inspect arguments")
+	}
+	for _, root := range []string{"/", "in", "/in/", "/in/../etc", ""} {
+		if err := newTestGate(t).ConfinePaths(root); err == nil {
+			t.Errorf("root %q accepted", root)
+		}
+	}
+}
+
+func TestRunRejectsABadPathRoot(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"-allow", "inspect", "-path-root", "relative", "--", "cat"}, strings.NewReader(""), &stdout, &stderr); err == nil {
+		t.Fatal("relative path root accepted")
+	}
+}

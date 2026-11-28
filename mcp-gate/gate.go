@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"path"
+	"strings"
 	"sync"
 )
 
@@ -38,6 +40,82 @@ type Gate struct {
 	mu           sync.Mutex
 	allowed      map[string]struct{}
 	pendingLists map[string]struct{}
+	pathRoot     string
+}
+
+func (g *Gate) ConfinePaths(root string) error {
+	cleaned := path.Clean(root)
+	if !path.IsAbs(root) || cleaned != root || root == "/" {
+		return fmt.Errorf("path root %q must be a clean absolute directory other than /", root)
+	}
+	g.pathRoot = root
+	return nil
+}
+
+func namesAPath(key string) bool {
+	return key == "path" || key == "paths" || key == "root" || key == "roots" ||
+		strings.HasSuffix(key, "_path") || strings.HasSuffix(key, "_paths") || strings.HasSuffix(key, "_root") || strings.HasSuffix(key, "_roots")
+}
+
+func (g *Gate) inside(candidate string) bool {
+	return path.IsAbs(candidate) && path.Clean(candidate) == candidate && !strings.ContainsRune(candidate, 0) &&
+		strings.HasPrefix(candidate, g.pathRoot+"/")
+}
+
+func (g *Gate) pathValue(key string, value any) error {
+	switch typed := value.(type) {
+	case string:
+		if !g.inside(typed) {
+			return fmt.Errorf("argument %q must be a path inside %s", key, g.pathRoot)
+		}
+	case []any:
+		for _, item := range typed {
+			if err := g.pathValue(key, item); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		return g.confined(typed)
+	case nil:
+	default:
+		return fmt.Errorf("argument %q must be a path inside %s", key, g.pathRoot)
+	}
+	return nil
+}
+
+func (g *Gate) confined(value any) error {
+	switch typed := value.(type) {
+	case map[string]any:
+		for key, item := range typed {
+			if namesAPath(key) {
+				if err := g.pathValue(key, item); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := g.confined(item); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, item := range typed {
+			if err := g.confined(item); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (g *Gate) argumentsStayInside(raw json.RawMessage) error {
+	if g.pathRoot == "" || len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	var arguments any
+	if err := json.Unmarshal(raw, &arguments); err != nil {
+		return fmt.Errorf("arguments are not valid JSON")
+	}
+	return g.confined(arguments)
 }
 
 func NewGate(allowed []string) (*Gate, error) {
@@ -89,13 +167,17 @@ func (g *Gate) FromClient(line []byte) (forward, reply []byte) {
 		return trimmed, nil
 	case methodToolsCall:
 		var params struct {
-			Name string `json:"name"`
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
 		}
 		if err := json.Unmarshal(message.Params, &params); err != nil || params.Name == "" {
 			return nil, reject(message.ID, codeInvalidRequest, "tools/call requires a tool name")
 		}
 		if !g.permits(params.Name) {
 			return nil, reject(message.ID, codeInvalidParams, fmt.Sprintf("tool %q is not permitted", params.Name))
+		}
+		if err := g.argumentsStayInside(params.Arguments); err != nil {
+			return nil, reject(message.ID, codeInvalidParams, err.Error())
 		}
 		return trimmed, nil
 	default:

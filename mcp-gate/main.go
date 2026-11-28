@@ -73,11 +73,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("mcp-gate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	allow := flags.String("allow", "", "comma-separated tool names the client may list and call")
+	pathRoot := flags.String("path-root", "", "directory every path argument of a tool call must stay inside")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() == 0 {
-		return errors.New("usage: mcp-gate -allow a,b -- server-command [args...]")
+		return errors.New("usage: mcp-gate -allow a,b [-path-root DIR] -- server-command [args...]")
 	}
 	var names []string
 	if *allow != "" {
@@ -86,6 +87,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	gate, err := NewGate(names)
 	if err != nil {
 		return err
+	}
+	if *pathRoot != "" {
+		if err := gate.ConfinePaths(*pathRoot); err != nil {
+			return err
+		}
 	}
 	child := exec.Command(flags.Arg(0), flags.Args()[1:]...)
 	child.Stderr = stderr

@@ -71,7 +71,7 @@
 │       └── store/    # 任务与结果元数据
 ├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境；`profiles/<kind>/` 放每种类型的工具白名单与分析约定
 ├── mcp-findings/     # Go MCP server：emit_finding 工具
-├── mcp-gate/         # Go MCP 白名单代理：只放行静态分析工具，其余 tools/call 在代理处拒绝
+├── mcp-gate/         # Go MCP 白名单代理：只放行静态分析工具，其余 tools/call 在代理处拒绝；`-path-root` 把工具调用里的路径参数限制在样本目录之内
 ├── unpack/           # Go 解包工具，在沙箱内运行：zip、tar、gzip；限制总大小、单文件大小、条目数、路径深度、压缩层数；拒绝穿越、绝对路径、逃逸的链接
 ├── egress-proxy/     # Go CONNECT 代理：runner 唯一的出网路径，只放行模型 API 的 host:port
 ├── compose.yaml      # 本地整体编排：web、api、worker、socket-proxy、egress-proxy
@@ -97,7 +97,7 @@
   - 生成文件（`// Code generated ... DO NOT EDIT.`）、`next-env.d.ts`、锁文件、`node_modules/`、`vendor/` 不检查。
   - 不允许 `eslint-disable`、`@ts-ignore`、`nolint` 之类的抑制注释：遇到就修代码或调整配置。
 - 文档可用中文；代码标识符用英文。
-- **接入一种新格式**要同时改四处，测试会核对它们一致：`runner/profiles/<kind>/tools.patch.yml`（mcp-gate 白名单与 rea 工具族）、`runner/profiles/<kind>/AGENTS.md`（分析约定，必须含静态边界）、`server/internal/profile`（同一份白名单、任务、上限）、api 的 `-accept`。白名单只放静态工具；api 启动时拒绝接受没有配置的类型，worker 遇到没有配置的类型直接判失败、不起沙箱。
+- **接入一种新格式**要同时改四处，测试会核对它们一致：`runner/profiles/<kind>/tools.patch.yml`（mcp-gate 白名单、`-path-root /in` 与 rea 工具族）、`runner/profiles/<kind>/AGENTS.md`（分析约定，必须含静态边界）、`server/internal/profile`（同一份白名单、任务、上限）、api 的 `-accept`。白名单只放静态工具；api 启动时拒绝接受没有配置的类型，worker 遇到没有配置的类型直接判失败、不起沙箱。
 
 ## 质量门禁（本地）
 唯一入口 `tools/check.sh`，hook 与手动运行用同一套规则：

@@ -8,6 +8,8 @@
         args:
           - -allow
           - inspect_android_package,search_android_classes,inspect_android_class,inspect_android_method,trace_android_references,inspect_android_jni_bindings
+          - -path-root
+          - /in
           - --
           - /opt/rea/node_modules/.bin/rea
           - mcp
