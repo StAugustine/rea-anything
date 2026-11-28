@@ -72,7 +72,7 @@
 ├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境；`profiles/<kind>/` 放每种类型的工具白名单与分析约定
 ├── mcp-findings/     # Go MCP server：emit_finding 工具
 ├── mcp-gate/         # Go MCP 白名单代理：只放行静态分析工具，其余 tools/call 在代理处拒绝；`-path-root` 把工具调用里的路径参数限制在样本目录之内
-├── unpack/           # Go 准备工具，在沙箱内、模型之前运行：`-thin` 从多架构 Mach-O 取一个架构并把选择作为发现报出；解包 zip、tar、gzip、xz（xz 用 `github.com/ulikunitz/xz`，版本与校验和锁在 `unpack/go.sum`，是这个模块唯一的第三方依赖）；限制总大小、单文件大小、条目数、路径深度、压缩层数；拒绝穿越、绝对路径、逃逸的链接
+├── unpack/           # Go 准备工具，在沙箱内、模型之前运行：`-thin` 从多架构 Mach-O 取一个架构并把选择作为发现报出；解包 zip、tar、gzip、xz、zstd 与 deb（xz 用 `github.com/ulikunitz/xz`、zstd 用 `github.com/klauspost/compress`，都是纯 Go，版本与校验和锁在 `unpack/go.sum`）；deb 的包名、依赖、安装脚本由它直接生成发现；限制总大小、单文件大小、条目数、路径深度、压缩层数；拒绝穿越、绝对路径、逃逸的链接
 ├── egress-proxy/     # Go CONNECT 代理：runner 唯一的出网路径，只放行模型 API 的 host:port
 ├── compose.yaml      # 本地整体编排：web、api、worker、socket-proxy、egress-proxy
 ├── tools/e2e.sh      # 端到端验收：`tools/e2e.sh <apk>`，需要 ZENMUX_API_KEY 和已构建的 rea-runner 镜像

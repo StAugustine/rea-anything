@@ -4,7 +4,7 @@
 
 平台在一次性的沙箱里用 [rea](https://github.com/morluto/rea)（Ghidra + JADX）和 DeepSeek 模型对上传的文件做**静态分析**，发现实时出现在地图上，结果默认只有上传者能看，可以选择公开分享。
 
-仅供学习与安全研究参考。目前支持 Android APK，以及三种原生程序：Linux 的 ELF、Windows 的 PE（EXE、DLL）、macOS 的 Mach-O。也接受 zip、tar、tar.gz、tar.xz 压缩包：解开后挑出里面的主程序（目前限于上述三种原生程序）来分析。其他格式在计划中（见 [`docs/plan.md`](docs/plan.md)）。
+仅供学习与安全研究参考。目前支持 Android APK，以及三种原生程序：Linux 的 ELF、Windows 的 PE（EXE、DLL）、macOS 的 Mach-O。也接受 zip、tar、tar.gz、tar.xz 压缩包和 Debian 安装包（deb）：解开后挑出里面的主程序（目前限于上述三种原生程序）来分析。其他格式在计划中（见 [`docs/plan.md`](docs/plan.md)）。
 
 ## 合规边界
 
@@ -46,7 +46,7 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 | `REA_WEB_PORT` | 网页端口，只监听本机 | `3000` |
 | `REA_SITE_URL` | 站点对外的地址，用于分享图和举报链接 | `http://localhost:3000` |
 | `REA_REPORT_URL` | 接收举报的仓库地址；不设就不显示举报入口 | 空 |
-| `REA_ACCEPT` | 接受分析的文件类型，逗号分隔；压缩包按里面的主程序来分析 | `apk,elf,pe,macho,zip,gzip,tar,xz` |
+| `REA_ACCEPT` | 接受分析的文件类型，逗号分隔；压缩包按里面的主程序来分析 | `apk,elf,pe,macho,zip,gzip,tar,xz,deb` |
 | `REA_IP_HOURLY` | 每个来源地址每小时可上传的次数；端到端脚本会把它调高 | `10` |
 | `REA_RUN_LIMIT_USD` | 单次分析的费用上限 | `0.50` |
 | `REA_DAILY_LIMIT_USD` | 平台密钥每个 UTC 自然日的费用上限 | `2.00` |

@@ -24,6 +24,7 @@ const (
 	findingTool    = "mcp__findings__emit_finding"
 	architectureID = "prepare-architecture"
 	selectionID    = "prepare-selection"
+	packageID      = "prepare-package"
 )
 
 var (
@@ -71,6 +72,7 @@ type summary struct {
 	Directories  int      `json:"directories"`
 	SkippedLinks int      `json:"skipped_links"`
 	TotalBytes   int64    `json:"total_bytes"`
+	Package      *Package `json:"package,omitempty"`
 	Choice       Choice   `json:"choice"`
 	Prepared     *Thinned `json:"prepared,omitempty"`
 }
@@ -78,7 +80,7 @@ type summary struct {
 func summarize(manifest Manifest, choice Choice) summary {
 	return summary{
 		Format: manifest.Format, Layers: manifest.Layers, FileCount: len(manifest.Files), Directories: manifest.Directories,
-		SkippedLinks: len(manifest.SkippedLinks), TotalBytes: manifest.TotalBytes, Choice: choice,
+		SkippedLinks: len(manifest.SkippedLinks), TotalBytes: manifest.TotalBytes, Package: manifest.Package, Choice: choice,
 	}
 }
 
@@ -135,6 +137,13 @@ func unpackAndContinue(r request, stdout io.Writer) error {
 	if len(r.command) == 0 {
 		return json.NewEncoder(stdout).Encode(result)
 	}
+	if manifest.Package != nil {
+		for i := range manifest.Package.Findings {
+			if err := announce(stdout, fmt.Sprintf("%s-%d", packageID, i+1), &manifest.Package.Findings[i]); err != nil {
+				return err
+			}
+		}
+	}
 	if err := announce(stdout, selectionID, &choice.Finding); err != nil {
 		return err
 	}
@@ -162,7 +171,7 @@ func failureCode(err error) string {
 	case errors.Is(err, ErrUnsupported), errors.Is(err, ErrNotMachO):
 		return "unsupported"
 	case errors.Is(err, ErrUnsafePath), errors.Is(err, ErrUnsafeLink), errors.Is(err, ErrUnsafeType), errors.Is(err, ErrThroughLink),
-		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal):
+		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal), errors.Is(err, ErrBadPackage):
 		return "unsafe"
 	}
 	return "failed"

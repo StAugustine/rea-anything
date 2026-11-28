@@ -76,6 +76,7 @@ type Manifest struct {
 	Directories  int      `json:"directories"`
 	SkippedLinks []string `json:"skipped_links"`
 	TotalBytes   int64    `json:"total_bytes"`
+	Package      *Package `json:"package,omitempty"`
 }
 
 type extractor struct {
@@ -85,6 +86,7 @@ type extractor struct {
 	seen     map[string]bool
 	links    map[string]bool
 	entries  int
+	prefix   string
 }
 
 func cleanEntryPath(name string) (string, error) {
@@ -111,6 +113,7 @@ func (e *extractor) admit(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	cleaned = path.Join(e.prefix, cleaned)
 	e.entries++
 	if e.entries > e.limits.MaxFiles {
 		return "", fmt.Errorf("%w: more than %d", ErrTooManyFiles, e.limits.MaxFiles)
@@ -136,6 +139,9 @@ func (e *extractor) claim(cleaned string) error {
 }
 
 func (e *extractor) directory(name string) error {
+	if path.Clean(name) == "." && name != "" && !strings.ContainsAny(name, "\x00\\") {
+		return nil
+	}
 	cleaned, err := e.admit(name)
 	if err != nil {
 		return err
@@ -302,48 +308,63 @@ func buffer(source io.Reader) *bufio.Reader {
 	return bufio.NewReaderSize(source, 64<<10)
 }
 
-func (e *extractor) layer(format string, decompressed io.Reader) error {
+func (e *extractor) layer(format string, decompressed io.Reader, depth int) error {
 	inner := buffer(decompressed)
-	if err := e.stream(inner); err != nil {
+	if err := e.stream(inner, depth); err != nil {
 		return err
 	}
 	return finish(format, inner)
 }
 
-func (e *extractor) stream(buffered *bufio.Reader) error {
+func (e *extractor) enter(format string, depth int) error {
+	if depth >= e.limits.MaxLayers {
+		return fmt.Errorf("%w: limit %d", ErrTooManyWraps, e.limits.MaxLayers)
+	}
+	e.manifest.Layers = append(e.manifest.Layers, format)
+	return nil
+}
+
+func (e *extractor) stream(buffered *bufio.Reader, depth int) error {
 	head, err := buffered.Peek(peekBytes)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("read archive: %w", err)
 	}
 	switch {
 	case looksLikeGzip(head):
-		if len(e.manifest.Layers) >= e.limits.MaxLayers {
-			return fmt.Errorf("%w: limit %d", ErrTooManyWraps, e.limits.MaxLayers)
+		if err := e.enter(FormatGZIP, depth); err != nil {
+			return err
 		}
-		e.manifest.Layers = append(e.manifest.Layers, FormatGZIP)
 		inner, err := gzip.NewReader(buffered)
 		if err != nil {
 			return fmt.Errorf("read gzip: %w", err)
 		}
 		inner.Multistream(false)
-		return errors.Join(e.layer(FormatGZIP, inner), inner.Close())
+		return errors.Join(e.layer(FormatGZIP, inner, depth+1), inner.Close())
 	case looksLikeXZ(head):
-		if len(e.manifest.Layers) >= e.limits.MaxLayers {
-			return fmt.Errorf("%w: limit %d", ErrTooManyWraps, e.limits.MaxLayers)
+		if err := e.enter(FormatXZ, depth); err != nil {
+			return err
 		}
-		e.manifest.Layers = append(e.manifest.Layers, FormatXZ)
 		inner, err := xzReader(buffered, head)
 		if err != nil {
 			return err
 		}
-		return e.layer(FormatXZ, inner)
-	case looksLikeTar(head):
-		if len(e.manifest.Layers) >= e.limits.MaxLayers {
-			return fmt.Errorf("%w: limit %d", ErrTooManyWraps, e.limits.MaxLayers)
+		return e.layer(FormatXZ, inner, depth+1)
+	case looksLikeZstd(head):
+		if err := e.enter(FormatZstd, depth); err != nil {
+			return err
 		}
-		e.manifest.Layers = append(e.manifest.Layers, FormatTAR)
+		inner, err := zstdReader(buffered)
+		if err != nil {
+			return err
+		}
+		defer inner.Close()
+		return e.layer(FormatZstd, inner, depth+1)
+	case looksLikeTar(head):
+		if err := e.enter(FormatTAR, depth); err != nil {
+			return err
+		}
 		return e.tarArchive(buffered)
-	case len(e.manifest.Layers) > 0:
+	case depth > 0:
 		return e.file(gzipPayload, buffered)
 	}
 	return ErrUnsupported
@@ -376,20 +397,27 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	}
 	e := &extractor{root: outDir, limits: limits, seen: map[string]bool{}, links: map[string]bool{}}
 	e.manifest.Files, e.manifest.SkippedLinks, e.manifest.Layers = []File{}, []string{}, []string{}
-	magic := make([]byte, 4)
+	magic := make([]byte, len(debMagic))
 	read, _ := io.ReadFull(file, magic)
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return Manifest{}, err
 	}
-	if read == 4 && string(magic[:2]) == "PK" {
+	switch {
+	case read >= 2 && string(magic[:2]) == "PK":
 		e.manifest.Layers = append(e.manifest.Layers, FormatZIP)
 		err = e.zipArchive(file)
-	} else {
-		err = e.stream(buffer(file))
+	case read == len(debMagic) && string(magic) == debMagic:
+		e.manifest.Layers = append(e.manifest.Layers, FormatDEB)
+		err = e.debArchive(file)
+	default:
+		err = e.stream(buffer(file), 0)
 	}
 	if err != nil {
 		return Manifest{}, errors.Join(err, os.RemoveAll(outDir))
 	}
 	e.manifest.Format = e.manifest.Layers[0]
+	if err := e.describePackage(); err != nil {
+		return Manifest{}, errors.Join(err, os.RemoveAll(outDir))
+	}
 	return e.manifest, nil
 }

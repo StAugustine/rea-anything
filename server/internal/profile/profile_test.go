@@ -198,7 +198,7 @@ func TestProgramsFoundInsideArchivesReuseTheirOwnProfile(t *testing.T) {
 }
 
 func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
-	for _, kind := range []string{"zip", "gzip", "tar", "xz"} {
+	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb"} {
 		if !IsArchive(kind) {
 			t.Errorf("%s is not treated as an archive", kind)
 		}
@@ -206,7 +206,7 @@ func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
 			t.Errorf("%s has a profile of its own; archives are analyzed through what they contain", kind)
 		}
 	}
-	if IsArchive("elf") || IsArchive("deb") || IsArchive("7z") {
+	if IsArchive("elf") || IsArchive("rpm") || IsArchive("7z") {
 		t.Error("a kind is treated as an archive before unpacking it is supported")
 	}
 	if missing := Covers(filekind.NewSet(filekind.APK, filekind.ZIP, filekind.GZIP, filekind.TAR)); len(missing) != 0 {
