@@ -1,0 +1,130 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { fetchQueueDepth, uploadErrorText, uploadFile } from "@/lib/api";
+import styles from "@/app/home.module.css";
+import { siteStyles } from "./Site";
+
+type Mode = "platform" | "own";
+
+const maxBytes = 100 * 1024 * 1024;
+
+function queueText(depth: number | undefined): string {
+  if (depth === undefined) return "免费，按顺序排队。";
+  if (depth === 0) return "现在不用排队。";
+  return `现在前面有 ${depth} 个任务。`;
+}
+
+export function Uploader() {
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  const keyId = useId();
+  const [mode, setMode] = useState<Mode>("platform");
+  const [modelKey, setModelKey] = useState("");
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [depth, setDepth] = useState<number>();
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchQueueDepth()
+      .then((value) => {
+        if (!cancelled) setDepth(value);
+      })
+      .catch(() => {
+        if (!cancelled) setDepth(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function start(file: File) {
+    if (busy) return;
+    if (file.size > maxBytes) {
+      setError("文件太大了，目前最大 100 MB。");
+      return;
+    }
+    if (mode === "own" && modelKey.trim().length < 16) {
+      setError("先填上你的 ZenMux 密钥，再选文件。");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const jobId = await uploadFile(file, mode === "own" ? modelKey.trim() : "");
+      router.push(`/jobs/${jobId}`);
+    } catch (failure) {
+      setError(uploadErrorText(failure));
+      setBusy(false);
+    }
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setOver(false);
+    const file = event.dataTransfer.files[0];
+    if (file) void start(file);
+  }
+
+  function onPick(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void start(file);
+  }
+
+  return (
+    <>
+      <div
+        className={`${styles.drop} ${over ? styles.dropOver : ""}`}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={onDrop}
+      >
+        <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#FF5B1F" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 16V4" />
+          <path d="M7 9l5-5 5 5" />
+          <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+        </svg>
+        <span className={styles.dropText}>
+          <span className={styles.dropTitle}>{busy ? "正在上传…" : "把安装包拖到这里"}</span>
+          <span className={styles.dropHint}>Android 安装包（APK），最大 100 MB</span>
+        </span>
+        <input ref={input} className={styles.hiddenInput} type="file" accept=".apk,application/vnd.android.package-archive" onChange={onPick} tabIndex={-1} aria-hidden="true" />
+        <button type="button" className={siteStyles.buttonDark} disabled={busy} onClick={() => input.current?.click()}>
+          选择文件
+        </button>
+      </div>
+
+      <div className={styles.keyRow}>
+        <div role="group" aria-label="用哪把密钥" className={siteStyles.segmented}>
+          <button type="button" className={siteStyles.segment} aria-pressed={mode === "platform"} onClick={() => setMode("platform")}>
+            平台额度 · 免费排队
+          </button>
+          <button type="button" className={siteStyles.segment} aria-pressed={mode === "own"} onClick={() => setMode("own")}>
+            我的密钥 · 不占额度
+          </button>
+        </div>
+        <span className={styles.keyNote}>{mode === "own" ? "密钥只在这次分析里用，用完即删。" : queueText(depth)}</span>
+      </div>
+
+      {mode === "own" ? (
+        <div className={styles.keyField}>
+          <label htmlFor={keyId}>ZenMux 密钥</label>
+          <input id={keyId} type="password" autoComplete="off" spellCheck={false} value={modelKey} onChange={(event) => setModelKey(event.target.value)} placeholder="sk-…" />
+        </div>
+      ) : null}
+
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}

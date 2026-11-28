@@ -91,6 +91,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/jobs/{id}/reports", a.reportJob)
 	mux.HandleFunc("GET /api/public", a.listPublic)
 	mux.HandleFunc("GET /api/mine", a.listMine)
+	mux.HandleFunc("GET /api/queue", a.queueDepth)
 }
 
 func (a *API) respond(w http.ResponseWriter, status int, body any) {

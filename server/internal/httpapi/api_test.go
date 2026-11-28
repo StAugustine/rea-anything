@@ -520,3 +520,13 @@ func TestReportsAreRateLimitedByAddress(t *testing.T) {
 		t.Fatalf("report flood allowed: %d", last)
 	}
 }
+
+func TestQueueDepth(t *testing.T) {
+	f := newFixture(t)
+	f.upload(t, "")
+	f.upload(t, "")
+	resp, data := f.do(t, http.MethodGet, "/api/queue", "", "", nil)
+	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(data)) != `{"queued":2}` {
+		t.Fatalf("%d %s", resp.StatusCode, data)
+	}
+}

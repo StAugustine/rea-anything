@@ -1,0 +1,155 @@
+.header {
+  margin: 0 auto;
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  min-height: 44px;
+}
+
+.logo:hover {
+  color: var(--ink);
+}
+
+.logoDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.navLink {
+  color: var(--ink-3);
+  text-decoration: none;
+  font-size: 15px;
+  padding: 12px 14px;
+}
+
+.navLink:hover {
+  color: var(--ink);
+}
+
+.footer {
+  margin: 0 auto;
+  padding: 96px 24px 48px;
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.footer a {
+  color: var(--muted);
+}
+
+.footerText {
+  flex: 1 1 420px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  background: var(--segment);
+  border-radius: 999px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.segment {
+  font-size: 14px;
+  font-weight: 500;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 16px;
+  min-height: 44px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background 0.25s, color 0.25s;
+}
+
+.segment[aria-pressed="true"],
+.segment[aria-selected="true"] {
+  background: var(--card);
+}
+
+.segmentDark[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.segmentDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.buttonDark,
+.buttonAccent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: 0;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.buttonDark {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.buttonDark:hover {
+  color: var(--paper);
+}
+
+.buttonAccent {
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.buttonAccent:hover {
+  color: var(--ink);
+}
+
+.buttonDark:disabled,
+.buttonAccent:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}

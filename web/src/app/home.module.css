@@ -1,0 +1,289 @@
+.page {
+  min-height: 100vh;
+}
+
+.hero {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 40px 24px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 48px;
+  align-items: center;
+}
+
+.heroText {
+  flex: 1 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.heroMap {
+  flex: 1 1 560px;
+  min-width: 0;
+  position: relative;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(40px, 5.2vw, 72px);
+  line-height: 1.04;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+
+.lead {
+  margin: 0;
+  max-width: 480px;
+  font-size: 19px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.drop {
+  border: 1.5px dashed #cfccc2;
+  border-radius: 24px;
+  background: var(--card);
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  transition: border-color 0.3s, background 0.3s;
+}
+
+.drop:hover,
+.dropOver {
+  border-color: var(--accent);
+  background: #fff8f4;
+}
+
+.dropText {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dropTitle {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.dropHint {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.hiddenInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.keyRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.keyNote {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.keyField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 480px;
+}
+
+.keyField label {
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.keyField input {
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 1px solid var(--card-border);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.error {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--notice);
+  color: var(--warn-deep);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.sampleLink {
+  align-self: flex-start;
+  font-size: 15px;
+  text-decoration: none;
+  padding: 8px 0;
+}
+
+.demoCaption {
+  position: absolute;
+  left: 20px;
+  bottom: 16px;
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  z-index: 5;
+}
+
+.section {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 120px 24px 0;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.step {
+  padding: 28px;
+  border-radius: 24px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stepNumber {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.stepTitle {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.stepBody {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: clamp(28px, 3.6vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  color: var(--ink);
+  text-decoration: none;
+  overflow: hidden;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s;
+}
+
+.card:hover {
+  color: var(--ink);
+  transform: translateY(-4px);
+  box-shadow: 0 14px 32px rgba(17, 17, 17, 0.08);
+}
+
+.cardBody {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cardHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cardName {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.cardMeta {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.cardLine {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.empty {
+  margin: 0;
+  padding: 32px;
+  border-radius: 24px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+@media (max-width: 720px) {
+  .hero {
+    padding-top: 16px;
+    gap: 32px;
+  }
+
+  .section {
+    padding-top: 72px;
+  }
+}

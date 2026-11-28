@@ -199,3 +199,13 @@ func (a *API) reportJob(w http.ResponseWriter, r *http.Request) {
 	}
 	a.respond(w, http.StatusAccepted, map[string]string{"status": "received"})
 }
+
+func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
+	queued, err := a.Store.QueuedJobs(r.Context())
+	if err != nil {
+		a.Log.Printf("queue depth: %v", err)
+		a.fail(w, http.StatusInternalServerError, "queue could not be read")
+		return
+	}
+	a.respond(w, http.StatusOK, map[string]int{"queued": queued})
+}

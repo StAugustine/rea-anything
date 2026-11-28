@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupOfCategory, layout, layoutCategories, type Group } from "./map";
+import { groupOfCategory, layout, layoutCategories, slotCapacity, type Group } from "./map";
 import { categories } from "./types";
 
 const realistic: Group[] = [
@@ -38,16 +38,28 @@ describe("layout", () => {
     }
   });
 
-  it("does not stack nodes on top of each other", () => {
-    const points = layout(realistic);
+  it("gives every fixed slot room for a full label and keeps the centre clear", () => {
+    const groups: Group[] = ["own", "third", "perm", "risk"];
+    const filled = groups.flatMap((group) => Array.from({ length: slotCapacity(group) }, () => group));
+    const points = layout(filled);
     for (let a = 0; a < points.length; a += 1) {
+      const first = points[a];
+      if (!first) throw new Error("missing point");
+      expect(Math.abs(first.x - 50) < 17 && Math.abs(first.y - 50) < 13).toBe(false);
       for (let b = a + 1; b < points.length; b += 1) {
-        const first = points[a];
         const second = points[b];
-        if (!first || !second) throw new Error("missing point");
-        expect(Math.hypot((first.x - second.x) * 1.6, first.y - second.y)).toBeGreaterThan(6);
+        if (!second) throw new Error("missing point");
+        const apart = Math.abs(first.x - second.x) >= 16 || Math.abs(first.y - second.y) >= 8;
+        expect(apart, `${JSON.stringify(first)} overlaps ${JSON.stringify(second)}`).toBe(true);
       }
     }
+  });
+
+  it("still places findings beyond the fixed slots", () => {
+    const many: Group[] = Array.from({ length: slotCapacity("own") + 6 }, () => "own");
+    const points = layout(many);
+    expect(points).toHaveLength(many.length);
+    expect(new Set(points.map((point) => `${point.x},${point.y}`)).size).toBe(many.length);
   });
 
   it("places groups in their regions", () => {
