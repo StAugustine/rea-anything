@@ -3,6 +3,7 @@ package cost
 import (
 	"context"
 	"errors"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -298,5 +299,38 @@ func TestLimitsNeedACeiling(t *testing.T) {
 		if _, err := NewMeter("t", flashRates, limits, newLedger(t), fixedClock); err == nil {
 			t.Errorf("accepted %+v", limits)
 		}
+	}
+}
+
+func TestFetchRatesPatientlyRetriesTransientFailuresOnly(t *testing.T) {
+	calls := 0
+	failFirst := 2
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls <= failFirst {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[{"id":"deepseek/flash","pricings":{"prompt":[{"value":0.5,"unit":"perMTokens","currency":"USD"}],"completion":[{"value":1,"unit":"perMTokens","currency":"USD"}]}}]}`)
+	}))
+	defer server.Close()
+	ctx := context.Background()
+	rates, err := FetchRatesPatiently(ctx, server.Client(), server.URL, "deepseek/flash", 3, time.Millisecond)
+	if err != nil || rates.PromptUSDPerMTok != 0.5 || calls != 3 {
+		t.Fatalf("%+v %v after %d calls", rates, err, calls)
+	}
+	calls, failFirst = 0, 99
+	if _, err := FetchRatesPatiently(ctx, server.Client(), server.URL, "deepseek/flash", 3, time.Millisecond); err == nil || calls != 3 {
+		t.Fatalf("%v after %d calls", err, calls)
+	}
+	calls, failFirst = 0, 0
+	if _, err := FetchRatesPatiently(ctx, server.Client(), server.URL, "someone/else", 3, time.Millisecond); !errors.Is(err, ErrModelNotPriced) || calls != 1 {
+		t.Fatalf("%v after %d calls", err, calls)
+	}
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	calls, failFirst = 0, 99
+	if _, err := FetchRatesPatiently(stopped, server.Client(), server.URL, "deepseek/flash", 3, time.Hour); !errors.Is(err, context.Canceled) {
+		t.Fatalf("%v", err)
 	}
 }

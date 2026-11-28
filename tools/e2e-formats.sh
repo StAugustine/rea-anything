@@ -4,13 +4,15 @@ set -eu
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 
-usage="usage: tools/e2e-formats.sh [--set <name>] [--only <kind>]"
+usage="usage: tools/e2e-formats.sh [--set <name>] [--only <kind>] [--from <kind>]"
 only=""
+from=""
 set_name=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --only) only="${2:?$usage}"; shift 2 ;;
     --set) set_name="${2:?$usage}"; shift 2 ;;
+    --from) from="${2:?$usage}"; shift 2 ;;
     *) printf '%s\n' "$usage" >&2; exit 2 ;;
   esac
 done
@@ -137,6 +139,8 @@ while IFS="$tab" read -r kind file sha256 license url purpose; do
   [ -n "$kind" ] || continue
   [ -z "$only" ] || [ "$only" = "$kind" ] || continue
   [ "$(set_of "$purpose")" = "$set_name" ] || continue
+  [ "$from" != "$kind" ] || from=""
+  [ -z "$from" ] || continue
   step "$kind: $file"
   code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -F "file=@samples/$kind/$file" "$base/api/uploads")"
   case "$code" in

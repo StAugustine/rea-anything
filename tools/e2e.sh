@@ -100,7 +100,7 @@ docker compose up -d --build --quiet-pull >"$work/up.log" 2>&1 || { cat "$work/u
 step "wait for web and api"
 ready=0
 for _ in $(seq 1 60); do
-  if [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/queue")" = "200" ]; then
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/queue")" = "200" ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/")" = "200" ]; then
     ready=1
     break
   fi

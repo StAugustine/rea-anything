@@ -38,6 +38,8 @@ const (
 	defaultMinFree    = 2 << 30
 	defaultUploadTTL  = 24 * time.Hour
 	pricingTimeout    = 30 * time.Second
+	pricingAttempts   = 3
+	pricingPause      = 2 * time.Second
 	keyVariable       = "ZENMUX_API_KEY"
 	sealVariable      = "REA_KEY_SEAL_SECRET"
 	backupKeyVariable = "REA_BACKUP_KEY"
@@ -290,7 +292,7 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 func liveRates(modelsURL, model string) func(context.Context) (cost.Rates, error) {
 	client := &http.Client{Timeout: pricingTimeout}
 	return func(ctx context.Context) (cost.Rates, error) {
-		return cost.FetchRates(ctx, client, modelsURL, model)
+		return cost.FetchRatesPatiently(ctx, client, modelsURL, model, pricingAttempts, pricingPause)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
 
 const (
@@ -139,4 +140,24 @@ func highestTier(tiers []priceTier) (float64, error) {
 		highest = max(highest, tier.Value)
 	}
 	return highest, nil
+}
+
+func FetchRatesPatiently(ctx context.Context, client *http.Client, modelsURL, model string, attempts int, pause time.Duration) (Rates, error) {
+	var failures []error
+	for attempt := 0; attempt < attempts; attempt++ {
+		rates, err := FetchRates(ctx, client, modelsURL, model)
+		if err == nil {
+			return rates, nil
+		}
+		failures = append(failures, err)
+		if errors.Is(err, ErrModelNotPriced) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return Rates{}, errors.Join(append(failures, ctx.Err())...)
+		case <-time.After(pause):
+		}
+	}
+	return Rates{}, errors.Join(failures...)
 }
