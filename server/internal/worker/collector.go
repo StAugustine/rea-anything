@@ -8,6 +8,7 @@ import (
 
 const (
 	findingTool     = "mcp__findings__emit_finding"
+	overviewTool    = "mcp__findings__write_overview"
 	resultCompleted = "completed"
 	maxPendingCalls = 64
 	maxReportRunes  = 60_000
@@ -23,8 +24,14 @@ type runEvent struct {
 	Text   string          `json:"text"`
 }
 
+type pendingCall struct {
+	tool  string
+	input json.RawMessage
+}
+
 type collector struct {
-	pending  map[string]json.RawMessage
+	pending  map[string]pendingCall
+	overview func(finding.Overview) error
 	accept   func(finding.Finding) error
 	progress func(steps int)
 	steps    int
@@ -33,8 +40,8 @@ type collector struct {
 	rejected int
 }
 
-func newCollector(accept func(finding.Finding) error, progress func(steps int)) *collector {
-	return &collector{pending: map[string]json.RawMessage{}, accept: accept, progress: progress}
+func newCollector(accept func(finding.Finding) error, overview func(finding.Overview) error, progress func(steps int)) *collector {
+	return &collector{pending: map[string]pendingCall{}, accept: accept, overview: overview, progress: progress}
 }
 
 func truncateRunes(text string, limit int) string {
@@ -52,11 +59,12 @@ func (c *collector) handle(line []byte) error {
 	}
 	switch event.Type {
 	case "tool_call":
-		if event.Tool == findingTool && event.CallID != "" && len(c.pending) < maxPendingCalls {
-			c.pending[event.CallID] = event.Input
+		ours := event.Tool == findingTool || event.Tool == overviewTool
+		if ours && event.CallID != "" && len(c.pending) < maxPendingCalls {
+			c.pending[event.CallID] = pendingCall{tool: event.Tool, input: event.Input}
 		}
 	case "tool_result":
-		input, ok := c.pending[event.CallID]
+		call, ok := c.pending[event.CallID]
 		if !ok {
 			return nil
 		}
@@ -65,15 +73,7 @@ func (c *collector) handle(line []byte) error {
 			c.rejected++
 			return nil
 		}
-		parsed, err := finding.Parse(input)
-		if err != nil {
-			c.rejected++
-			return nil
-		}
-		if err := c.accept(parsed); err != nil {
-			return err
-		}
-		c.accepted++
+		return c.settle(call)
 	case "status":
 		if event.Phase == "step_end" {
 			c.steps++
@@ -82,5 +82,26 @@ func (c *collector) handle(line []byte) error {
 	case "final":
 		c.report = truncateRunes(event.Text, maxReportRunes)
 	}
+	return nil
+}
+
+func (c *collector) settle(call pendingCall) error {
+	if call.tool == overviewTool {
+		parsed, err := finding.ParseOverview(call.input)
+		if err != nil {
+			c.rejected++
+			return nil
+		}
+		return c.overview(parsed)
+	}
+	parsed, err := finding.Parse(call.input)
+	if err != nil {
+		c.rejected++
+		return nil
+	}
+	if err := c.accept(parsed); err != nil {
+		return err
+	}
+	c.accepted++
 	return nil
 }

@@ -11,6 +11,8 @@ import (
 
 const (
 	toolName           = "emit_finding"
+	overviewTool       = "write_overview"
+	maxOverviews       = 3
 	serverName         = "findings"
 	serverVersion      = "0.1.0"
 	latestProtocol     = "2025-06-18"
@@ -46,11 +48,18 @@ type record struct {
 	Finding
 }
 
+type overviewRecord struct {
+	Kind string    `json:"kind"`
+	Time time.Time `json:"time"`
+	Overview
+}
+
 type Server struct {
 	sink        io.Writer
 	now         func() time.Time
 	maxFindings int
 	count       int
+	overviews   int
 }
 
 func NewServer(sink io.Writer, now func() time.Time, maxFindings int) *Server {
@@ -84,7 +93,30 @@ func listTools() any {
 		"name":        toolName,
 		"description": "Record one finding about the analyzed application. Call it once for every distinct finding, as soon as the evidence is in hand.",
 		"inputSchema": inputSchema(),
+	}, {
+		"name":        overviewTool,
+		"description": "Write the overview of the analyzed application. Call it exactly once, after the last finding and before the final report.",
+		"inputSchema": overviewSchema(),
 	}}}
+}
+
+func (s *Server) writeOverview(arguments json.RawMessage) any {
+	if s.overviews >= maxOverviews {
+		return toolText("the overview has already been written", true)
+	}
+	overview, err := ParseOverview(arguments)
+	if err != nil {
+		return toolText("rejected: "+err.Error(), true)
+	}
+	encoded, err := json.Marshal(overviewRecord{Kind: "overview", Time: s.now().UTC(), Overview: overview})
+	if err != nil {
+		return toolText("could not encode overview", true)
+	}
+	if _, err := s.sink.Write(append(encoded, '\n')); err != nil {
+		return toolText("could not store overview", true)
+	}
+	s.overviews++
+	return toolText("overview recorded", false)
 }
 
 func (s *Server) callTool(params json.RawMessage) (any, *rpcError) {
@@ -94,6 +126,9 @@ func (s *Server) callTool(params json.RawMessage) (any, *rpcError) {
 	}
 	if err := json.Unmarshal(params, &call); err != nil {
 		return nil, &rpcError{Code: codeInvalidParams, Message: "invalid tools/call params"}
+	}
+	if call.Name == overviewTool {
+		return s.writeOverview(call.Arguments), nil
 	}
 	if call.Name != toolName {
 		return nil, &rpcError{Code: codeInvalidParams, Message: fmt.Sprintf("unknown tool %q", call.Name)}

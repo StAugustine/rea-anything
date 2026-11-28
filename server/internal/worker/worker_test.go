@@ -404,3 +404,28 @@ func TestUnusableUserKeyNeverFallsBackToPlatformKey(t *testing.T) {
 		}
 	}
 }
+
+const overviewInput = `{"app_name":"Level","headline":"Offline level; admin at ops@example.com","structure":{"title":"a","body":"b"},"connections":{"title":"c","body":"server 10.0.0.9"},"permissions":{"title":"e","body":"f"},"lessons":{"title":"g","body":"h"}}`
+
+func overviewCall(id, input string) string {
+	return fmt.Sprintf(`{"type":"tool_call","callId":%q,"tool":"mcp__findings__write_overview","input":%s}`, id, input)
+}
+
+func TestOverviewIsValidatedRedactedAndStored(t *testing.T) {
+	box := &fakeSandbox{lines: []string{
+		overviewCall("bad", `{"app_name":"x"}`), result("bad", "completed"),
+		overviewCall("o", overviewInput), result("o", "completed"),
+		stepEvent, finalEvent,
+	}}
+	h := newHarness(t, box)
+	job := h.runOne(t, "j1")
+	if job.Status != store.StatusCompleted || job.Redactions != 2 {
+		t.Fatalf("%+v", job)
+	}
+	if strings.Contains(job.Overview, "ops@example.com") || strings.Contains(job.Overview, "10.0.0.9") {
+		t.Fatalf("overview not redacted: %s", job.Overview)
+	}
+	if !strings.Contains(job.Overview, `"app_name":"Level"`) || !strings.Contains(job.Overview, `"lessons":{"title":"g","body":"h"}`) {
+		t.Fatalf("overview lost content: %s", job.Overview)
+	}
+}

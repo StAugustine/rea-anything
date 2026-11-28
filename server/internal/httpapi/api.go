@@ -63,6 +63,8 @@ type jobView struct {
 	CreatedAt     time.Time       `json:"created_at"`
 	StartedAt     *time.Time      `json:"started_at,omitempty"`
 	FinishedAt    *time.Time      `json:"finished_at,omitempty"`
+	Redactions    int             `json:"redactions"`
+	Overview      json.RawMessage `json:"overview,omitempty"`
 	Findings      []store.Finding `json:"findings"`
 }
 
@@ -294,5 +296,6 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position,
 		Error: job.Error, Report: job.Report, Steps: job.Steps, SpentUSD: job.SpentUSD,
 		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: findings,
+		Redactions: job.Redactions, Overview: json.RawMessage(job.Overview),
 	})
 }

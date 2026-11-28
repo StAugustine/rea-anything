@@ -36,3 +36,23 @@ func TestParseRejectsInvalidFindings(t *testing.T) {
 		}
 	}
 }
+
+const validOverview = `{"app_name":"Level","headline":"Offline bubble level.","structure":{"title":"a","body":"b"},"connections":{"title":"c","body":"d"},"permissions":{"title":"e","body":"f"},"lessons":{"title":"g","body":"h"}}`
+
+func TestParseOverview(t *testing.T) {
+	got, err := ParseOverview(json.RawMessage(validOverview))
+	if err != nil || got.AppName != "Level" || got.Lessons.Body != "h" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	invalid := map[string]string{
+		"missing lens":  strings.Replace(validOverview, `,"lessons":{"title":"g","body":"h"}`, ``, 1),
+		"long headline": strings.Replace(validOverview, "Offline bubble level.", strings.Repeat("x", maxHeadlineRunes+1), 1),
+		"unknown field": strings.Replace(validOverview, `{"app_name"`, `{"x":1,"app_name"`, 1),
+		"empty":         ``,
+	}
+	for name, input := range invalid {
+		if _, err := ParseOverview(json.RawMessage(input)); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

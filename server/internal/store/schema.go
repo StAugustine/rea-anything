@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS jobs (
 	report TEXT NOT NULL DEFAULT '',
 	spent_usd REAL NOT NULL DEFAULT 0,
 	steps INTEGER NOT NULL DEFAULT 0,
+	overview TEXT NOT NULL DEFAULT '',
+	redactions INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	started_at INTEGER,
 	finished_at INTEGER

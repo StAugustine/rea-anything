@@ -70,7 +70,7 @@ func TestHandshakeAndToolList(t *testing.T) {
 	}
 	tools := replies[1]["result"].(map[string]any)["tools"].([]any)
 	tool := tools[0].(map[string]any)
-	if len(tools) != 1 || tool["name"] != "emit_finding" || tool["inputSchema"] == nil {
+	if len(tools) != 2 || tool["name"] != "emit_finding" || tool["inputSchema"] == nil || tools[1].(map[string]any)["name"] != "write_overview" {
 		t.Errorf("tools %v", tools)
 	}
 	if replies[3]["error"] == nil {
@@ -182,5 +182,56 @@ func TestRunWritesToFile(t *testing.T) {
 	}
 	if err := run(nil, strings.NewReader(""), &out); err == nil {
 		t.Error("missing -out accepted")
+	}
+}
+
+const validOverview = `{"app_name":"Level","headline":"An offline bubble level that reads only the accelerometer.","structure":{"title":"One activity, one sensor loop","body":"A launcher activity drives a custom surface view."},"connections":{"title":"Talks to nobody","body":"No INTERNET permission is declared."},"permissions":{"title":"One permission","body":"WAKE_LOCK keeps the screen on."},"lessons":{"title":"Small and focused","body":"It does one thing without any SDKs."}}`
+
+func overviewCall(id int, arguments string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"write_overview","arguments":%s}}`, id, arguments)
+}
+
+func TestOverviewIsValidatedAndStored(t *testing.T) {
+	var sink bytes.Buffer
+	replies := exchange(t, NewServer(&sink, fixedNow, 10), overviewCall(1, validOverview))
+	if isToolError(t, replies[0]) {
+		t.Fatalf("valid overview rejected: %v", replies[0])
+	}
+	var stored overviewRecord
+	if err := json.Unmarshal(bytes.TrimSpace(sink.Bytes()), &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Kind != "overview" || stored.AppName != "Level" || stored.Connections.Title != "Talks to nobody" {
+		t.Fatalf("%+v", stored)
+	}
+}
+
+func TestInvalidOverviewsAreRejected(t *testing.T) {
+	cases := map[string]string{
+		"missing lens":   strings.Replace(validOverview, `,"lessons":{"title":"Small and focused","body":"It does one thing without any SDKs."}`, ``, 1),
+		"blank headline": strings.Replace(validOverview, "An offline bubble level that reads only the accelerometer.", " ", 1),
+		"long body":      strings.Replace(validOverview, "No INTERNET permission is declared.", strings.Repeat("x", maxLensBody+1), 1),
+		"unknown field":  strings.Replace(validOverview, `{"app_name"`, `{"score":10,"app_name"`, 1),
+		"unknown lens":   strings.Replace(validOverview, `"title":"Talks to nobody"`, `"title":"Talks to nobody","url":"http://x"`, 1),
+		"null":           `null`,
+	}
+	for name, arguments := range cases {
+		var sink bytes.Buffer
+		replies := exchange(t, NewServer(&sink, fixedNow, 10), overviewCall(1, arguments))
+		if !isToolError(t, replies[0]) || sink.Len() != 0 {
+			t.Errorf("%s: accepted, stored %q", name, sink.String())
+		}
+	}
+}
+
+func TestOverviewRewritesAreCapped(t *testing.T) {
+	var sink bytes.Buffer
+	calls := make([]string, 0, maxOverviews+1)
+	for i := range maxOverviews + 1 {
+		calls = append(calls, overviewCall(i+1, validOverview))
+	}
+	replies := exchange(t, NewServer(&sink, fixedNow, 10), calls...)
+	if isToolError(t, replies[maxOverviews-1]) || !isToolError(t, replies[maxOverviews]) {
+		t.Fatalf("cap not enforced: %v", replies)
 	}
 }

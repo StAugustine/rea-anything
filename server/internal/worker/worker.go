@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -124,6 +125,24 @@ func (w *Worker) storeFinding(ctx context.Context, jobID string, count *int, scr
 	}
 }
 
+func (w *Worker) storeOverview(ctx context.Context, jobID string, scrub *scrubber) func(finding.Overview) error {
+	return func(parsed finding.Overview) error {
+		lens := func(l finding.Lens) finding.Lens {
+			return finding.Lens{Title: scrub.clean(l.Title), Body: scrub.clean(l.Body)}
+		}
+		cleaned := finding.Overview{
+			AppName: scrub.clean(parsed.AppName), Headline: scrub.clean(parsed.Headline),
+			Structure: lens(parsed.Structure), Connections: lens(parsed.Connections),
+			Permissions: lens(parsed.Permissions), Lessons: lens(parsed.Lessons),
+		}
+		encoded, err := json.Marshal(cleaned)
+		if err != nil {
+			return err
+		}
+		return w.Store.SetOverview(ctx, jobID, string(encoded))
+	}
+}
+
 func failed(detail string) store.Result {
 	return store.Result{Status: store.StatusFailed, Error: detail}
 }
@@ -168,7 +187,8 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	defer cancel()
 	stored := 0
 	scrub := &scrubber{redactor: redact.New(w.APIKey, creds.key)}
-	events := newCollector(w.storeFinding(context.WithoutCancel(ctx), job.ID, &stored, scrub), func(steps int) {
+	detached := context.WithoutCancel(ctx)
+	events := newCollector(w.storeFinding(detached, job.ID, &stored, scrub), w.storeOverview(detached, job.ID, scrub), func(steps int) {
 		if err := w.Store.UpdateProgress(context.WithoutCancel(ctx), job.ID, steps, meter.Spent()); err != nil {
 			w.Log.Printf("job %s: progress not recorded: %v", job.ID, err)
 		}
@@ -195,6 +215,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	default:
 		result.Status = store.StatusCompleted
 	}
+	result.Redactions = scrub.found
 	w.Log.Printf("job %s: %s, %d steps, %d findings stored, %d rejected, %d redactions, $%.4f", job.ID, result.Status, result.Steps, stored, events.rejected, scrub.found, result.SpentUSD)
 	return result
 }

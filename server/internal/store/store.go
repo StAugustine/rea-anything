@@ -58,6 +58,8 @@ type Job struct {
 	Report     string
 	SpentUSD   float64
 	Steps      int
+	Overview   string
+	Redactions int
 	CreatedAt  time.Time
 	StartedAt  *time.Time
 	FinishedAt *time.Time
@@ -79,11 +81,12 @@ type Finding struct {
 }
 
 type Result struct {
-	Status   string
-	Error    string
-	Report   string
-	SpentUSD float64
-	Steps    int
+	Status     string
+	Error      string
+	Report     string
+	SpentUSD   float64
+	Steps      int
+	Redactions int
 }
 
 type Store struct {
@@ -298,13 +301,13 @@ func (s *Store) PruneEvents(ctx context.Context, before time.Time) error {
 	return nil
 }
 
-const jobColumns = `id, upload_id, owner, status, visibility, key_source, error, report, spent_usd, steps, created_at, started_at, finished_at`
+const jobColumns = `id, upload_id, owner, status, visibility, key_source, error, report, spent_usd, steps, overview, redactions, created_at, started_at, finished_at`
 
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
 	var created int64
 	var started, finished sql.NullInt64
-	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.KeySource, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &created, &started, &finished); err != nil {
+	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.KeySource, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &j.Overview, &j.Redactions, &created, &started, &finished); err != nil {
 		return Job{}, err
 	}
 	j.CreatedAt, j.StartedAt, j.FinishedAt = fromMillis(created), optionalTime(started), optionalTime(finished)
@@ -340,14 +343,19 @@ func (s *Store) FinishJob(ctx context.Context, id string, r Result, now time.Tim
 		return fmt.Errorf("finish job with status %q: %w", r.Status, ErrInvalidTransition)
 	}
 	result, err := s.db.ExecContext(ctx,
-		`UPDATE jobs SET status = ?, error = ?, report = ?, spent_usd = ?, steps = ?, finished_at = ? WHERE id = ? AND status = ?`,
-		r.Status, r.Error, r.Report, r.SpentUSD, r.Steps, millis(now), id, StatusRunning)
+		`UPDATE jobs SET status = ?, error = ?, report = ?, spent_usd = ?, steps = ?, redactions = ?, finished_at = ? WHERE id = ? AND status = ?`,
+		r.Status, r.Error, r.Report, r.SpentUSD, r.Steps, r.Redactions, millis(now), id, StatusRunning)
 	return expectOneRow(result, err, "finish job", ErrInvalidTransition)
 }
 
 func (s *Store) UpdateProgress(ctx context.Context, id string, steps int, spentUSD float64) error {
 	result, err := s.db.ExecContext(ctx, `UPDATE jobs SET steps = ?, spent_usd = ? WHERE id = ? AND status = ?`, steps, spentUSD, id, StatusRunning)
 	return expectOneRow(result, err, "update progress", ErrInvalidTransition)
+}
+
+func (s *Store) SetOverview(ctx context.Context, id, overview string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE jobs SET overview = ? WHERE id = ? AND status = ?`, overview, id, StatusRunning)
+	return expectOneRow(result, err, "set overview", ErrInvalidTransition)
 }
 
 func (s *Store) FailRunningJobs(ctx context.Context, reason string, now time.Time) (int64, error) {

@@ -361,3 +361,26 @@ func TestCountsAndRateEvents(t *testing.T) {
 		t.Fatalf("after prune %d %v", n, err)
 	}
 }
+
+func TestOverviewAndRedactionCountAreStored(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedJob(t, s, "j", "u1", base)
+	if err := s.SetOverview(ctx, "j", `{"a":1}`); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("overview on queued job: %v", err)
+	}
+	if _, err := s.ClaimNextJob(ctx, base); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOverview(ctx, "j", `{"a":1}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishJob(ctx, "j", Result{Status: StatusCompleted, Redactions: 4}, base); err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.GetJob(ctx, "j")
+	if err != nil || job.Overview != `{"a":1}` || job.Redactions != 4 {
+		t.Fatalf("%+v %v", job, err)
+	}
+}

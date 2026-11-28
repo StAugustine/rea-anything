@@ -129,3 +129,32 @@ func inputSchema() map[string]any {
 		},
 	}
 }
+
+func lensProperty(description string) map[string]any {
+	return map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []string{"title", "body"},
+		"description":          description,
+		"properties": map[string]any{
+			"title": textProperty("A short heading for this view of the app.", maxLensTitle),
+			"body":  textProperty("Two or three sentences a non-expert can follow.", maxLensBody),
+		},
+	}
+}
+
+func overviewSchema() map[string]any {
+	return map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []string{"app_name", "headline", "structure", "connections", "permissions", "lessons"},
+		"properties": map[string]any{
+			"app_name":    textProperty("The app's display name as a user would say it.", maxAppNameRunes),
+			"headline":    textProperty("One sentence that sums up the most important thing about this app.", maxHeadlineRunes),
+			"structure":   lensProperty("How the app is built: frameworks, layers, where the core logic lives."),
+			"connections": lensProperty("Who the app talks to: its own backend, third-party services, or nobody."),
+			"permissions": lensProperty("What the app asks for and whether each request is used."),
+			"lessons":     lensProperty("What is worth learning from this app, and what could be better."),
+		},
+	}
+}
