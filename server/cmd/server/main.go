@@ -50,6 +50,8 @@ func commands() map[string]command {
 	return map[string]command{"api": runAPI, "worker": runWorker,
 		"takedown": moderate("takedown", "every job for sample %s is now private and cannot be published", takedown),
 		"restore":  moderate("restore", "sample %s may be published again; its jobs stay private until their owners publish them", restore),
+		"jobs":     listJobs,
+		"stats":    showStats,
 		"backup":   archive("backup", "write an encrypted snapshot of the database to -out", backup.Create),
 		"recover":  archive("recover", "rebuild the database at -db from the encrypted backup at -out; refuses to overwrite", recoverDatabase),
 	}
@@ -373,11 +375,11 @@ func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logg
 
 func dispatch(ctx context.Context, args []string, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: server <api|worker|takedown|restore|backup|recover> [flags]")
+		return errors.New("usage: server <api|worker|takedown|restore|jobs|stats|backup|recover> [flags]")
 	}
 	run, ok := commands()[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown command %q, want api, worker, takedown, restore, backup or recover", args[0])
+		return fmt.Errorf("unknown command %q, want api, worker, takedown, restore, jobs, stats, backup or recover", args[0])
 	}
 	return run(ctx, args[1:], stderr)
 }

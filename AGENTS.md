@@ -53,7 +53,7 @@
 ├── AGENTS.md
 ├── web/              # Next.js 前端：上传、任务状态、结果浏览、公开广场
 ├── server/           # Go 后端
-│   ├── cmd/server/   # 单二进制：`api`（HTTP API）与 `worker`（队列消费者，调度沙箱任务）子命令
+│   ├── cmd/server/   # 单二进制：`api`（HTTP API）与 `worker`（队列消费者，调度沙箱任务）子命令；运维命令 `takedown` / `restore`（下架与撤销）、`jobs` / `stats`（查看任务与汇总）、`backup` / `recover`（加密备份与恢复）
 │   ├── cmd/meter/    # 开发期：带费用熔断地包住一次 dsh 运行
 │   └── internal/
 │       ├── filekind/ # 按文件内容（魔数与结构）识别类型，不看扩展名
