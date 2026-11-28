@@ -25,6 +25,7 @@ const (
 	maxFilenameRunes  = 200
 	maxArchiveEntries = 200_000
 	fallbackFilename  = "upload"
+	sandboxReadable   = 0o644
 )
 
 var (
@@ -140,6 +141,9 @@ func (s *Service) Receive(ctx context.Context, owner, filename string, body io.R
 		return store.Upload{}, errors.Join(err, removeIfPresent(temp))
 	}
 	final := filepath.Join(s.Dir, id)
+	if err := os.Chmod(temp, sandboxReadable); err != nil {
+		return store.Upload{}, errors.Join(fmt.Errorf("store upload: %w", err), removeIfPresent(temp))
+	}
 	if err := os.Rename(temp, final); err != nil {
 		return store.Upload{}, errors.Join(fmt.Errorf("store upload: %w", err), removeIfPresent(temp))
 	}

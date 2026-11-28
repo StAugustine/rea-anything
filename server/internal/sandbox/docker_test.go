@@ -253,3 +253,24 @@ func TestInvalidSpecsAreRejectedBeforeAnyCall(t *testing.T) {
 		}
 	}
 }
+
+func TestDockerHostSchemes(t *testing.T) {
+	fake := &fakeDocker{}
+	server := httptest.NewServer(fake)
+	defer server.Close()
+	docker, err := NewDockerHost("tcp://" + strings.TrimPrefix(server.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := docker.Run(context.Background(), validSpec(), func(r io.Reader) { _, _ = io.Copy(io.Discard, r) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewDockerHost("unix:///var/run/docker.sock"); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", "http://docker:2375", "docker:2375", "ssh://host"} {
+		if _, err := NewDockerHost(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}

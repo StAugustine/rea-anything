@@ -176,6 +176,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 
 type workerOptions struct {
 	dbPath, uploadDir, socket, image, network, runtime string
+	dockerHost, runnerProxy, hostUploads               string
 	ledger, userLedger, model, modelsURL               string
 	runLimit, totalLimit, cpus                         float64
 	maxSteps                                           int
@@ -190,6 +191,9 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 	flags.StringVar(&o.dbPath, "db", "data/app.db", "SQLite database path")
 	flags.StringVar(&o.uploadDir, "uploads", "data/uploads", "private directory for uploaded files")
 	flags.StringVar(&o.socket, "docker-socket", "/var/run/docker.sock", "Docker Engine unix socket")
+	flags.StringVar(&o.dockerHost, "docker-host", "", "Docker Engine address (unix:// or tcp://); overrides -docker-socket")
+	flags.StringVar(&o.runnerProxy, "runner-proxy", "", "HTTP proxy the runner must use to reach the model API")
+	flags.StringVar(&o.hostUploads, "host-uploads", "", "upload directory as the Docker host sees it, when the worker runs in a container")
 	flags.StringVar(&o.image, "image", "rea-runner", "runner image")
 	flags.StringVar(&o.network, "network", "none", "container network for the runner")
 	flags.StringVar(&o.runtime, "runtime", "", "container runtime, for example runsc")
@@ -225,6 +229,12 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	engine := sandbox.NewDocker(o.socket)
+	if o.dockerHost != "" {
+		if engine, err = sandbox.NewDockerHost(o.dockerHost); err != nil {
+			return err
+		}
+	}
 	startup := context.WithoutCancel(ctx)
 	db, err := store.Open(startup, o.dbPath)
 	if err != nil {
@@ -244,15 +254,16 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 	}()
 	apiKey := os.Getenv(keyVariable)
 	runner := &worker.Worker{
-		Store: db, Sandbox: sandbox.NewDocker(o.socket), Rates: liveRates(o.modelsURL, o.model),
+		Store: db, Sandbox: engine, Rates: liveRates(o.modelsURL, o.model),
 		Ledger:     cost.OpenLedger(o.ledger),
 		CostLimits: cost.Limits{RunUSD: o.runLimit, TotalUSD: o.totalLimit},
 		RunLimits:  dshrun.Limits{MaxSteps: o.maxSteps, MaxTokens: o.maxTokens, Timeout: o.timeout},
 		Image:      o.image, Network: o.network, Runtime: o.runtime,
 		MemoryBytes: o.memoryBytes, CPUs: o.cpus, PIDs: o.pids,
 		APIKey: apiKey, Sealer: sealer, UserLedger: cost.OpenLedger(o.userLedger),
-		UserLimits: cost.Limits{RunUSD: o.runLimit, TotalUSD: userSpendCeiling},
-		Poll:       o.poll, Log: logger, Now: time.Now,
+		UserLimits:  cost.Limits{RunUSD: o.runLimit, TotalUSD: userSpendCeiling},
+		RunnerProxy: o.runnerProxy, HostUploads: o.hostUploads,
+		Poll: o.poll, Log: logger, Now: time.Now,
 	}
 	runErr := runner.Run(ctx)
 	if runErr != nil {

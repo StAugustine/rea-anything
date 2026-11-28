@@ -93,7 +93,7 @@ func TestReceiveStoresPrivateFileWithDigest(t *testing.T) {
 		t.Fatalf("path %q", got.Path)
 	}
 	info, err := os.Stat(got.Path)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || info.Mode().Perm() != 0o644 {
 		t.Fatalf("mode %v %v", info, err)
 	}
 	if dirInfo, err := os.Stat(s.Dir); err != nil || dirInfo.Mode().Perm() != 0o700 {

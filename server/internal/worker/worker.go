@@ -49,6 +49,8 @@ type Worker struct {
 	Sealer      *keys.Sealer
 	UserLedger  *cost.Ledger
 	UserLimits  cost.Limits
+	RunnerProxy string
+	HostUploads string
 	Poll        time.Duration
 	Log         *log.Logger
 	Now         func() time.Time
@@ -82,10 +84,18 @@ func (w *Worker) credentials(ctx context.Context, job store.Job) (credentials, e
 	return credentials{key: key, ledger: w.UserLedger, limits: w.UserLimits}, nil
 }
 
+func (w *Worker) environment(key string) []string {
+	env := []string{keyVariable + "=" + key}
+	if w.RunnerProxy != "" {
+		env = append(env, "HTTPS_PROXY="+w.RunnerProxy, "HTTP_PROXY="+w.RunnerProxy, "NODE_USE_ENV_PROXY=1")
+	}
+	return env
+}
+
 func (w *Worker) spec(job store.Job, samplePath, key string) sandbox.Spec {
 	return sandbox.Spec{
 		Name: "rea-job-" + job.ID, Image: w.Image, Command: w.command(),
-		Env:        []string{keyVariable + "=" + key},
+		Env:        w.environment(key),
 		SamplePath: samplePath, SampleTarget: sampleTarget,
 		Network: w.Network, Runtime: w.Runtime,
 		MemoryBytes: w.MemoryBytes, CPUs: w.CPUs, PIDs: w.PIDs,
@@ -154,6 +164,9 @@ func (w *Worker) samplePath(ctx context.Context, job store.Job) (string, error) 
 	}
 	if upload.DeletedAt != nil {
 		return "", errors.New("the uploaded file has expired")
+	}
+	if w.HostUploads != "" {
+		return filepath.Join(w.HostUploads, filepath.Base(upload.Path)), nil
 	}
 	return filepath.Abs(upload.Path)
 }

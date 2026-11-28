@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -62,6 +63,16 @@ func NewDocker(socketPath string) *Docker {
 		},
 	}
 	return &Docker{client: &http.Client{Transport: transport}, base: "http://docker"}
+}
+
+func NewDockerHost(host string) (*Docker, error) {
+	switch {
+	case strings.HasPrefix(host, "unix://"):
+		return NewDocker(strings.TrimPrefix(host, "unix://")), nil
+	case strings.HasPrefix(host, "tcp://"):
+		return &Docker{client: &http.Client{}, base: "http://" + strings.TrimPrefix(host, "tcp://")}, nil
+	}
+	return nil, fmt.Errorf("docker host %q must start with unix:// or tcp://", host)
 }
 
 func NewDockerAt(base string, client *http.Client) *Docker {

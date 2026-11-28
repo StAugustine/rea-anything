@@ -429,3 +429,21 @@ func TestOverviewIsValidatedRedactedAndStored(t *testing.T) {
 		t.Fatalf("overview lost content: %s", job.Overview)
 	}
 }
+
+func TestProxyAndHostUploadMapping(t *testing.T) {
+	box := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+	h := newHarness(t, box)
+	h.worker.RunnerProxy = "http://egress-proxy:3128"
+	h.worker.HostUploads = "/srv/rea/uploads"
+	if job := h.runOne(t, "j1"); job.Status != store.StatusCompleted {
+		t.Fatalf("%+v", job)
+	}
+	spec := box.specs[0]
+	want := []string{"ZENMUX_API_KEY=" + testKey, "HTTPS_PROXY=http://egress-proxy:3128", "HTTP_PROXY=http://egress-proxy:3128", "NODE_USE_ENV_PROXY=1"}
+	if strings.Join(spec.Env, "|") != strings.Join(want, "|") {
+		t.Fatalf("env %v", spec.Env)
+	}
+	if spec.SamplePath != "/srv/rea/uploads/"+filepath.Base(h.sample) {
+		t.Fatalf("sample path %q", spec.SamplePath)
+	}
+}
