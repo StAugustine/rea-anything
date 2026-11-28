@@ -226,3 +226,28 @@ Ghidra 的命令（`--provider ghidra`）三种格式都能用，但**每次 CLI
 3. **jar（M12）在现有镜像里做不了类级别的分析**，与计划里「复用 JADX」的假设不符。要么给镜像加一个能读 jar 的反编译路径并核实它是纯静态的，要么只做成员清单与 manifest 级别的发现并如实提示。
 4. **Electron（M12）可行**，但要先解包取出 `app.asar`，放宽完整性策略并把这一点作为发现写出来，输出必须走摘要与分页。
 5. **内存**：Ghidra 约 1.6GB，Electron 约 1.9GB，现有 4GB 上限够用；压缩包解到 tmpfs 会占内存额度，255MB 的解包结果要算进去。
+
+# M10 准备：MCP 会话里的 Ghidra
+
+2026-11-28，同一镜像与样本。在断网的加固容器里直接用 JSON-RPC 驱动 `rea mcp`（不经过模型，花费 $0.00），一个会话里依次调用并计时。
+
+| 调用 | Mach-O（0.8MB） | ELF（2.3MB，静态链接） | 返回大小 |
+| --- | --- | --- | --- |
+| `open_binary`（`provider_id: ghidra`） | 1.2 秒 | 1.0 秒 | 0.5KB |
+| `binary_overview`（会话里第一个要用 Ghidra 的调用） | 27.7 秒 | 220.2 秒 | 15–19KB |
+| `search_strings`（`detail: summary`） | 0.0 秒 | 0.0 秒 | 15KB |
+| `search_procedures`（`detail: summary`） | 0.0 秒 | 0.0 秒 | 14KB |
+| `list_procedures` | 0.2 秒 | 0.1 秒 | **750–790KB** |
+| `inspect_binary_hardening`（内置，不经 Ghidra） | 0.0 秒 | 0.0 秒 | 9KB |
+| 再次 `binary_overview` | 0.0 秒 | 0.0 秒 | 15–19KB |
+
+内存峰值 1.4–1.6GB。
+
+## 结论
+
+1. **MCP 会话会复用分析结果。** 自动分析只在第一次需要 Ghidra 的调用时做一遍，之后的搜索、概览、反编译都是即时的。上一节担心的「每次调用都重做」只是 CLI 的行为，M10 可以按原计划用 Ghidra。
+2. **第一次调用可能超过现有的工具超时。** dsh 里 rea 的 `toolCallTimeoutMs` 是 180 秒，而 2.3MB 的静态 ELF 第一次调用要 220 秒。原生程序的配置要把工具超时和任务时限都放宽，并按文件大小设上限。
+3. **不能放行会返回整张清单的工具。** `list_procedures` 一次返回近 800KB（`list_strings`、`list_names` 同理），会把上下文和费用撑爆。原生程序的白名单用 `search_*`、`binary_overview`、`analyze_function`、`procedure_pseudo_code` 这类有界的工具，并要求 `detail: summary`。
+4. **流程上要先 `open_binary`**，之后的 Ghidra 工具才有目标；内置的 `inspect_*` 工具各自带 `path` 参数，不依赖会话。
+5. **`path` 参数是模型给的。** 这些工具能读容器里任意路径的文件头。容器里没有别人的数据，但环境变量里有模型密钥；现有的 Android 工具同样如此。M10 在 `mcp-gate` 里加一条：`path` 一类的参数必须落在 `/in/` 之下，否则在代理处拒绝。
+6. rea 的 MCP 一共暴露 263 个工具，其中有会改动分析数据库的（`set_address_name`、`unset_bookmark`）、会启动桌面环境的（`start_build_computer`、`act_on_build_computer`）和会往磁盘写文件的（`extract_artifact`、`decompile_all`、`export_evidence_bundle`）。这些一律不进白名单。
