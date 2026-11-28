@@ -30,14 +30,11 @@ docker compose up -d --build
 
 打开 <http://localhost:3000>，拖一个 APK 进去。
 
-想一条命令验证整条链路（上传 → 实时发现 → 报告 → 公开 → 下架 → 删除），用端到端脚本。它会真实调用一次模型，花费约 $0.02：
+想一条命令验证整条链路（上传 → 实时发现 → 报告 → 公开 → 下架 → 删除），用端到端脚本。样本是 F-Droid 上的一个开源应用，按 [`samples.lock`](samples.lock) 下载并校验 sha256。脚本会真实调用一次模型，花费约 $0.02：
 
 ```sh
-mkdir -p samples/fdroid-level
-curl -fLo samples/fdroid-level/org.woheller69.level_35.apk https://f-droid.org/repo/org.woheller69.level_35.apk
-echo "fbe2fa19b05adc4d1335f7a2456c138b8483b643746c45dee6c6fb14ca7a6db8  samples/fdroid-level/org.woheller69.level_35.apk" | shasum -a 256 -c -
-
-tools/e2e.sh samples/fdroid-level/org.woheller69.level_35.apk
+tools/fetch-samples.sh --only apk
+tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 ```
 
 常用的环境变量（都在 [`compose.yaml`](compose.yaml) 里）：
@@ -79,7 +76,8 @@ tools/e2e.sh samples/fdroid-level/org.woheller69.level_35.apk
 | `mcp-findings/` | 模型上报发现与概览用的 MCP server |
 | `mcp-gate/` | MCP 白名单代理，只放行静态分析工具 |
 | `egress-proxy/` | 沙箱唯一的出网路径，只放行模型 API |
-| `tools/` | 质量门禁、端到端脚本、历史审计 |
+| `tools/` | 质量门禁、端到端脚本、历史审计、样本下载 |
+| `samples.lock` | 测试用的开源样本清单：来源、sha256、许可证。样本本身不进仓库 |
 | `docs/` | 构建计划、进度记录、技术调研、部署方案、法律文本草案 |
 
 设计原则和约定在 [`AGENTS.md`](AGENTS.md)，参与方式在 [`CONTRIBUTING.md`](CONTRIBUTING.md)。

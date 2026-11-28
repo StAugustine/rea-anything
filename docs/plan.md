@@ -102,7 +102,7 @@
 
 ## M9 多格式的地基
 - [ ] spike（不调模型）：用 `tools/fetch-samples.sh` 取 ELF、PE、Mach-O、Electron、jar 各一个开源样本，在现有镜像里跑 rea 的 `inspect-artifact` / `inspect` / `decompile` 等静态命令，把每种格式实际可用的工具、输出结构、耗时、内存写进 `docs/spike.md`
-- [ ] `samples.lock` + `tools/fetch-samples.sh`（下载、校验 sha256、失败即退出）
+- [x] `samples.lock` + `tools/fetch-samples.sh`（下载、校验 sha256、失败即退出）
 - [ ] 上传按文件内容识别类型（魔数与结构，不看扩展名），`kind` 扩成枚举；不认识的类型在上传时拒绝并说明支持什么
 - [ ] 分析配置：每种 `kind` 一份（mcp-gate 白名单、rea 工具族、分析约定文件、步数/时长/内存上限），worker 按 `kind` 选择；runner 镜像里放多份约定
 - [ ] 安全解包工具 `unpack/`（Go，在沙箱内运行）：zip、tar、gzip；限制解出总大小、文件数、嵌套层数、单文件大小；拒绝路径穿越、绝对路径、符号链接逃逸；每条限制有测试

@@ -180,3 +180,9 @@
 - 2026-11-28 M8 完成：`tools/check.sh` 通过；`tools/e2e.sh` 通过（含「report link」：公开报告页的举报链接指向配置的仓库并带上编码后的报告地址，站内举报接口返回 404）；`tools/audit-history.sh` 全历史无命中。验收运行 11 步、19 条发现、$0.0175，累计 $0.1823 / $2.00
   - `LICENSE` 一项按计划跳过，等「待确认」第 2 项；把仓库设为公开、打开私密漏洞报告、建标签由用户操作
   - `tools/e2e.sh` 的镜像检查加了重试：间隔一段时间后的第一次 `docker image inspect` 两次都失败、随后立即成功，像是 Docker Desktop 从省电状态恢复时的瞬时错误；重试 5 次、每次隔 2 秒，仍失败时把引擎的报错打出来
+- 2026-11-28 M9：样本清单 — `samples.lock`（制表符分隔：类型、文件名、sha256、许可证、https 地址、用途）与 `tools/fetch-samples.sh`（已有且哈希一致就跳过；下载到临时文件，哈希不符即删除并失败；只接受 https；`--only <kind>`）。先做这一项是因为计划里排第一的 spike 要靠它取样本
+  - 六个样本：apk（F-Droid `org.woheller69.level` v35，GPL-3.0-or-later）、elf / pe / macho（jq 1.7.1 的 linux-amd64、windows-amd64、macos-arm64 发布物，MIT）、jar（Maven Central 的 commons-lang3 3.14.0，Apache-2.0）、electron（Caprine 2.61.0 的 arm64 mac zip，MIT，99MB，内含 `app.asar`）
+  - 哈希核对：jq 三个文件与发布页的 `sha256sum.txt` 一致；commons-lang3 的 sha1 与 Maven 公布的一致；F-Droid 的与 `docs/spike.md` 记录的一致；Caprine 的发布页没有公布校验和，记录的是这次下载到的值
+  - 许可证来源：F-Droid 元数据、GitHub 仓库的许可证字段（jq 的字段是 NOASSERTION，按其 COPYING 记为 MIT）
+  - 验证：全量下载通过；篡改已下载的文件会被重新下载；清单里的哈希写错时失败并不留下文件；未知类型失败
+  - Electron 样本只比 100MB 的上传上限小 6%，M12 做端到端时可能要换一个更小的

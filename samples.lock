@@ -1,0 +1,7 @@
+kind	file	sha256	license	url	purpose
+apk	org.woheller69.level_35.apk	fbe2fa19b05adc4d1335f7a2456c138b8483b643746c45dee6c6fb14ca7a6db8	GPL-3.0-or-later	https://f-droid.org/repo/org.woheller69.level_35.apk	Android app from F-Droid; the end-to-end sample
+elf	jq-linux-amd64	5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5	MIT	https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64	statically linked x86-64 ELF executable
+pe	jq-windows-amd64.exe	7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab	MIT	https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe	x86-64 PE console executable
+macho	jq-macos-arm64	0bbe619e663e0de2c550be2fe0d240d076799d6f8a652b70fa04aea8a8362e8a	MIT	https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-macos-arm64	arm64 Mach-O executable
+jar	commons-lang3-3.14.0.jar	7b96bf3ee68949abb5bc465559ac270e0551596fa34523fddf890ec418dde13c	Apache-2.0	https://repo1.maven.org/maven2/org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.jar	Java library jar from Maven Central
+electron	Caprine-2.61.0-arm64-mac.zip	7c8d8ac45978e5a8c1fefa2cae670a8e3204754fdfb0aac3263d473a15470adb	MIT	https://github.com/sindresorhus/caprine/releases/download/v2.61.0/Caprine-2.61.0-arm64-mac.zip	Electron app bundle with app.asar, zipped, 99 MB
