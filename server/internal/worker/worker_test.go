@@ -469,11 +469,11 @@ func TestKindWithoutAProfileFailsBeforeSpendingAnything(t *testing.T) {
 	h := newHarness(t, box)
 	ctx := context.Background()
 	now := time.Now()
-	upload := store.Upload{ID: "native", Owner: "o", SHA256: "n", Filename: "tool", Kind: "elf", Size: 3, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	upload := store.Upload{ID: "native", Owner: "o", SHA256: "n", Filename: "tool", Kind: "dmg", Size: 3, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
 	if err := h.worker.Store.CreateUpload(ctx, upload); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.worker.Store.CreateJob(ctx, store.Job{ID: "j-elf", UploadID: "native", Owner: "o", CreatedAt: now}, nil); err != nil {
+	if err := h.worker.Store.CreateJob(ctx, store.Job{ID: "j-dmg", UploadID: "native", Owner: "o", CreatedAt: now}, nil); err != nil {
 		t.Fatal(err)
 	}
 	job, err := h.worker.Store.ClaimNextJob(ctx, now)
@@ -481,7 +481,7 @@ func TestKindWithoutAProfileFailsBeforeSpendingAnything(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.worker.process(ctx, job)
-	done, err := h.worker.Store.GetJob(ctx, "j-elf")
+	done, err := h.worker.Store.GetJob(ctx, "j-dmg")
 	if err != nil || done.Status != store.StatusFailed || done.Error != "this file type cannot be analyzed yet" || done.SpentUSD != 0 {
 		t.Fatalf("%+v %v", done, err)
 	}

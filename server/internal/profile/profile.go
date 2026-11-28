@@ -13,6 +13,19 @@ const (
 	toolPatch = "tools.patch.yml"
 )
 
+const (
+	nativeSample   = "/in/sample"
+	nativeFamilies = "direct,enhanced,native,artifact,session"
+	nativeTimeout  = 25 * time.Minute
+)
+
+var nativeTools = []string{
+	"open_binary", "binary_overview", "search_strings", "search_procedures", "procedure_pseudo_code",
+	"analyze_function", "procedure_callers", "procedure_callees", "trace_feature",
+	"inspect_binary_hardening", "inspect_byte_entropy", "inspect_native_exports",
+	"inspect_go_binary", "inspect_rust_binary",
+}
+
 type Profile struct {
 	Kind         filekind.Kind
 	SampleTarget string
@@ -46,6 +59,16 @@ var profiles = map[filekind.Kind]Profile{
 			"inspect_android_method", "trace_android_references", "inspect_android_jni_bindings",
 		},
 		ToolFamilies: "android",
+	},
+	filekind.ELF: {
+		Kind:         filekind.ELF,
+		SampleTarget: nativeSample,
+		Task:         "Analyze the Linux ELF program at " + nativeSample + ".",
+		Tools: append([]string{
+			"inspect_native_initializers", "inspect_elf_dependencies", "inspect_elf_notes",
+		}, nativeTools...),
+		ToolFamilies: nativeFamilies,
+		Timeout:      nativeTimeout,
 	},
 }
 

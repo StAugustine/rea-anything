@@ -2,7 +2,7 @@
 
 ## 当前
 - 里程碑：M10 原生可执行文件（M7–M9 已完成；M8 的 `LICENSE` 等「待确认」第 2 项）
-- 累计模型花费：$0.2760 / $2.00
+- 累计模型花费：$0.3110 / $2.00
 
 ## 待确认
 第 1 项会让循环提前停；其余不阻塞，已按"推荐"先做，回复后再改。
@@ -237,3 +237,9 @@
   - 测试：7 种合法调用放行（包括类名、查询串里恰好长得像路径的不受影响）；20 种越界写法被拒（`..`、双斜杠、相对路径、`/input` 这种前缀相似的、空串、NUL、数字、数组里混一个、嵌套对象里的）
   - 验证：重建镜像后在容器里让 `mcp-gate` 包着真实的 `rea mcp`，正常路径照常返回，`/proc/self/environ` 与 `/in/../etc/passwd` 被拒；`tools/e2e-formats.sh --only apk` 通过，累计 $0.2760 / $2.00
   - 局限：靠参数名识别路径。rea 将来要是加了名字不带 `path` / `root` 的路径参数，这一层认不出来；接入新工具时要看一眼它的参数表
+- 2026-11-28 M10：ELF 分析配置 — `runner/profiles/elf/`：白名单 17 个工具（`open_binary`、`binary_overview`、`search_strings`、`search_procedures`、`procedure_pseudo_code`、`analyze_function`、`procedure_callers`、`procedure_callees`、`trace_feature`，加内置的加固、熵、导出、初始化函数、ELF 依赖与 note、Go / Rust 元数据检查），工具族 `direct,enhanced,native,artifact,session`，路径限制在 `/in`，工具超时 15 分钟。服务端 profile 的任务时限 25 分钟。compose 默认接受 `apk,elf`
+  - 分析约定（`runner/profiles/elf/AGENTS.md`）：先并行跑秒级的内置检查并立刻上报，再 `open_binary` + `binary_overview`（写明第一次要等几分钟）；用具体的词搜字符串和函数名，一律 `detail: summary`；用搜索返回的地址指函数；不许要完整清单；没有符号名不算混淆
+  - 首次真实运行（jq 1.7.1 的静态 x86-64 ELF，2.3MB）：约 7 分钟、16 步、17 条发现入库、1 条被校验拒绝、$0.0350；出网代理只有模型 API 的连接。累计 $0.3110 / $2.00
+  - **没做的检查**：这次运行的发现内容我没有看——脚本在通过后就把任务删了，只知道条数。脚本已加 `REA_E2E_SAVE_DIR`，之后的运行会把任务结果留下来，M10 验收时逐条看一遍 ELF 的发现是否有依据
+  - 测试里「没有分析配置的类型」改用 `dmg`（ELF 现在有配置了）；静态工具名检查收紧，并新增反向测试确认 15 个绝不能放行的工具都会被拦住
+  - 已知：`inspect_analysis_view` 不在所选工具族里，没放行，模型只能看各工具的摘要输出；前端的上传说明还写着只支持 APK（本里程碑后面的任务）

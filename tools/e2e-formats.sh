@@ -91,6 +91,10 @@ analyze() {
   [ "$findings" -ge "$min_findings" ] || fail "$kind: only $findings findings, need $min_findings"
   jq -e '.overview.app_name | length > 0' "$work/job.json" >/dev/null || fail "$kind: overview is missing"
   jq -e --argjson limit "$run_limit" '.spent_usd <= $limit' "$work/job.json" >/dev/null || fail "$kind: spent $spent, over the $run_limit limit"
+  if [ -n "${REA_E2E_SAVE_DIR:-}" ]; then
+    mkdir -p "$REA_E2E_SAVE_DIR"
+    cp "$work/job.json" "$REA_E2E_SAVE_DIR/$kind.json"
+  fi
   expect="$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $token" "$base/api/jobs/$job")"
   [ "$expect" = "204" ] || fail "$kind: could not delete the job afterwards ($expect)"
 }
