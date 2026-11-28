@@ -29,6 +29,8 @@ const (
 )
 
 type fakeSandbox struct {
+	script  [][]string
+	exits   []sandbox.Exit
 	lines   []string
 	exit    sandbox.Exit
 	err     error
@@ -39,9 +41,16 @@ type fakeSandbox struct {
 
 func (f *fakeSandbox) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Reader)) (sandbox.Exit, error) {
 	f.specs = append(f.specs, spec)
+	lines, exit := f.lines, f.exit
+	if run := len(f.specs) - 1; run < len(f.script) {
+		lines = f.script[run]
+		if run < len(f.exits) {
+			exit = f.exits[run]
+		}
+	}
 	reader, writer := io.Pipe()
 	go func() {
-		for _, line := range f.lines {
+		for _, line := range lines {
 			if _, err := io.WriteString(writer, line+"\n"); err != nil {
 				f.stopped = true
 				return
@@ -54,7 +63,7 @@ func (f *fakeSandbox) Run(ctx context.Context, spec sandbox.Spec, handle func(io
 	}()
 	handle(reader)
 	_ = reader.Close()
-	return f.exit, f.err
+	return exit, f.err
 }
 
 func call(id, input string) string {
@@ -549,5 +558,98 @@ func TestTimeoutKeepsWhatWasFoundAndSaysWhy(t *testing.T) {
 	findings, err := h.worker.Store.Findings(context.Background(), "j1", 0)
 	if err != nil || len(findings) != 1 {
 		t.Fatalf("findings reported before the timeout were lost: %+v %v", findings, err)
+	}
+}
+
+func (h *harness) runKind(t *testing.T, id, kind string, size int64) store.Job {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Now()
+	upload := store.Upload{ID: "u-" + id, Owner: "o", SHA256: "s-" + id, Filename: "bundle", Kind: kind, Size: size, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	if err := h.worker.Store.CreateUpload(ctx, upload); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.worker.Store.CreateJob(ctx, store.Job{ID: id, UploadID: upload.ID, Owner: "o", CreatedAt: now}, nil); err != nil {
+		t.Fatal(err)
+	}
+	job, err := h.worker.Store.ClaimNextJob(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.worker.process(ctx, job)
+	done, err := h.worker.Store.GetJob(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return done
+}
+
+const chosenELF = `{"format":"zip","file_count":3,"choice":{"primary":{"path":"bin/tool","kind":"elf","size":20971520}}}`
+
+func TestArchiveIsInspectedWithoutTheModelThenAnalyzedAsWhatItHolds(t *testing.T) {
+	box := &fakeSandbox{script: [][]string{{"unpack progress noise", chosenELF}, {call("a", goodInput), result("a", "completed"), stepEvent, finalEvent}}}
+	h := newHarness(t, box)
+	h.worker.Network = "rea-sandbox"
+	job := h.runKind(t, "j-zip", "zip", 4<<20)
+	if job.Status != store.StatusCompleted || len(box.specs) != 2 {
+		t.Fatalf("%+v, %d sandbox runs", job, len(box.specs))
+	}
+	inspect, analyze := box.specs[0], box.specs[1]
+	if strings.Join(inspect.Command, " ") != "unpack -in /in/sample -out /tmp/unpacked -choose" || inspect.Network != "none" || len(inspect.Env) != 0 || inspect.SampleTarget != "/in/sample" {
+		t.Fatalf("the inspection stage must run offline and without the model key: %+v", inspect)
+	}
+	command := strings.Join(analyze.Command, " ")
+	if !strings.HasPrefix(command, "unpack -in /in/sample -out /tmp/unpacked -choose -prepare /tmp/prepared -expect elf -- dsh ") || !strings.Contains(command, "/etc/runner/profiles/elf/tools.patch.yml") {
+		t.Fatalf("%q", command)
+	}
+	if analyze.Network != "rea-sandbox" || analyze.WorkingDir != "/etc/runner/profiles/elf" || analyze.Env[0] != "ZENMUX_API_KEY="+testKey {
+		t.Fatalf("%+v", analyze)
+	}
+	if analyze.MemoryBytes != 6<<30 {
+		t.Fatalf("limits follow the program's size, not the archive's: %d", analyze.MemoryBytes)
+	}
+	if inspect.Name == analyze.Name {
+		t.Fatal("both stages used one container name")
+	}
+}
+
+func TestArchiveProblemsEndTheJobBeforeAnyModelSpend(t *testing.T) {
+	cases := map[string]struct {
+		output []string
+		exit   int
+		want   string
+	}{
+		"no program":            {[]string{`{"error":"nothing","code":"no_program"}`}, 1, "the archive contains no program that can be analyzed"},
+		"too large":             {[]string{`{"error":"bomb","code":"too_large"}`}, 1, "the archive unpacks to more than the allowed size"},
+		"unsafe":                {[]string{`{"error":"../x","code":"unsafe"}`}, 1, "the archive could not be unpacked safely"},
+		"unknown code":          {[]string{`{"error":"x","code":"something_new"}`}, 1, "the archive could not be unpacked safely"},
+		"crashed":               {[]string{"panic: boom"}, 2, "the archive could not be unpacked safely"},
+		"no output":             {nil, 0, "the archive could not be unpacked safely"},
+		"kind without profile":  {[]string{`{"choice":{"primary":{"kind":"jar","size":10}}}`}, 0, "the main program in the archive is a jar file, which cannot be analyzed yet"},
+		"apk inside not yet":    {[]string{`{"choice":{"primary":{"kind":"apk","size":10}}}`}, 0, "the main program in the archive is a apk file, which cannot be analyzed yet"},
+		"kind the server never": {[]string{`{"choice":{"primary":{"kind":"<script>alert(1)</script>","size":10}}}`}, 0, "the archive contains no program that can be analyzed"},
+	}
+	for name, tc := range cases {
+		box := &fakeSandbox{script: [][]string{tc.output}, exits: []sandbox.Exit{{Code: tc.exit}}, lines: []string{stepEvent, finalEvent}}
+		h := newHarness(t, box)
+		job := h.runKind(t, "j1", "gzip", 100)
+		if job.Status != store.StatusFailed || job.Error != tc.want || job.SpentUSD != 0 || job.Steps != 0 {
+			t.Errorf("%s: %+v", name, job)
+		}
+		if len(box.specs) != 1 {
+			t.Errorf("%s: the analysis sandbox was started (%d runs)", name, len(box.specs))
+		}
+	}
+}
+
+func TestImplausibleProgramSizeFallsBackToTheUploadSize(t *testing.T) {
+	huge := `{"choice":{"primary":{"kind":"elf","size":9000000000000}}}`
+	box := &fakeSandbox{script: [][]string{{huge}, {stepEvent, finalEvent}}}
+	h := newHarness(t, box)
+	if job := h.runKind(t, "j1", "tar", 1000); job.Status != store.StatusCompleted {
+		t.Fatalf("%+v", job)
+	}
+	if box.specs[1].MemoryBytes != 4<<30 {
+		t.Fatalf("a claimed size the upload could not contain chose the limits: %d", box.specs[1].MemoryBytes)
 	}
 }

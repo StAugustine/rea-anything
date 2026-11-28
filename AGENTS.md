@@ -97,6 +97,7 @@
   - 生成文件（`// Code generated ... DO NOT EDIT.`）、`next-env.d.ts`、锁文件、`node_modules/`、`vendor/` 不检查。
   - 不允许 `eslint-disable`、`@ts-ignore`、`nolint` 之类的抑制注释：遇到就修代码或调整配置。
 - 文档可用中文；代码标识符用英文。
+- **压缩包分两个容器跑**：第一个断网、不带任何密钥，只运行 `unpack -choose`，worker 从它的输出里只取主程序的类型与大小（都当不可信数据校验）；没有可分析的程序、解包超限或不安全时在这里结束，不调模型。第二个按主程序的类型选配置，在容器里重新解包并用 `-expect` 核对类型。压缩包没有自己的分析配置。
 - **接入一种新格式**要同时改四处，测试会核对它们一致：`runner/profiles/<kind>/tools.patch.yml`（mcp-gate 白名单、`-path-root /in` 与 rea 工具族）、`runner/profiles/<kind>/AGENTS.md`（分析约定，必须含静态边界）、`server/internal/profile`（同一份白名单、任务、上限）、api 的 `-accept`。需要先处理样本的格式在 profile 里声明 `Prepare`（目前只有 Mach-O 的取架构），准备好的文件放在 `/tmp/prepared`，`-path-root` 随之改为该目录；准备步骤要报的发现用与模型相同的事件格式打到标准输出，由 worker 走同一套校验与脱敏。白名单只放静态工具；api 启动时拒绝接受没有配置的类型，worker 遇到没有配置的类型直接判失败、不起沙箱。
 
 ## 质量门禁（本地）

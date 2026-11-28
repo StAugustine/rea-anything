@@ -128,6 +128,31 @@ done <samples.lock
 
 [ "$analyzed" -gt 0 ] || [ "$recognized" -gt 0 ] || fail "no sample matched${only:+ kind $only}"
 
+if [ -z "$only" ] || [ "$only" = "zip" ]; then
+  step "zip without a program"
+  printf 'nothing to analyze here\n' >"$work/notes.txt"
+  (cd "$work" && zip -q empty.zip notes.txt)
+  code="$(curl -s -o "$work/empty-upload.json" -w '%{http_code}' -F "file=@$work/empty.zip" "$base/api/uploads")"
+  if [ "$code" = "201" ]; then
+    empty_job="$(jq -r '.job_id' "$work/empty-upload.json")"
+    empty_token="$(jq -r '.owner_token' "$work/empty-upload.json")"
+    status=queued
+    for _ in $(seq 1 60); do
+      curl -s -H "Authorization: Bearer $empty_token" "$base/api/jobs/$empty_job" >"$work/empty-job.json"
+      status="$(jq -r '.status' "$work/empty-job.json")"
+      [ "$status" = "queued" ] || [ "$status" = "running" ] || break
+      sleep 2
+    done
+    [ "$status" = "failed" ] || fail "a zip with no program ended as $status"
+    jq -e '.error == "the archive contains no program that can be analyzed" and .spent_usd == 0 and .steps == 0' "$work/empty-job.json" >/dev/null \
+      || fail "a zip with no program was not refused cleanly: $(jq -c '{error, spent_usd, steps}' "$work/empty-job.json")"
+    printf 'zip without a program: refused before any model call\n'
+  else
+    [ -z "$only" ] || fail "zip uploads are not accepted ($code)"
+    printf 'zip uploads are not accepted, skipped\n'
+  fi
+fi
+
 step "egress"
 docker compose logs --no-log-prefix egress-proxy >"$work/proxy.log" 2>&1
 if grep -E ' (tunnel|denied|unreachable) ' "$work/proxy.log" | grep -v " tunnel $model_host\$" >"$work/other.log"; then

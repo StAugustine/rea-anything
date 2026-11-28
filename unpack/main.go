@@ -148,6 +148,24 @@ func unpackAndContinue(r request, stdout io.Writer) error {
 
 type failure struct {
 	Error string `json:"error"`
+	Code  string `json:"code"`
+}
+
+func failureCode(err error) string {
+	switch {
+	case errors.Is(err, ErrNoProgram):
+		return "no_program"
+	case errors.Is(err, ErrUnexpectedKind):
+		return "unexpected_kind"
+	case errors.Is(err, ErrFileTooLarge), errors.Is(err, ErrTotalTooBig), errors.Is(err, ErrTooManyFiles):
+		return "too_large"
+	case errors.Is(err, ErrUnsupported), errors.Is(err, ErrNotMachO):
+		return "unsupported"
+	case errors.Is(err, ErrUnsafePath), errors.Is(err, ErrUnsafeLink), errors.Is(err, ErrUnsafeType), errors.Is(err, ErrThroughLink),
+		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal):
+		return "unsafe"
+	}
+	return "failed"
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
@@ -181,7 +199,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
-		if encodeErr := json.NewEncoder(os.Stdout).Encode(failure{Error: err.Error()}); encodeErr != nil {
+		if encodeErr := json.NewEncoder(os.Stdout).Encode(failure{Error: err.Error(), Code: failureCode(err)}); encodeErr != nil {
 			fmt.Fprintln(os.Stderr, "unpack:", encodeErr)
 		}
 		fmt.Fprintln(os.Stderr, "unpack:", err)

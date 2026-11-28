@@ -25,6 +25,7 @@ const (
 	maxFindings      = 200
 	diagnosticsShown = 800
 	finishTimeout    = 30 * time.Second
+	maxExpansion     = 1000
 )
 
 type Sandbox interface {
@@ -191,12 +192,11 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 		w.Log.Printf("job %s: sample unavailable: %v", job.ID, err)
 		return failed("the uploaded file is no longer available")
 	}
-	chosen, ok := profile.For(upload.Kind)
-	if !ok {
-		w.Log.Printf("job %s: no analysis profile for kind %q", job.ID, upload.Kind)
-		return failed("this file type cannot be analyzed yet")
+	chosen, programBytes, refusal := w.plan(ctx, job, path, upload)
+	if refusal != "" {
+		return failed(refusal)
 	}
-	limits, memory := w.limitsFor(chosen, upload.Size)
+	limits, memory := w.limitsFor(chosen, programBytes)
 	rates, err := w.Rates(ctx)
 	if err != nil {
 		w.Log.Printf("job %s: pricing unavailable: %v", job.ID, err)

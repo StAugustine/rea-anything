@@ -144,3 +144,27 @@ func TestPipelineAnnouncesItsFindingsThenRunsTheAnalysis(t *testing.T) {
 		t.Fatalf("%q %v", output, err)
 	}
 }
+
+func TestFailuresCarryACodeTheWorkerCanActOn(t *testing.T) {
+	cases := map[string]error{
+		"no_program":      ErrNoProgram,
+		"unexpected_kind": ErrUnexpectedKind,
+		"too_large":       ErrTotalTooBig,
+		"unsupported":     ErrUnsupported,
+		"unsafe":          ErrUnsafePath,
+		"failed":          errors.New("disk full"),
+	}
+	for want, err := range cases {
+		if got := failureCode(errors.Join(errors.New("context"), err)); got != want {
+			t.Errorf("%v: code %q, want %q", err, got, want)
+		}
+	}
+	dir := t.TempDir()
+	binary := built(t, dir)
+	empty := writeArchive(t, dir, "empty.zip", entry{name: "notes.txt", body: "nothing"})
+	output, err := exec.Command(binary, "-in", empty, "-out", filepath.Join(dir, "u"), "-choose").Output()
+	var printed failure
+	if err == nil || json.Unmarshal(output, &printed) != nil || printed.Code != "no_program" || printed.Error == "" {
+		t.Fatalf("%q %v", output, err)
+	}
+}
