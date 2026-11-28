@@ -1,0 +1,61 @@
+:root {
+  --paper: #f6f5f1;
+  --ink: #111111;
+  --ink-2: #2b2b29;
+  --ink-3: #4a4a48;
+  --muted: #6b6a66;
+  --accent: #ff5b1f;
+  --warn: #b83a0e;
+  --warn-deep: #8a2a08;
+  --neutral: #8e8c85;
+  --card: #ffffff;
+  --card-border: #e6e4dc;
+  --node-border: #e2e0d8;
+  --line: #bebcb4;
+  --segment: #eceae3;
+  --notice: #fdebdd;
+  --font-sans: var(--font-inter), var(--font-noto), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--warn);
+}
+
+a:hover {
+  color: var(--warn-deep);
+}
+
+button {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

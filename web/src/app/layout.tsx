@@ -1,0 +1,27 @@
+import type { Metadata, Viewport } from "next";
+import { Inter, JetBrains_Mono, Noto_Sans_SC } from "next/font/google";
+import type { ReactNode } from "react";
+import "./globals.css";
+
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono-face", display: "swap", weight: ["400", "500"] });
+const noto = Noto_Sans_SC({ variable: "--font-noto", display: "swap", weight: ["400", "500", "700"], preload: false });
+
+export const metadata: Metadata = {
+  title: { default: "rea anything · 每个应用，都是一张地图", template: "%s · rea anything" },
+  description: "拖进来一个安装包，看它怎么搭的、连了谁、哪里值得学。只读，不运行。仅供学习与安全研究参考。",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#F6F5F1",
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="zh-CN" className={`${inter.variable} ${mono.variable} ${noto.variable}`}>
+      <body>{children}</body>
+    </html>
+  );
+}

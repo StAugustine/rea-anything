@@ -80,3 +80,7 @@
   - `GET /api/public`（已公开且未下架，按完成时间倒序，默认 24 条、上限 60）与 `GET /api/mine`（凭属主令牌，匿名返回空表）；每项带应用名、一句话、各 finding 的类别序列（画缩略地图用）
   - 举报：`POST /api/jobs/{id}/reports`（仅对公开任务，理由 5–1000 字，按地址每小时限次，与上传额度分开计）；运维命令 `server reports` 查看、`server takedown -job ID` 下架（转私有并永久禁止再公开）
   - 未做：举报没有通知（要靠人去跑 `server reports`）；下架不删除数据，只是不再可公开
+- 2026-11-28 M4：`web/` 骨架 — Next.js 16.4.6 + React 19.3 + TypeScript 6.0.3（strict，另开 `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`）；`lint`（ESLint 10 + eslint-config-next）、`typecheck`、`test`（Vitest）、`build` 全过；`/api/*` 由 Next rewrites 转发到 `API_ORIGIN`（默认 `http://127.0.0.1:8080`），浏览器端同源，不需要 CORS；设计规范落成 CSS 变量；字体用 `next/font`（Inter、JetBrains Mono、Noto Sans SC）
+  - `src/lib/map.ts`：finding 类别 → 地图四组（自己的 / 第三方 / 权限 / 值得注意）与自动布局。每组占一个扇区，组内按二分序列取角度、三圈半径交替，保证后到的 finding 不会挪动已有节点；6 个单元测试覆盖边界、稳定性、不重叠、分区
+  - 取舍：TypeScript 用 6.0.3 而不是最新的 7.0.2，因为 typescript-eslint 8.74 只支持到 6.0.x
+  - pnpm 自动生成了 `web/pnpm-workspace.yaml`，把 eslint 10.16.0 及其一个依赖列入"发布时间过短"的豁免，已随仓库提交

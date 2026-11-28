@@ -1,0 +1,111 @@
+export const categories = [
+  "identity",
+  "permission",
+  "component",
+  "network",
+  "storage",
+  "crypto",
+  "sensor",
+  "third_party",
+  "native",
+  "behavior",
+  "risk",
+] as const;
+
+export type Category = (typeof categories)[number];
+
+export type Confidence = "observed" | "inferred" | "speculative";
+
+export type JobStatus =
+  | "queued"
+  | "running"
+  | "completed"
+  | "failed"
+  | "budget_exceeded"
+  | "step_limit"
+  | "token_limit"
+  | "timeout";
+
+export type Visibility = "private" | "public";
+
+export interface Evidence {
+  source: string;
+  detail?: string;
+}
+
+export interface Finding {
+  seq: number;
+  category: Category;
+  label: string;
+  summary: string;
+  evidence: Evidence[];
+  confidence: Confidence;
+  time: string;
+}
+
+export interface Lens {
+  title: string;
+  body: string;
+}
+
+export interface Overview {
+  app_name: string;
+  headline: string;
+  structure: Lens;
+  connections: Lens;
+  permissions: Lens;
+  lessons: Lens;
+}
+
+export interface JobUpload {
+  sha256: string;
+  filename?: string;
+  kind: string;
+  size: number;
+}
+
+export interface Job {
+  id: string;
+  mine: boolean;
+  taken_down: boolean;
+  key_source?: "platform" | "user";
+  upload: JobUpload;
+  status: JobStatus;
+  visibility: Visibility;
+  queue_position: number;
+  error?: string;
+  report?: string;
+  steps: number;
+  spent_usd: number;
+  created_at: string;
+  started_at?: string;
+  finished_at?: string;
+  redactions: number;
+  overview?: Overview;
+  findings: Finding[];
+}
+
+export interface Listing {
+  id: string;
+  status: JobStatus;
+  visibility: Visibility;
+  app_name?: string;
+  headline?: string;
+  kind: string;
+  size: number;
+  categories: Category[];
+  created_at: string;
+  finished_at?: string;
+}
+
+export interface StatusEvent {
+  status: JobStatus;
+  queue_position: number;
+  steps: number;
+  spent_usd: number;
+  error?: string;
+}
+
+export function isTerminal(status: JobStatus): boolean {
+  return status !== "queued" && status !== "running";
+}

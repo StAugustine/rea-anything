@@ -42,7 +42,7 @@
 - [x] 任务详情补上传元数据（文件名、大小、类型、sha256、分析时间）；可见性切换接口；公开视图不含属主信息
 - [x] 列表接口：公开地图（按完成时间倒序）、我的地图（凭属主令牌）
 - [x] 举报接口与 `server takedown` 下架命令
-- [ ] `web/`：Next.js + TypeScript strict；`lint`、`typecheck`、`test` 脚本
+- [x] `web/`：Next.js + TypeScript strict；`lint`、`typecheck`、`test` 脚本
 - [ ] 首页（B1）、分析中（B2，接 SSE）、报告（B3，镜头）、分享卡（B4，OG 图）
 - [ ] 手机宽度可用；`prefers-reduced-motion` 生效
 
