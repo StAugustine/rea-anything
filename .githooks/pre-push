@@ -1,3 +1,5 @@
 #!/bin/sh
 set -e
-exec "$(git rev-parse --show-toplevel)/tools/check.sh"
+root="$(git rev-parse --show-toplevel)"
+"$root/tools/check.sh"
+exec "$root/tools/audit-history.sh"

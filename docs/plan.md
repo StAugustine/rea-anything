@@ -94,8 +94,8 @@
 - [x] 移除站内举报接口 `POST /api/jobs/{id}/reports`、`reports` 表的写入路径和 `server reports` 命令；保留 `server takedown` / `server restore`
 - [x] `docs/legal/report-process.md`、`privacy.md`、`terms.md`、`docs/deploy.md` 同步改成 GitHub Issues 流程
 - [x] 公开前审计：用 gitleaks（固定版本、校验 sha256）扫描全部 git 历史；确认历史里没有样本文件、`.env`、真实密钥；结果写入 `docs/progress.md`。发现问题就写进「待确认」，**不改写历史**
-- [ ] `README.md`：这是什么、合规边界、本地跑起来的最短步骤（构建 runner、`docker compose up`、`tools/e2e.sh`）、目录说明
-- [ ] `SECURITY.md`、`CONTRIBUTING.md`（零注释约定、质量门禁、样本规则）
+- [x] `README.md`：这是什么、合规边界、本地跑起来的最短步骤（构建 runner、`docker compose up`、`tools/e2e.sh`）、目录说明
+- [x] `SECURITY.md`、`CONTRIBUTING.md`（零注释约定、质量门禁、样本规则）
 - [ ] 许可证：按「待确认」里用户的选择添加 `LICENSE`；没有答复就跳过这一项，不自行决定
 
 验收：`tools/check.sh` 通过；`tools/e2e.sh` 里验证报告页的举报链接指向配置的仓库并带上报告地址；gitleaks 扫描全历史无命中。**把仓库设为公开由用户自己操作，循环不做。**

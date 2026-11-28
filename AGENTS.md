@@ -73,6 +73,7 @@
 ├── egress-proxy/     # Go CONNECT 代理：runner 唯一的出网路径，只放行模型 API 的 host:port
 ├── compose.yaml      # 本地整体编排：web、api、worker、socket-proxy、egress-proxy
 ├── tools/e2e.sh      # 端到端验收：`tools/e2e.sh <apk>`，需要 ZENMUX_API_KEY 和已构建的 rea-runner 镜像
+├── tools/audit-history.sh  # 历史审计：密钥、样本、大文件，推送前自动运行
 └── deploy/           # 部署配置
 ```
 
@@ -97,10 +98,11 @@
 | 时机 | 范围 | 内容 |
 | --- | --- | --- |
 | pre-commit（`tools/check.sh --staged`） | 暂存改动涉及的模块 | 零注释 → gofmt → go vet → golangci-lint → 改动包的单元测试 |
-| pre-push（`tools/check.sh`） | 全仓库 | 零注释 → gofmt → go vet → golangci-lint → 全量 `go test -race` |
+| pre-push（`tools/check.sh`，再 `tools/audit-history.sh`） | 全仓库 + 全部提交 | 零注释 → gofmt → go vet → golangci-lint → 全量 `go test -race` → 历史审计（gitleaks 扫每个提交；历史里不得出现样本、`.env`、密钥文件、超过 5MB 的对象） |
 
 - 自动发现：每个 `go.mod` 所在目录是一个 Go 模块；每个 `package.json`（除 `tools/nocomments`）是一个前端项目，依次运行其 `lint`、`typecheck`、`test` 脚本（存在才运行）。新增模块无需改 hook。
 - golangci-lint 固定版本（见 `tools/check.sh`），从 GitHub release 下载并校验 sha256，安装到 `.tools/bin/`；配置在 `.golangci.yml`。不使用要求导出符号写文档注释的规则（与零注释冲突）。
+- gitleaks 同样固定版本并按平台校验 sha256（见 `tools/audit-history.sh`）；配置在 `.gitleaks.toml`。脱敏测试里的编造值按文件路径放行；已推送提交里的误报按指纹记在 `.gitleaksignore`，不改写历史。文档里不抄长得像密钥的字符串。
 - 不要用 `--no-verify` 绕过；规则不合理就改配置并在此说明理由。
 - CI 暂不启用（`.github/workflows/checks.yml` 保留，待账单问题解决）。
 
