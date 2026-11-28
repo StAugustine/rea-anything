@@ -15,6 +15,7 @@ fi
 
 export REA_DATA_DIR="${REA_DATA_DIR:-$root/data}"
 export REA_WEB_PORT="${REA_WEB_PORT:-3000}"
+export REA_IP_HOURLY="${REA_IP_HOURLY:-500}"
 export REA_SITE_URL="${REA_SITE_URL:-http://localhost:$REA_WEB_PORT}"
 runner_image="${REA_RUNNER_IMAGE:-rea-runner}"
 min_findings="${REA_E2E_MIN_FINDINGS:-5}"

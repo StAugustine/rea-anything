@@ -26,6 +26,8 @@ const (
 	gzipPayload    = "data"
 	dirMode        = 0o755
 	fileMode       = 0o644
+
+	maxTrailingBytes = 1 << 20
 )
 
 var (
@@ -277,6 +279,17 @@ func (e *extractor) tarArchive(stream io.Reader) error {
 	}
 }
 
+func finish(format string, compressed io.Reader) error {
+	extra, err := io.Copy(io.Discard, io.LimitReader(compressed, maxTrailingBytes+1))
+	if err != nil {
+		return fmt.Errorf("read %s: %w", format, err)
+	}
+	if extra > maxTrailingBytes {
+		return fmt.Errorf("%w: data continues after the archive inside the %s stream", ErrTotalTooBig, format)
+	}
+	return nil
+}
+
 func looksLikeTar(head []byte) bool {
 	return len(head) >= tarMagicOffset+len(tarMagic) && string(head[tarMagicOffset:tarMagicOffset+len(tarMagic)]) == tarMagic
 }
@@ -285,8 +298,19 @@ func looksLikeGzip(head []byte) bool {
 	return len(head) >= 2 && head[0] == 0x1f && head[1] == 0x8b
 }
 
-func (e *extractor) stream(source io.Reader) error {
-	buffered := bufio.NewReaderSize(source, 64<<10)
+func buffer(source io.Reader) *bufio.Reader {
+	return bufio.NewReaderSize(source, 64<<10)
+}
+
+func (e *extractor) layer(format string, decompressed io.Reader) error {
+	inner := buffer(decompressed)
+	if err := e.stream(inner); err != nil {
+		return err
+	}
+	return finish(format, inner)
+}
+
+func (e *extractor) stream(buffered *bufio.Reader) error {
 	head, err := buffered.Peek(peekBytes)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("read archive: %w", err)
@@ -302,7 +326,17 @@ func (e *extractor) stream(source io.Reader) error {
 			return fmt.Errorf("read gzip: %w", err)
 		}
 		inner.Multistream(false)
-		return errors.Join(e.stream(inner), inner.Close())
+		return errors.Join(e.layer(FormatGZIP, inner), inner.Close())
+	case looksLikeXZ(head):
+		if len(e.manifest.Layers) >= e.limits.MaxLayers {
+			return fmt.Errorf("%w: limit %d", ErrTooManyWraps, e.limits.MaxLayers)
+		}
+		e.manifest.Layers = append(e.manifest.Layers, FormatXZ)
+		inner, err := xzReader(buffered, head)
+		if err != nil {
+			return err
+		}
+		return e.layer(FormatXZ, inner)
 	case looksLikeTar(head):
 		if len(e.manifest.Layers) >= e.limits.MaxLayers {
 			return fmt.Errorf("%w: limit %d", ErrTooManyWraps, e.limits.MaxLayers)
@@ -351,7 +385,7 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 		e.manifest.Layers = append(e.manifest.Layers, FormatZIP)
 		err = e.zipArchive(file)
 	} else {
-		err = e.stream(file)
+		err = e.stream(buffer(file))
 	}
 	if err != nil {
 		return Manifest{}, errors.Join(err, os.RemoveAll(outDir))

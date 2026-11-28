@@ -157,7 +157,7 @@ func failureCode(err error) string {
 		return "no_program"
 	case errors.Is(err, ErrUnexpectedKind):
 		return "unexpected_kind"
-	case errors.Is(err, ErrFileTooLarge), errors.Is(err, ErrTotalTooBig), errors.Is(err, ErrTooManyFiles):
+	case errors.Is(err, ErrFileTooLarge), errors.Is(err, ErrTotalTooBig), errors.Is(err, ErrTooManyFiles), errors.Is(err, ErrDictionaryTooLarge):
 		return "too_large"
 	case errors.Is(err, ErrUnsupported), errors.Is(err, ErrNotMachO):
 		return "unsupported"

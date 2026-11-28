@@ -123,7 +123,7 @@
 验收：`tools/e2e-formats.sh --only elf|pe|macho` 各自通过，每种不少于 5 条发现、有概览、单次花费不超过 $0.50；代理日志里只有模型 API 的连接。
 
 ## M11 压缩包与 Linux 安装包
-- [ ] zip、tar.gz、tar.xz：解包 → 选主程序 → 走对应格式的配置
+- [x] zip、tar.gz、tar.xz：解包 → 选主程序 → 走对应格式的配置
 - [ ] deb、rpm：解出数据与控制信息；依赖声明与安装脚本作为发现
 - [ ] AppImage：解出内部文件系统
 - [ ] Android 拆分包 AAB、XAPK、APKS：取 base APK 走现有流程
