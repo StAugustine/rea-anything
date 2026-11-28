@@ -56,7 +56,7 @@ type event struct {
 	} `json:"usage"`
 }
 
-func (l Limits) validate() error {
+func (l Limits) Validate() error {
 	if l.MaxSteps <= 0 || l.MaxTokens <= 0 || l.Timeout <= 0 {
 		return fmt.Errorf("limits must be positive, got %+v", l)
 	}
@@ -99,8 +99,29 @@ func breach(recorder Recorder, limits Limits, outcome *Outcome, usage cost.Usage
 	return "", ""
 }
 
+func Consume(stream io.Reader, recorder Recorder, limits Limits, relay func([]byte) error) (Outcome, error) {
+	outcome := Outcome{}
+	scanner := bufio.NewScanner(stream)
+	scanner.Buffer(make([]byte, 0, 64<<10), maxEventBytes)
+	for scanner.Scan() {
+		if err := relay(scanner.Bytes()); err != nil {
+			outcome.Status, outcome.Detail = StatusFailed, err.Error()
+			return outcome, nil
+		}
+		usage, ok := stepUsage(scanner.Bytes())
+		if !ok {
+			continue
+		}
+		if status, detail := breach(recorder, limits, &outcome, usage); status != "" {
+			outcome.Status, outcome.Detail = status, detail
+			return outcome, nil
+		}
+	}
+	return outcome, scanner.Err()
+}
+
 func Supervise(ctx context.Context, name string, args []string, recorder Recorder, limits Limits, events, diagnostics io.Writer) (Outcome, error) {
-	if err := limits.validate(); err != nil {
+	if err := limits.Validate(); err != nil {
 		return Outcome{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, limits.Timeout)
@@ -116,26 +137,13 @@ func Supervise(ctx context.Context, name string, args []string, recorder Recorde
 	if err := child.Start(); err != nil {
 		return Outcome{}, fmt.Errorf("start run: %w", err)
 	}
-	outcome := Outcome{}
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 0, 64<<10), maxEventBytes)
-	for scanner.Scan() {
-		if _, err := events.Write(append(scanner.Bytes(), '\n')); err != nil {
-			outcome.Status, outcome.Detail = StatusFailed, err.Error()
-			cancel()
-			break
-		}
-		usage, ok := stepUsage(scanner.Bytes())
-		if !ok {
-			continue
-		}
-		if status, detail := breach(recorder, limits, &outcome, usage); status != "" {
-			outcome.Status, outcome.Detail = status, detail
-			cancel()
-			break
-		}
+	outcome, scanErr := Consume(stdout, recorder, limits, func(line []byte) error {
+		_, err := events.Write(append(line, '\n'))
+		return err
+	})
+	if outcome.Status != "" {
+		cancel()
 	}
-	scanErr := scanner.Err()
 	if _, err := io.Copy(io.Discard, stdout); err != nil && scanErr == nil {
 		scanErr = err
 	}

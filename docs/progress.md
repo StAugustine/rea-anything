@@ -38,3 +38,6 @@
 - 2026-11-27 M3：上传 — `server/internal/upload`（流式落盘并计算 sha256、上限默认 100MB、仅接受根目录含 `AndroidManifest.xml` 与 `classes.dex` 的 ZIP、存储名用随机 id 不用用户文件名、目录 0700 文件 0600、默认 24 小时过期；worker 每分钟清理一次，不删仍在排队/运行任务的样本，也拒绝删除上传目录之外的路径）与 `server/internal/httpapi`（`POST /api/uploads` 上传即入队，`GET /api/jobs/{id}` 仅属主或已公开可见，其余一律 404）
   - 身份：匿名属主令牌（32 字节随机数；HttpOnly + SameSite=Strict cookie，或 `Authorization: Bearer`），库里只存其 sha256。无账号体系
   - 范围：目前只接受 APK，与 `mcp-gate` 白名单只放行 Android 工具一致；其他格式待后续扩展
+- 2026-11-27 M3（进行中）：`server/internal/sandbox` — 直接走 Docker Engine API（unix socket，无 SDK 依赖）创建 runner：非 root、只读根、drop ALL、no-new-privileges、init、内存（禁 swap）/CPU/PID 上限、三处 noexec tmpfs、样本只读挂载、网络与 runtime（runc/runsc）可配、不自动重启；流式解复用日志，处理函数返回即 kill，任何路径都强制删除容器；错误信息不含环境变量。对假引擎的单元测试 + 对真实引擎的集成测试（需设 `REA_DOCKER_SOCKET` 等环境变量，默认跳过）通过
+  - 重构：`dshrun.Consume` 从 `Supervise` 中抽出，供 exec 与 Docker 两种运行方式共用同一套计费与上限逻辑
+  - 待做：worker 循环把队列、熔断、沙箱、finding 入库串起来
