@@ -162,3 +162,5 @@
 - 2026-11-28 M8：移除站内举报 — 删掉 `POST /api/jobs/{id}/reports`、举报的限流、`store.AddReport` / `Reports` 与 `server reports` 命令；`server takedown` / `restore` 保留。`reports` 表留在建表语句里不再写入（老库里可能有旧行，删除任务时仍会一并清掉）
   - 测试：接口与命令都断言已不存在；`tools/e2e.sh` 里对应的那条断言现在成立
   - 根治上一轮只修了一处的偶发失败：`httpapi` 测试夹具的时钟改成严格递增，两次上传不会再落在同一毫秒（这次是 `TestStreamFollowsJobFromQueueToCompletion` 撞上）。生产行为没变：同一毫秒到达的两个任务仍按 id 排先后
+- 2026-11-28 M8：文档同步为 GitHub Issues 流程 — `report-process.md`（对外：从报告页跳到预填的 issue、issue 是公开的不要贴敏感内容、敏感的走私密报告、没有 GitHub 账号的发邮件；内部：先清掉 issue 里被贴出的敏感内容、issue 即处理记录、滥用时屏蔽账号或收紧 issue 权限）、`terms.md` 第 8 节、`privacy.md`（去掉举报内容与举报人 IP 两行，新增「被下架文件的 sha256」一行，说明举报由 GitHub 处理且公开；删除一节改成已有的属主删除）、`deploy.md`（上线前要补的代码从 9 项减到 5 项）
+  - 仍是占位：联系邮箱、处理时限、运营主体。法律文本未经律师审阅
