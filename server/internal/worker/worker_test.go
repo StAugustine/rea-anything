@@ -1,0 +1,278 @@
+package worker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"rea-anything/server/internal/cost"
+	"rea-anything/server/internal/dshrun"
+	"rea-anything/server/internal/sandbox"
+	"rea-anything/server/internal/store"
+)
+
+const (
+	testKey    = "sk-test-secret"
+	goodInput  = `{"category":"permission","label":"WAKE_LOCK","summary":"Keeps the screen on.","confidence":"observed","evidence":[{"source":"AndroidManifest.xml"}]}`
+	badInput   = `{"category":"exploit","label":"x","summary":"y","confidence":"observed","evidence":[{"source":"z"}]}`
+	stepEvent  = `{"type":"status","phase":"step_end","usage":{"inputTokens":1000000,"outputTokens":0}}`
+	finalEvent = `{"type":"final","text":"# Report"}`
+)
+
+type fakeSandbox struct {
+	lines   []string
+	exit    sandbox.Exit
+	err     error
+	block   bool
+	specs   []sandbox.Spec
+	stopped bool
+}
+
+func (f *fakeSandbox) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Reader)) (sandbox.Exit, error) {
+	f.specs = append(f.specs, spec)
+	reader, writer := io.Pipe()
+	go func() {
+		for _, line := range f.lines {
+			if _, err := io.WriteString(writer, line+"\n"); err != nil {
+				f.stopped = true
+				return
+			}
+		}
+		if f.block {
+			<-ctx.Done()
+		}
+		_ = writer.Close()
+	}()
+	handle(reader)
+	_ = reader.Close()
+	return f.exit, f.err
+}
+
+func call(id, input string) string {
+	return fmt.Sprintf(`{"type":"tool_call","callId":%q,"tool":"mcp__findings__emit_finding","input":%s}`, id, input)
+}
+
+func result(id, status string) string {
+	return fmt.Sprintf(`{"type":"tool_result","callId":%q,"status":%q,"result":"recorded"}`, id, status)
+}
+
+type harness struct {
+	worker *Worker
+	box    *fakeSandbox
+	logs   *strings.Builder
+	sample string
+}
+
+func newHarness(t *testing.T, box *fakeSandbox) *harness {
+	t.Helper()
+	root := t.TempDir()
+	db, err := store.Open(context.Background(), filepath.Join(root, "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	sample := filepath.Join(root, "sample")
+	if err := os.WriteFile(sample, []byte("apk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logs := &strings.Builder{}
+	w := &Worker{
+		Store: db, Sandbox: box,
+		Rates: func(context.Context) (cost.Rates, error) {
+			return cost.Rates{Model: "m", PromptUSDPerMTok: 0.1, CacheReadUSDPerMTok: 0.1, CompletionUSDPerMTok: 0.1}, nil
+		},
+		Ledger:     cost.OpenLedger(filepath.Join(root, "spend.jsonl")),
+		CostLimits: cost.Limits{RunUSD: 0.5, TotalUSD: 2},
+		RunLimits:  dshrun.Limits{MaxSteps: 50, MaxTokens: 1 << 40, Timeout: 5 * time.Second},
+		Image:      "rea-runner", Network: "bridge", MemoryBytes: 1 << 30, CPUs: 1, PIDs: 64,
+		APIKey: testKey, Poll: 10 * time.Millisecond, Log: log.New(logs, "", 0), Now: time.Now,
+	}
+	return &harness{worker: w, box: box, logs: logs, sample: sample}
+}
+
+func (h *harness) enqueue(t *testing.T, id string) {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Now()
+	if _, err := h.worker.Store.GetUpload(ctx, "u"); errors.Is(err, store.ErrNotFound) {
+		upload := store.Upload{ID: "u", Owner: "o", SHA256: "s", Filename: "f.apk", Kind: "apk", Size: 3, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+		if err := h.worker.Store.CreateUpload(ctx, upload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.worker.Store.CreateJob(ctx, store.Job{ID: id, UploadID: "u", Owner: "o", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (h *harness) runOne(t *testing.T, id string) store.Job {
+	t.Helper()
+	h.enqueue(t, id)
+	ctx := context.Background()
+	job, err := h.worker.Store.ClaimNextJob(ctx, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.worker.process(ctx, job)
+	done, err := h.worker.Store.GetJob(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return done
+}
+
+func TestCompletedJobStoresValidatedFindingsAndReport(t *testing.T) {
+	box := &fakeSandbox{lines: []string{
+		call("a", goodInput), result("a", "completed"),
+		stepEvent,
+		call("b", badInput), result("b", "completed"),
+		call("c", goodInput), result("c", "error"),
+		`{"type":"tool_call","callId":"d","tool":"mcp__rea__inspect_android_package","input":` + goodInput + `}`, result("d", "completed"),
+		result("ghost", "completed"),
+		call("e", goodInput), result("e", "completed"),
+		stepEvent, finalEvent,
+	}}
+	h := newHarness(t, box)
+	job := h.runOne(t, "j1")
+	if job.Status != store.StatusCompleted || job.Report != "# Report" || job.Steps != 2 || job.SpentUSD < 0.199 || job.Error != "" {
+		t.Fatalf("%+v", job)
+	}
+	findings, err := h.worker.Store.Findings(context.Background(), "j1", 0)
+	if err != nil || len(findings) != 2 || findings[1].Seq != 2 || findings[0].Label != "WAKE_LOCK" {
+		t.Fatalf("%+v %v", findings, err)
+	}
+	spec := box.specs[0]
+	if spec.Name != "rea-job-j1" || spec.SamplePath != h.sample || spec.SampleTarget != sampleTarget || spec.Env[0] != "ZENMUX_API_KEY="+testKey {
+		t.Fatalf("%+v", spec)
+	}
+	if strings.Contains(h.logs.String(), testKey) {
+		t.Fatalf("log leaks the key: %s", h.logs.String())
+	}
+}
+
+func TestBudgetBreachStopsEarlyAndKeepsFindings(t *testing.T) {
+	lines := []string{call("a", goodInput), result("a", "completed")}
+	for range 10 {
+		lines = append(lines, stepEvent)
+	}
+	lines = append(lines, call("late", goodInput), result("late", "completed"), finalEvent)
+	box := &fakeSandbox{lines: lines, block: true}
+	h := newHarness(t, box)
+	job := h.runOne(t, "j1")
+	if job.Status != dshrun.StatusBudgetExceeded || job.Steps != 5 || job.Report != "" {
+		t.Fatalf("%+v", job)
+	}
+	findings, err := h.worker.Store.Findings(context.Background(), "j1", 0)
+	if err != nil || len(findings) != 1 {
+		t.Fatalf("%+v %v", findings, err)
+	}
+}
+
+func TestExhaustedPlatformBudgetRefusesToStart(t *testing.T) {
+	box := &fakeSandbox{}
+	h := newHarness(t, box)
+	if err := h.worker.Ledger.Append(cost.Entry{Time: time.Now(), Task: "earlier", Model: "m", CostUSD: 2}); err != nil {
+		t.Fatal(err)
+	}
+	job := h.runOne(t, "j1")
+	if job.Status != dshrun.StatusBudgetExceeded || len(box.specs) != 0 {
+		t.Fatalf("%+v specs %d", job, len(box.specs))
+	}
+}
+
+func TestTimeout(t *testing.T) {
+	box := &fakeSandbox{lines: []string{stepEvent}, block: true}
+	h := newHarness(t, box)
+	h.worker.RunLimits.Timeout = 150 * time.Millisecond
+	job := h.runOne(t, "j1")
+	if job.Status != dshrun.StatusTimeout || job.Steps != 1 {
+		t.Fatalf("%+v", job)
+	}
+}
+
+func TestSandboxFailuresAreReportedWithoutInternals(t *testing.T) {
+	cases := map[string]*fakeSandbox{
+		"engine error": {err: errors.New("docker: status 500: secret path /var/lib/x")},
+		"non-zero":     {lines: []string{stepEvent}, exit: sandbox.Exit{Code: 1, Diagnostics: "stack trace"}},
+	}
+	for name, box := range cases {
+		h := newHarness(t, box)
+		job := h.runOne(t, "j1")
+		if job.Status != store.StatusFailed || strings.Contains(job.Error, "secret") || strings.Contains(job.Error, "stack") || job.Error == "" {
+			t.Errorf("%s: %+v", name, job)
+		}
+	}
+}
+
+func TestMissingSampleAndPricingFailures(t *testing.T) {
+	h := newHarness(t, &fakeSandbox{})
+	h.enqueue(t, "j1")
+	ctx := context.Background()
+	if err := h.worker.Store.MarkUploadDeleted(ctx, "u", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	job, err := h.worker.Store.ClaimNextJob(ctx, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.worker.process(ctx, job)
+	done, _ := h.worker.Store.GetJob(ctx, "j1")
+	if done.Status != store.StatusFailed || len(h.box.specs) != 0 {
+		t.Fatalf("%+v", done)
+	}
+
+	h = newHarness(t, &fakeSandbox{})
+	h.worker.Rates = func(context.Context) (cost.Rates, error) { return cost.Rates{}, errors.New("zenmux down") }
+	done = h.runOne(t, "j2")
+	if done.Status != store.StatusFailed || len(h.box.specs) != 0 || strings.Contains(done.Error, "zenmux") {
+		t.Fatalf("%+v", done)
+	}
+}
+
+func TestRunDrainsQueueInOrderAndStops(t *testing.T) {
+	box := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+	h := newHarness(t, box)
+	h.enqueue(t, "first")
+	time.Sleep(2 * time.Millisecond)
+	h.enqueue(t, "second")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- h.worker.Run(ctx) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		job, err := h.worker.Store.GetJob(context.Background(), "second")
+		if err == nil && job.Status == store.StatusCompleted {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("queue not drained: %+v %v", job, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if len(box.specs) != 2 || box.specs[0].Name != "rea-job-first" {
+		t.Fatalf("%+v", box.specs)
+	}
+}
+
+func TestRunRejectsIncompleteConfiguration(t *testing.T) {
+	h := newHarness(t, &fakeSandbox{})
+	h.worker.APIKey = ""
+	if err := h.worker.Run(context.Background()); err == nil {
+		t.Fatal("missing key accepted")
+	}
+}

@@ -58,6 +58,9 @@
 │       ├── upload/   # 上传、校验、写入本地私有存储
 │       ├── queue/    # 任务队列与排队/限流
 │       ├── sandbox/  # 沙箱创建、执行、回收
+│       ├── worker/   # 领取任务、熔断、驱动沙箱、finding 校验入库
+│       ├── finding/  # finding 校验（与 mcp-findings 同一套规则，服务端边界再校验一次）
+│       ├── httpapi/  # HTTP 接口与匿名属主令牌
 │       ├── redact/   # 结果脱敏
 │       ├── keys/     # BYOK 与平台密钥管理
 │       ├── cost/     # 实时价格、计费、单次与累计熔断、花费账本

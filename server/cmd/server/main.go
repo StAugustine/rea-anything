@@ -14,9 +14,13 @@ import (
 	"syscall"
 	"time"
 
+	"rea-anything/server/internal/cost"
+	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/httpapi"
+	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
 	"rea-anything/server/internal/upload"
+	"rea-anything/server/internal/worker"
 )
 
 const (
@@ -26,6 +30,8 @@ const (
 	sweepInterval     = time.Minute
 	defaultMaxUpload  = 100 << 20
 	defaultUploadTTL  = 24 * time.Hour
+	pricingTimeout    = 30 * time.Second
+	keyVariable       = "ZENMUX_API_KEY"
 )
 
 type command func(ctx context.Context, args []string, stderr io.Writer) error
@@ -95,16 +101,54 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	return errors.Join(serve(ctx, listener, mux), db.Close())
 }
 
-func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
+type workerOptions struct {
+	dbPath, uploadDir, socket, image, network, runtime string
+	ledger, model, modelsURL                           string
+	runLimit, totalLimit, cpus                         float64
+	maxSteps                                           int
+	maxTokens, memoryBytes, pids                       int64
+	timeout, poll                                      time.Duration
+}
+
+func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
+	var o workerOptions
 	flags := flag.NewFlagSet("worker", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	dbPath := flags.String("db", "data/app.db", "SQLite database path")
-	uploadDir := flags.String("uploads", "data/uploads", "private directory for uploaded files")
-	if err := flags.Parse(args); err != nil {
+	flags.StringVar(&o.dbPath, "db", "data/app.db", "SQLite database path")
+	flags.StringVar(&o.uploadDir, "uploads", "data/uploads", "private directory for uploaded files")
+	flags.StringVar(&o.socket, "docker-socket", "/var/run/docker.sock", "Docker Engine unix socket")
+	flags.StringVar(&o.image, "image", "rea-runner", "runner image")
+	flags.StringVar(&o.network, "network", "none", "container network for the runner")
+	flags.StringVar(&o.runtime, "runtime", "", "container runtime, for example runsc")
+	flags.StringVar(&o.ledger, "ledger", "data/spend.jsonl", "spend ledger path")
+	flags.StringVar(&o.model, "model", "deepseek/deepseek-v4.1-flash", "model id in the pricing catalog")
+	flags.StringVar(&o.modelsURL, "models-url", "https://zenmux.ai/api/v1/models", "pricing catalog URL")
+	flags.Float64Var(&o.runLimit, "run-limit", 0.50, "USD limit for one analysis")
+	flags.Float64Var(&o.totalLimit, "total-limit", 2.00, "USD limit across the ledger")
+	flags.IntVar(&o.maxSteps, "max-steps", 40, "model step limit for one analysis")
+	flags.Int64Var(&o.maxTokens, "max-tokens", 3_000_000, "token limit for one analysis")
+	flags.DurationVar(&o.timeout, "timeout", 10*time.Minute, "wall clock limit for one analysis")
+	flags.DurationVar(&o.poll, "poll", 2*time.Second, "how often to look for queued jobs")
+	flags.Int64Var(&o.memoryBytes, "memory-bytes", 4<<30, "runner memory limit")
+	flags.Float64Var(&o.cpus, "cpus", 2, "runner CPU limit")
+	flags.Int64Var(&o.pids, "pids", 512, "runner process limit")
+	return o, flags.Parse(args)
+}
+
+func liveRates(modelsURL, model string) func(context.Context) (cost.Rates, error) {
+	client := &http.Client{Timeout: pricingTimeout}
+	return func(ctx context.Context) (cost.Rates, error) {
+		return cost.FetchRates(ctx, client, modelsURL, model)
+	}
+}
+
+func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
+	o, err := parseWorkerFlags(args, stderr)
+	if err != nil {
 		return err
 	}
 	startup := context.WithoutCancel(ctx)
-	db, err := store.Open(startup, *dbPath)
+	db, err := store.Open(startup, o.dbPath)
 	if err != nil {
 		return err
 	}
@@ -114,8 +158,26 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	logger := log.New(stderr, "", log.LstdFlags)
 	logger.Printf("worker started, %d stale jobs marked failed", recovered)
-	sweeper := &upload.Service{Store: db, Dir: *uploadDir, Now: time.Now}
-	sweepExpired(ctx, sweeper, logger, sweepInterval)
+	sweeper := &upload.Service{Store: db, Dir: o.uploadDir, Now: time.Now}
+	swept := make(chan struct{})
+	go func() {
+		sweepExpired(ctx, sweeper, logger, sweepInterval)
+		close(swept)
+	}()
+	runner := &worker.Worker{
+		Store: db, Sandbox: sandbox.NewDocker(o.socket), Rates: liveRates(o.modelsURL, o.model),
+		Ledger:     cost.OpenLedger(o.ledger),
+		CostLimits: cost.Limits{RunUSD: o.runLimit, TotalUSD: o.totalLimit},
+		RunLimits:  dshrun.Limits{MaxSteps: o.maxSteps, MaxTokens: o.maxTokens, Timeout: o.timeout},
+		Image:      o.image, Network: o.network, Runtime: o.runtime,
+		MemoryBytes: o.memoryBytes, CPUs: o.cpus, PIDs: o.pids,
+		APIKey: os.Getenv(keyVariable), Poll: o.poll, Log: logger, Now: time.Now,
+	}
+	runErr := runner.Run(ctx)
+	if runErr != nil {
+		return errors.Join(runErr, db.Close())
+	}
+	<-swept
 	return db.Close()
 }
 

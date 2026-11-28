@@ -78,7 +78,8 @@ func TestWorkerFailsStaleJobsOnStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var stderr bytes.Buffer
-	if err := dispatch(ctx, []string{"worker", "-db", path}, &stderr); err != nil {
+	t.Setenv(keyVariable, "test-key")
+	if err := dispatch(ctx, []string{"worker", "-db", path, "-uploads", filepath.Join(filepath.Dir(path), "uploads")}, &stderr); err != nil {
 		t.Fatal(err)
 	}
 	db, err = store.Open(setup, path)

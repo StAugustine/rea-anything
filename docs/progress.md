@@ -2,7 +2,7 @@
 
 ## 当前
 - 里程碑：M3 后端
-- 累计模型花费：$0.0304 / $2.00
+- 累计模型花费：$0.0527 / $2.00
 
 ## 待确认
 （暂无）
@@ -41,3 +41,9 @@
 - 2026-11-27 M3（进行中）：`server/internal/sandbox` — 直接走 Docker Engine API（unix socket，无 SDK 依赖）创建 runner：非 root、只读根、drop ALL、no-new-privileges、init、内存（禁 swap）/CPU/PID 上限、三处 noexec tmpfs、样本只读挂载、网络与 runtime（runc/runsc）可配、不自动重启；流式解复用日志，处理函数返回即 kill，任何路径都强制删除容器；错误信息不含环境变量。对假引擎的单元测试 + 对真实引擎的集成测试（需设 `REA_DOCKER_SOCKET` 等环境变量，默认跳过）通过
   - 重构：`dshrun.Consume` 从 `Supervise` 中抽出，供 exec 与 Docker 两种运行方式共用同一套计费与上限逻辑
   - 待做：worker 循环把队列、熔断、沙箱、finding 入库串起来
+- 2026-11-27 M3：worker — `server/internal/worker`（领队首任务 → 拉实时价格建熔断器 → 沙箱运行 → 从 dsh 事件流取 `emit_finding` 的入参，仅在对应 `tool_result` 成功时用 `server/internal/finding` 再校验一次后入库 → 写回状态、报告、花费、步数）。`worker` 子命令已接通；平台密钥只从环境变量读入内存，经 Engine API 传给容器，不进日志与任务结果
+  - 端到端（真实镜像，bridge 网络）：curl 上传 → 约 2 分 20 秒完成 → 10 步、16 条 finding、$0.0223；匿名访问该任务返回 404；容器已删除
+  - 取舍：finding 取自事件流而非容器内的 `/out/findings.jsonl`，沙箱不需要可写的宿主挂载；校验规则在 `mcp-findings/finding.go` 与 `server/internal/finding` 各一份（两个 Go 模块），改规则要同步改
+  - 取舍：对用户可见的错误信息是固定文案，引擎报错与沙箱 stderr 只进 worker 日志
+  - 观察：这次 finding 在运行末段才集中出现（前 105 秒为 0），需在 SSE 任务里确认是模型攒着发还是日志流有缓冲
+  - 默认 `-network none`；开发期需显式 `-network bridge` 才能调模型，M5 换成只放行 ZenMux 的 egress 网络
