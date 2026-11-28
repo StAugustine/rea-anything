@@ -125,7 +125,7 @@
 ## M11 压缩包与 Linux 安装包
 - [x] zip、tar.gz、tar.xz：解包 → 选主程序 → 走对应格式的配置
 - [x] deb、rpm：解出数据与控制信息；依赖声明与安装脚本作为发现
-- [ ] AppImage：解出内部文件系统
+- [x] AppImage：解出内部文件系统
 - [ ] Android 拆分包 AAB、XAPK、APKS：取 base APK 走现有流程
 - [ ] 7z：评估引入解包器的方式（固定版本、校验来源）；做不到就在上传时明确拒绝
 

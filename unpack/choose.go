@@ -37,7 +37,7 @@ var kindWeight = map[string]int{KindAPK: 100, KindASAR: 95, KindMachO: 80, KindP
 
 var supportingParts = []string{
 	"frameworks/", "helper", "node_modules/", "plugins/", "crashpad", "chrome-sandbox", "chrome_crashpad",
-	"squirrel", "update", "unins", "ffmpeg", "swiftshader", "/lib/", "/libs/", "/locales/", "vk_swiftshader",
+	"squirrel", "update", "unins", "apprun", "ffmpeg", "swiftshader", "/lib/", "/libs/", "/locales/", "vk_swiftshader",
 }
 
 var libraryEndings = []string{".dll", ".so", ".dylib", ".node"}

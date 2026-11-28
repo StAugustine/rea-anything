@@ -28,6 +28,7 @@ const (
 	fileMode       = 0o644
 
 	maxTrailingBytes = 1 << 20
+	sniffBytes       = 16
 )
 
 var (
@@ -405,7 +406,7 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	}
 	e := &extractor{root: outDir, limits: limits, seen: map[string]bool{}, links: map[string]bool{}}
 	e.manifest.Files, e.manifest.SkippedLinks, e.manifest.Layers = []File{}, []string{}, []string{}
-	magic := make([]byte, len(debMagic))
+	magic := make([]byte, sniffBytes)
 	read, _ := io.ReadFull(file, magic)
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return Manifest{}, err
@@ -414,9 +415,12 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	case read >= 2 && string(magic[:2]) == "PK":
 		e.manifest.Layers = append(e.manifest.Layers, FormatZIP)
 		err = e.zipArchive(file)
-	case read == len(debMagic) && string(magic) == debMagic:
+	case read >= len(debMagic) && string(magic[:len(debMagic)]) == debMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatDEB)
 		err = e.debArchive(file)
+	case read == sniffBytes && string(magic[:4]) == "\x7fELF" && string(magic[8:11]) == "AI\x02":
+		e.manifest.Layers = append(e.manifest.Layers, FormatAppImage)
+		err = e.appImage(file)
 	case read >= len(rpmMagic) && string(magic[:len(rpmMagic)]) == rpmMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatRPM)
 		err = e.rpmArchive(file)
