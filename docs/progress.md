@@ -15,3 +15,6 @@
   - 目录名统一为 `runner/`（原 AGENTS.md 写 `sandbox/`）
 - 2026-11-27 M0 完成：断网加固容器内 `rea inspect-android-package` 对 F-Droid 样本输出合法 JSON（3s）；Ghidra 对 arm64 ELF 分析通过（9s）；细节与坑见 `docs/spike.md`
   - 修复：Ghidra 原生反编译器改在运行时同一基础镜像上编译（原先 glibc 不匹配，doctor 报 healthy 但分析失败）
+- 2026-11-27 M1：`server/internal/cost` — 解析 ZenMux `/api/v1/models` 价格、按 usage 计费、单次与累计两道熔断、`spend.jsonl` 账本（追加写、损坏即拒绝）；单元测试覆盖计费、熔断边界、账本损坏
+  - 取舍：ZenMux 对同一模型返回多档价格但不暴露分档条件，熔断按最高档计（当前 deepseek-v4.1-flash：输入 $0.15、缓存读 $0.003、输出 $0.60 每百万 token），宁可高估
+  - 取舍：超限的那次调用仍记入账本后才返回熔断错误，账本反映真实花费

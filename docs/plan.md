@@ -11,10 +11,10 @@
 验收：`docker run --rm --network none rea-runner <rea 命令>` 输出合法 JSON。
 
 ## M1 费用熔断 + 首次模型调用
-- [ ] `server/internal/cost`：从 ZenMux `/api/v1/models` 拉取实时价格；按 usage 计费；单次 $0.50、累计 $2.00 两道上限
-- [ ] `.loop/spend.jsonl`：每次模型调用追加一条记录（时间、任务、token、费用）
+- [x] `server/internal/cost`：从 ZenMux `/api/v1/models` 拉取实时价格；按 usage 计费；单次 $0.50、累计 $2.00 两道上限
+- [x] `.loop/spend.jsonl`：每次模型调用追加一条记录（时间、任务、token、费用）
 - [ ] runner 内接入 dsh（headless + `--json`），rea 以 MCP 注册，用 ZenMux patch
-- [ ] 单元测试覆盖计费与熔断逻辑
+- [x] 单元测试覆盖计费与熔断逻辑
 - [ ] 一次真实分析，花费不超过 $0.50，结果写入 `docs/spike.md`
 
 验收：熔断测试通过；真实运行的花费记录在 `.loop/spend.jsonl`，累计不超过 $2.00。
