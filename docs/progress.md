@@ -2,7 +2,7 @@
 
 ## 当前
 - 里程碑：M12 Electron、Java、.NET（M7–M11 已完成；M8 的 `LICENSE` 等「待确认」第 2 项）
-- 累计模型花费：$0.6442 / $2.00
+- 累计模型花费：$0.6723 / $2.00
 
 ## 待确认
 第 1 项会让循环提前停；其余不阻塞，已按"推荐"先做，回复后再改。
@@ -340,3 +340,9 @@
   - 新 profile `asar`（工具：`analyze_javascript_application`、`inspect_analysis_view`、`trace_application_feature`、`trace_javascript_semantics`，都是静态的；`recover_javascript_sources` 会写文件、`inspect_electron_fuses` 这次用不上，没有放行）。`electron`（含 `app.asar` 的 zip）按压缩包走两段式，主程序选中 asar 后同样只解自有代码。compose 默认接受 `electron,asar`
   - 已验证：`tools/check.sh` 全过；最终镜像里对 Caprine 样本不调模型地跑了准备阶段，三条发现和目录都正确。**没验证**：模型按约定走完整流程的真实分析（`tools/e2e-formats.sh --only electron`），计划里这一项因此没有勾
 - 2026-11-28 **循环停止：磁盘可用 14.78GB，低于 15GB 的构建线**。`tools/e2e-formats.sh` 会 `docker compose up --build`，按 `docs/loop.md` 不能继续，也不自行清理 Docker 缓存。腾出空间后重新 `/loop` 即可，从 `tools/e2e-formats.sh --only electron` 接着做
+- 2026-11-28 新会话接上：磁盘可用 43GB，准备步骤与 `tools/check.sh` 通过
+- 2026-11-28 M12 第 1 项（Electron）完成：`tools/e2e-formats.sh --only electron` 通过（Caprine 2.61.0，24 步、16 条发现、$0.0281）；出网代理日志里只有模型 API，没有残留容器。累计 $0.6723 / $2.00
+  - 逐条看了发现。前三条是准备步骤的（主程序选了 `app.asar`、只看自有代码 69 个文件、打包 330 个模块且直接声明 17 个）；模型的 13 条里站得住的：认出是 Messenger 的桌面外壳、2 个窗口与 1 个预加载脚本、`config.get` 读的本地设置键、`electron-updater` 与 `autoUpdate` 开关、加载了 `@electron/remote/main`（归为 `risk`，并写明窗口设置的取值没解析出来所以程度不确定）、联网前先等网络、代码没有混淆
+  - 模型按约定走完了「分析一次 → 取摘要 → 按引用追」的流程，没有要完整结果；概览里自己填了两条 `incomplete`（4 个加载 Electron 的源文件没被完整解析；第三方模块与运行时没看）
+  - 看出来的不足：`nodeIntegration`、`contextIsolation`、`sandbox` 的实际取值和 IPC 通道名都没读出来——rea 的静态语义没覆盖到那几个文件，而应用用 `electron-better-ipc` 封装了通道。模型如实写了「没解析到不等于不存在」，但这正是用户最想知道的部分，结论偏薄；「媒体键快捷键」那条的标签与正文（本地快捷键加 autoplay 模块）对不上
+  - 这一步 24 步，是目前步数最多的一次，仍只花了不到 3 分钱
