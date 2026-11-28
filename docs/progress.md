@@ -5,7 +5,12 @@
 - 累计模型花费：$0.1222 / $2.00
 
 ## 待确认
-以下都不阻塞，已按"推荐"先做，回复后再改。
+第 0 项阻塞 M5；其余不阻塞，已按"推荐"先做，回复后再改。
+
+0. **Docker Desktop 的虚拟机磁盘损坏（阻塞 M5）**。2026-11-28 `docker compose build` 期间本机磁盘写满，`Docker.raw` 里的 ext4 报 I/O 错误（containerd 的镜像 blob 读不出，`docker images` 失败）；腾出空间并重启 Docker Desktop 后引擎仍起不来（API 返回 500，后端连不上虚拟机）。本项目在里面的东西（`rea-runner` 镜像和构建缓存）都能重建；但同一块虚拟磁盘里还有别的项目的容器和数据卷（`mirobody` 及其 `mirobody_mirobody_postgres`），清空会一并删除，所以没有动。
+   - A（推荐）：你确认 `mirobody` 的数据可以丢（或已另行备份）后，在 Docker Desktop 的 Troubleshoot 里执行 Clean / Purge data，然后重新 `/loop`。runner 镜像重建约 20 分钟。
+   - B：你自己先尝试修复或导出数据卷，Docker 能用之后再 `/loop`。
+   - C：换一个容器运行时（如 colima）跑本项目，不碰 Docker Desktop 的数据。需要你同意安装。
 
 1. **账号与邮件通知**。设计稿有「登录」按钮和「轮到你时我们发邮件告诉你」。后端目前是匿名属主令牌（存在浏览器里，丢了就找不回私有结果），没有邮箱。
    - A（推荐，已按此做）：M4 不做登录和邮件，去掉这两处文案，「我的地图」凭本机令牌列出。
@@ -106,3 +111,6 @@
   - 部署注意：`/api` 转发地址（`API_ORIGIN`）在 `next build` 时就写死进产物，运行时再改环境变量无效（第一次验收因此失败，转发到了默认的 8080）。构建时必须带上正确的 `API_ORIGIN`；`SITE_URL` 用于生成 OG 图的绝对地址
   - 调整：地图高度改为 CSS 变量，窄屏封顶 440px；窄屏节点圆点 30 → 36px
   - 工具问题：agent-browser 在分析页偶尔截图卡死（疑与持续动画有关），加超时后重试即可，不是页面问题
+- 2026-11-28 M5（进行中）：`egress-proxy/`（只放行指定 host:port 的 CONNECT 代理，解析到非公网地址即拒绝）、worker 的 `-docker-host`/`-runner-proxy`/`-host-uploads` 选项已提交
+  - 未验证：`compose.yaml`、`server/Dockerfile`、`egress-proxy/Dockerfile`、`web/Dockerfile` 已写好并通过 `docker compose config -q`，但镜像一次都没构建成功；dsh 是否认 `HTTPS_PROXY` 也没测。M5 三个任务都保持未勾选
+  - 阻塞：构建时本机磁盘写满，Docker Desktop 虚拟磁盘损坏，见「待确认」第 0 项
