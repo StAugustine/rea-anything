@@ -1,0 +1,148 @@
+# 上线方案（草案，待确认）
+
+本文只是方案，没有执行任何一步：没有买机器、没有改 DNS、没有对外部署。每个需要你拍板的地方都列在最后的「待你决定」。
+
+## 现状与上线之间的差距
+
+本地 `compose.yaml` 已经能跑完全流程（`tools/e2e.sh`），但它不能直接搬上生产，差在四处：
+
+| 差距 | 本地 | 生产需要 |
+| --- | --- | --- |
+| 沙箱隔离 | runc + 加固（只读根、非 root、无能力、断网） | gVisor（runsc）。上传文件可能是针对 Ghidra/JADX 解析器构造的，runc 下解析器被打穿就是宿主内核面 |
+| Docker 控制面 | socket-proxy 放开 `CONTAINERS` + `POST` | worker 被攻破等于能起任意容器。生产上沙箱机器只跑沙箱，且不放任何别的服务和密钥 |
+| 对外入口 | `127.0.0.1:3000` | TLS、Cloudflare、限流、上传大小限制 |
+| 数据 | 本地目录 | 备份、过期清理的监控、磁盘水位告警 |
+
+## 拓扑
+
+两台机器，职责分开。AGENTS.md 的约束是沙箱不与其他生产服务混部。
+
+```
+用户 ── Cloudflare ── [A 应用机] web + api + SQLite + 上传文件
+                          │  内网（WireGuard 或云厂商私网）
+                      [B 沙箱机] worker + socket-proxy + egress-proxy + runner(runsc)
+```
+
+- **A 应用机**：web、api、SQLite、上传文件。对公网只开 443（只接受 Cloudflare 的回源地址）。
+- **B 沙箱机**：worker、socket-proxy、egress-proxy、runner。不开任何公网入站端口，出站只有 egress-proxy 能到 `zenmux.ai:443`。
+- **共享状态**：worker 需要读写 SQLite 和读样本。两个做法：
+  - 方案一（推荐，MVP）：A、B 合成一台专用机器，这台机器只跑本项目。满足"不与其他生产服务混部"，省掉跨机共享。代价是 runner 逃逸后能碰到数据库和所有上传文件。
+  - 方案二：真正分两台。worker 留在 A，经内网 TLS 访问 B 上的 Docker API（客户端证书），样本通过只读 NFS 或在任务开始时推到 B。逃逸只影响 B，B 上没有数据库和密钥。需要改 worker：样本分发、`-docker-host` 走 mTLS。工作量约 2–3 天。
+
+  先用方案一上线、公开范围扩大前切到方案二，是比较稳的顺序。
+
+`hetzner3` 上有别的生产服务，不用它。
+
+## 机器选型
+
+单次分析的实测：Ghidra/JADX 峰值内存约 2–3GB，墙钟 1–3 分钟，runner 镜像 3.2GB。gVisor 下 I/O 密集的反编译会慢，按 1.5–2 倍估。
+
+| 用途 | 规格 | 说明 |
+| --- | --- | --- |
+| 方案一（单机） | 4 vCPU / 8GB / 80GB SSD，x86_64 | 并发 1 个分析，留余量给 web/api。Hetzner CX32 或同级，约 €7–8/月 |
+| 方案二 A 机 | 2 vCPU / 4GB / 40GB | 约 €4–5/月 |
+| 方案二 B 机 | 4 vCPU / 8GB / 40GB | 约 €7–8/月 |
+
+- 选 x86_64：Ghidra 官方包自带 amd64 原生反编译器，镜像不用自己编译；gVisor 对 amd64 支持最成熟。
+- gVisor 不需要嵌套虚拟化（用 systrap 平台），普通云主机就行。Firecracker 需要 KVM，普通 VPS 多半没有，所以不选。
+- 价格是写文档时的量级，下单前以厂商页面为准。
+
+## gVisor
+
+1. 安装 `runsc`，在 `/etc/docker/daemon.json` 注册 runtime：
+   ```json
+   {"runtimes": {"runsc": {"path": "/usr/local/bin/runsc", "runtimeArgs": ["--platform=systrap", "--network=sandbox"]}}}
+   ```
+2. compose 里设 `REA_RUNNER_RUNTIME=runsc`（worker 的 `-runtime` 已经支持，本地留空用 runc）。
+3. 上线前必须在目标机器上重跑的验证，本地都没法替代：
+   - `tools/e2e.sh` 在 runsc 下通过，记录耗时（预期变慢，可能要调 `-timeout`）。
+   - dsh 的原生绑定、Ghidra 的原生反编译器、JADX 在 runsc 下都能加载。
+   - Linux 下 bind mount 的属主：api/worker 以 uid 65532 写 `/data`，runner 以 uid 10001 读样本（目前靠目录 0700 + 文件 0644，只在 macOS Docker Desktop 上验证过）。
+   - 出网白名单在 runsc 的网络栈下依然生效。
+
+## 域名与 Cloudflare
+
+- 域名走 Cloudflare 代理（橙云），源站只接受 Cloudflare IP 段，TLS 用 Origin Certificate，模式 Full (strict)。
+- 缓存规则：
+
+  | 路径 | 策略 |
+  | --- | --- |
+  | `/_next/static/*` | 长缓存（文件名带哈希） |
+  | `/jobs/*/report`、`/jobs/*/report/opengraph-image` | 仅当响应是公开报告时缓存，边缘 TTL 5 分钟 |
+  | `/api/*`、`/jobs/*`（实时页）、`/mine` | 不缓存 |
+
+- 公开报告页的缓存有三个前提，目前代码里都**还没做**，上线前要补：
+  1. 公开报告的响应带 `Cache-Control: public, s-maxage=300`，私有的带 `private, no-store`。现在没区分。
+  2. 下架和取消公开时调 Cloudflare API 清掉对应 URL。否则下架后边缘最多还会再吐 5 分钟。
+  3. 缓存键不能带 `rea_owner` cookie，同时私有页必须绕过缓存，避免把属主视角的页面缓存给别人。
+- SSE（`/api/jobs/{id}/events`）经 Cloudflare 可以用，但要确认不被缓冲。Cloudflare 对空闲连接 100 秒断开，现有事件流每 15 秒发一次心跳，够用。
+- 上传上限 100MB，Cloudflare 免费版单请求上限正好 100MB，没有余量。要么把产品上限定在 95MB，要么上传走不经代理的子域名（会暴露源站 IP，不推荐）。
+- 限流：应用层已有（每属主同时 1 个、每天 3 个，每 IP 每小时 10 个，队列上限 50）。Cloudflare 再加一层对 `POST /api/uploads` 的速率规则。api 现在用 TCP 对端地址当客户端 IP，而请求是经 web 容器转发过来的，所以在 compose 里所有人已经共用同一个 IP，「每 IP 每小时 10 个」实际是全站每小时 10 个。要改成读转发头：只信任来自 web 容器的 `X-Forwarded-For`，生产上再只信任来自 Cloudflare IP 段的 `CF-Connecting-IP`。
+- 分享图里的中文字形要从 web 服务器访问 Google Fonts；生产上改成把字体文件打进镜像，去掉这条出网依赖。
+
+## 密钥与配置
+
+| 密钥 | 放在哪 | 说明 |
+| --- | --- | --- |
+| `ZENMUX_API_KEY` | 只在 worker 所在机器的环境文件（0600，root） | 给它单独建一个 key，设月度额度上限 |
+| `REA_KEY_SEAL_SECRET` | api 与 worker | 32 字节随机数，封存用户自带密钥。轮换会让排队中的 BYOK 任务失败，可接受 |
+| Cloudflare API token | api（清缓存用） | 权限只给单个 zone 的 Cache Purge |
+
+- 生产的费用上限：单次 `$0.50` 不变；`-total-limit` 目前是开发期的 `$2.00` 累计值，生产要改成按天或按月重置的额度（代码目前只有累计，需要改）。
+- 密钥不进仓库、不进镜像、不进日志。
+
+## 备份与数据保留
+
+- SQLite：每小时 `sqlite3 app.db ".backup"` 到本机，每天一份加密后传到异地对象存储，保留 30 天。数据库里有私有报告，备份必须加密。
+- 上传文件：不备份。它们 24 小时后就该删，备份反而延长了保留期。
+- 花费账本 `spend.jsonl`：随数据库一起备份。
+- 恢复演练：上线前做一次从备份恢复并跑 `tools/e2e.sh`。
+- 用户删除或下架的内容会在备份里再留最多 30 天，隐私政策里要写明（草案已写）。
+
+## 监控与告警
+
+最少要有：
+
+- 磁盘水位（这次本地开发就是磁盘写满停的）：70% 告警，85% 停止接受上传。
+- 队列深度与最老任务的等待时长。
+- 当日模型花费，接近额度时告警。
+- 过期清理是否在跑（最老上传文件的年龄不应超过 25 小时）。
+- 举报：现在只落库，没人会被通知。上线前要接一个通知渠道，否则下架通道形同虚设。
+
+## 发布与回滚
+
+- 镜像在 CI 或本地构建，按 git commit 打 tag，推到私有镜像仓库；服务器只拉取，不在生产机上构建。
+- runner 镜像单独发布（大、变动少）。
+- 回滚：compose 里的镜像 tag 改回上一个 commit。数据库 schema 目前只增不改，回滚安全；以后有破坏性迁移要先备份。
+- CI 现在是停用的（账单问题），上线前要么恢复，要么约定发布前本地跑 `tools/check.sh` 和 `tools/e2e.sh`。
+
+## 上线前必须补的代码
+
+按重要性排：
+
+1. 举报通知（邮件或 webhook）。
+2. 公开报告的缓存头 + 下架时清 Cloudflare 缓存。
+3. api 取真实客户端 IP（现在 IP 限流是全站共用一个额度，见上）。
+4. 费用总额改成可重置的周期额度。
+5. 分享图字体本地化。
+6. 举报的"已处理"状态与撤销下架命令（见 `docs/legal/report-process.md`）。
+7. 条款、隐私政策、举报流程页面（草案在 `docs/legal/`，现有 `/terms` 页是更早的简版）。
+8. BYOK 在真实环境跑一次（目前只有单元测试）。
+9. 在目标 Linux 机器上以 runsc 跑通 `tools/e2e.sh`。
+
+## 分阶段
+
+1. **内测**：方案一单机，不放进搜索引擎（`noindex`），公开广场关闭，只发链接给认识的人。
+2. **小范围公开**：补完上面 1–9，开放公开广场。
+3. **扩大**：切方案二，按队列等待时长加并发或加 B 机。
+
+## 待你决定
+
+1. 拓扑：先单机（方案一），还是直接两台（方案二）。推荐先单机。
+2. 机器在哪家买、哪个区域。推荐 Hetzner 的 x86 云主机；区域影响到 ZenMux 的延迟和适用的数据保护法规。
+3. 域名。
+4. 运营主体与联系邮箱：条款、隐私政策、举报流程里都留了占位，没有这个不能上线。
+5. 举报通知发到哪（邮箱、Telegram 等）。
+6. 生产的每日或每月模型额度。
+7. 是否恢复 CI。
+8. `docs/progress.md`「待确认」里的三项（登录与邮件、保留时长、支持格式）。

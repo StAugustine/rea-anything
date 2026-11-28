@@ -1,7 +1,7 @@
 # 进度
 
 ## 当前
-- 里程碑：M6 上线准备（只产出方案）
+- 里程碑：M6 上线准备（方案已写，等用户确认；循环已停）
 - 累计模型花费：$0.1421 / $2.00
 
 ## 待确认
@@ -116,3 +116,7 @@
   - 确认：dsh 认 `HTTPS_PROXY` + `NODE_USE_ENV_PROXY=1`，整次分析的模型调用都走代理（代理日志只有 `zenmux.ai:443` 的隧道）
   - 约定：compose 里 worker 的账本在 `${REA_DATA_DIR}/spend.jsonl`；开发期跑之前先把 `.loop/spend.jsonl` 拷过去，跑完拷回，保证 $2.00 总额按同一本账算
   - 未覆盖：只在 macOS Docker Desktop 上跑过，Linux 下 bind mount 的属主（api/worker 以 65532 运行、runner 以 10001 读样本）没验证；socket-proxy 放开了 `CONTAINERS` + `POST`，worker 被攻破等于能在宿主上起任意容器，生产上要换成 gVisor 独立机器（见 M6）；e2e 没有覆盖 BYOK、举报与下架
+- 2026-11-28 M6（只写方案）：`docs/deploy.md`（拓扑、机器选型、gVisor、Cloudflare 缓存、密钥、备份、监控、上线前要补的代码、待决定事项）；`docs/legal/terms.md`、`privacy.md`、`report-process.md` 草案。没有执行任何部署动作
+  - 写方案时发现的现有缺陷（未修，列在 deploy.md）：api 用 TCP 对端地址当客户端 IP，经 web 转发后所有人共用一个 IP，IP 限流实际是全站额度；举报没有通知、没有已处理状态、没有撤销下架；公开报告没有可缓存的响应头
+  - 法律文本未经律师审阅，运营主体、联系邮箱、适用法律都是占位
+- 2026-11-28 循环停止：满足停止条件「M5 验收通过」。累计模型花费 $0.1421 / $2.00
