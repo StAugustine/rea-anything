@@ -15,6 +15,17 @@ fail() {
   exit 1
 }
 
+derive() {
+  case "$1" in
+    level-xapk)
+      "$0" --only apk >/dev/null
+      go -C "$root/tools/derive" run . xapk -apk "$root/samples/apk/org.woheller69.level_35.apk" -out "$2" \
+        -package org.woheller69.level -name Level -version-code 35 -version-name 3.5
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 digest_of() {
   shasum -a 256 "$1" | cut -d ' ' -f 1
 }
@@ -28,8 +39,8 @@ while IFS='	' read -r kind file sha256 license url purpose; do
     *..* | */*/*) fail "unsafe sample path $kind/$file" ;;
   esac
   case "$url" in
-    https://*) ;;
-    *) fail "$kind/$file: only https sources are allowed" ;;
+    https://* | derived:*) ;;
+    *) fail "$kind/$file: only https sources and derived recipes are allowed" ;;
   esac
   [ -n "$license" ] && [ -n "$purpose" ] || fail "$kind/$file: license and purpose are required"
   target="$root/samples/$kind/$file"
@@ -40,7 +51,10 @@ while IFS='	' read -r kind file sha256 license url purpose; do
   fi
   mkdir -p "$root/samples/$kind"
   partial="$target.partial"
-  curl -fsSL --proto '=https' --tlsv1.2 -o "$partial" "$url" || { rm -f "$partial"; fail "$kind/$file: download failed from $url"; }
+  case "$url" in
+    derived:*) derive "${url#derived:}" "$partial" || { rm -f "$partial"; fail "$kind/$file: recipe ${url#derived:} failed"; } ;;
+    *) curl -fsSL --proto '=https' --tlsv1.2 -o "$partial" "$url" || { rm -f "$partial"; fail "$kind/$file: download failed from $url"; } ;;
+  esac
   actual="$(digest_of "$partial")"
   if [ "$actual" != "$sha256" ]; then
     rm -f "$partial"

@@ -168,3 +168,24 @@ func TestFailuresCarryACodeTheWorkerCanActOn(t *testing.T) {
 		t.Fatalf("%q %v", output, err)
 	}
 }
+
+func TestAnAPKFoundInAnArchiveKeepsItsExtension(t *testing.T) {
+	dir := t.TempDir()
+	apk := apkBytes(t)
+	archive := writeArchive(t, dir, "bundle.xapk", entry{name: "manifest.json", body: "{}"}, entry{name: "base.apk", body: apk}, entry{name: "config.arm64_v8a.apk", body: apkBytes(t)})
+	var stdout, stderr bytes.Buffer
+	prepared := filepath.Join(dir, "prepared")
+	if err := run([]string{"-in", archive, "-out", filepath.Join(dir, "unpacked"), "-choose", "-prepare", prepared, "-expect", KindAPK}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	var printed summary
+	if err := json.Unmarshal(stdout.Bytes(), &printed); err != nil {
+		t.Fatal(err)
+	}
+	if printed.Choice.Primary.Path != "base.apk" || printed.Prepared == nil || printed.Prepared.Path != filepath.Join(prepared, "sample.apk") {
+		t.Fatalf("%+v %+v", printed.Choice.Primary, printed.Prepared)
+	}
+	if got, err := os.ReadFile(filepath.Join(prepared, "sample.apk")); err != nil || string(got) != apk {
+		t.Fatalf("%v", err)
+	}
+}

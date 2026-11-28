@@ -96,13 +96,15 @@ func place(unpacked string, choice Choice, prepared string, limits Limits) (Thin
 	if err != nil {
 		return Thinned{}, err
 	}
-	target := filepath.Join(prepared, preparedName)
+	target := filepath.Join(prepared, preparedName+preparedSuffix[choice.Primary.Kind])
 	copyErr := copyRange(file, target, 0, choice.Primary.Size, limits.MaxFileBytes)
 	if err := errors.Join(copyErr, file.Close()); err != nil {
 		return Thinned{}, errors.Join(err, os.RemoveAll(prepared))
 	}
 	return Thinned{Path: target, Slices: []Slice{}, Chosen: Slice{Architecture: "single", Size: choice.Primary.Size}}, nil
 }
+
+var preparedSuffix = map[string]string{KindAPK: ".apk"}
 
 type request struct {
 	in, out, prepare, expect string

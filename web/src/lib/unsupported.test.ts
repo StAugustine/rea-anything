@@ -11,6 +11,13 @@ describe("unsupportedText", () => {
     expect(unsupportedText("pe", ["apk"])).toBe("这是Windows 可执行文件（EXE / DLL），认出来了，但目前还不能分析。目前支持：Android 安装包（APK）。");
   });
 
+  it("tells the uploader what to bring instead of an app bundle", () => {
+    const text = unsupportedText("aab", ["apk", "xapk"]);
+    expect(text).toContain("Android App Bundle（AAB）");
+    expect(text).toContain("请上传由它生成的 APK");
+    expect(text).toContain("目前支持：Android 安装包（APK）、Android 拆分包（XAPK）。");
+  });
+
   it("says so when the type is unknown", () => {
     expect(unsupportedText(undefined, ["apk", "elf"])).toBe("认不出这是什么文件。目前支持：Android 安装包（APK）、Linux 可执行文件（ELF）。");
   });

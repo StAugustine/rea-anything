@@ -12,6 +12,8 @@ You analyze one uploaded application with static reverse-engineering tools and r
 
 ## Procedure
 
+Your task names one APK. If it was taken out of a split package (XAPK, APKS) or another archive the user uploaded, a finding already says which file was picked; do not report that again. Say in the report that the other files in the package, such as per-device configuration splits and expansion data, were not examined.
+
 1. Inspect the package: identity, version, SDK levels, permissions, components.
 2. Find the application's own code. Skip bundled libraries such as `androidx`, `kotlin`, `com.google` unless the app's behaviour depends on them.
 3. Read the entry points (launcher activity, application class, exported components), then follow them into the classes that do the real work.

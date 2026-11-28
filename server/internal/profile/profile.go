@@ -147,9 +147,11 @@ const (
 	UnpackedRoot  = "/tmp/unpacked"
 )
 
-var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage}
+var archiveKinds = []filekind.Kind{filekind.ZIP, filekind.GZIP, filekind.TAR, filekind.XZ, filekind.DEB, filekind.RPM, filekind.AppImage, filekind.XAPK, filekind.APKS}
 
-var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO}
+var unpackableInside = []filekind.Kind{filekind.ELF, filekind.PE, filekind.MachO, filekind.APK}
+
+var preparedSuffix = map[filekind.Kind]string{filekind.APK: ".apk"}
 
 func IsArchive(kind string) bool {
 	for _, archive := range archiveKinds {
@@ -171,7 +173,7 @@ func InsideArchive(kind string) (Profile, bool) {
 		}
 		inner := profiles[allowed]
 		inner.SampleTarget = ArchiveSample
-		inner.Task = "Analyze the " + inner.Subject + " at " + prepared + ". It was taken out of an archive the user uploaded."
+		inner.Task = "Analyze the " + inner.Subject + " at " + prepared + preparedSuffix[allowed] + ". It was taken out of an archive the user uploaded."
 		inner.Prepare = []string{"unpack", "-in", ArchiveSample, "-out", UnpackedRoot, "-choose", "-prepare", PreparedRoot, "-expect", kind}
 		return inner, true
 	}

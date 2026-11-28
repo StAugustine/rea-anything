@@ -190,7 +190,11 @@ func TestProgramsFoundInsideArchivesReuseTheirOwnProfile(t *testing.T) {
 			t.Errorf("%s: building the archive variant changed the direct profile", kind)
 		}
 	}
-	for _, kind := range []string{"apk", "jar", "asar", "zip", "dmg", ""} {
+	fromBundle, ok := InsideArchive("apk")
+	if !ok || !strings.Contains(fromBundle.Task, "/tmp/prepared/sample.apk") || !strings.Contains(strings.Join(fromBundle.Command(), " "), "-expect apk") {
+		t.Errorf("an APK taken out of a bundle must keep its extension, the Android tools require it: %+v", fromBundle)
+	}
+	for _, kind := range []string{"jar", "asar", "zip", "dmg", ""} {
 		if _, ok := InsideArchive(kind); ok {
 			t.Errorf("%s inside an archive was accepted before it was added on purpose", kind)
 		}
@@ -198,7 +202,7 @@ func TestProgramsFoundInsideArchivesReuseTheirOwnProfile(t *testing.T) {
 }
 
 func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
-	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage"} {
+	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks"} {
 		if !IsArchive(kind) {
 			t.Errorf("%s is not treated as an archive", kind)
 		}
@@ -206,7 +210,7 @@ func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
 			t.Errorf("%s has a profile of its own; archives are analyzed through what they contain", kind)
 		}
 	}
-	if IsArchive("elf") || IsArchive("dmg") || IsArchive("7z") {
+	if IsArchive("elf") || IsArchive("aab") || IsArchive("7z") {
 		t.Error("a kind is treated as an archive before unpacking it is supported")
 	}
 	if missing := Covers(filekind.NewSet(filekind.APK, filekind.ZIP, filekind.GZIP, filekind.TAR)); len(missing) != 0 {
