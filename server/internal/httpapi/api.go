@@ -104,6 +104,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/public", a.listPublic)
 	mux.HandleFunc("GET /api/mine", a.listMine)
 	mux.HandleFunc("GET /api/queue", a.queueDepth)
+	mux.HandleFunc("GET /api/formats", a.listFormats)
 }
 
 func (a *API) respond(w http.ResponseWriter, status int, body any) {

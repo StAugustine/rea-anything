@@ -138,13 +138,13 @@
 
 验收：`tools/e2e-formats.sh --only electron|jar` 通过；.NET 要么通过、要么上传后得到明确提示，二者之一并有记录。
 
-## M13 IPA、macOS 与 Windows 安装包
+## M13 IPA、macOS 与 Windows 安装包 ✅ 已完成
 每一项先 spike 再决定做到哪一步；做不到的格式在上传时给出明确指引（「请上传解出来的可执行文件」），不留半成品。
 
 - [x] IPA：解包取主 Mach-O、Info.plist、权限声明、内嵌框架；检测到加密的二进制时只分析元数据并说明
 - [x] dmg、pkg：在 Linux 上评估可用的解包工具；能解就接入，不能就拒绝并给指引
 - [x] msi、NSIS、Inno Setup：同上，逐个评估
-- [ ] 上传说明页列出每种格式的支持程度（完整、仅元数据、不支持）
+- [x] 上传说明页列出每种格式的支持程度（完整、仅元数据、不支持）
 
 验收：`tools/e2e-formats.sh --only ipa` 通过；dmg、pkg、msi、NSIS、Inno 每一种要么端到端通过，要么有测试证明上传时得到明确指引；支持程度表与实际行为一致（由测试对照）。
 

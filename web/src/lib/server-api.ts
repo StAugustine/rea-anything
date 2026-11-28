@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { parseFormats, type FormatSupport } from "./formats";
 import type { Job, Listing } from "./types";
 
 const apiOrigin = process.env.API_ORIGIN ?? "http://127.0.0.1:8080";
@@ -29,5 +30,15 @@ export async function loadPublic(limit: number): Promise<Listing[]> {
     return body.jobs;
   } catch {
     return [];
+  }
+}
+
+export async function loadFormats(): Promise<{ formats: FormatSupport[]; maxUploadBytes: number }> {
+  try {
+    const response = await fetch(`${apiOrigin}/api/formats`, { cache: "no-store" });
+    if (!response.ok) return { formats: [], maxUploadBytes: 0 };
+    return parseFormats(await response.json());
+  } catch {
+    return { formats: [], maxUploadBytes: 0 };
   }
 }

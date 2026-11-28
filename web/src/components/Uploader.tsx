@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { defaultMaxUploadBytes, fetchIntake, uploadErrorText, uploadFile, type Intake } from "@/lib/api";
@@ -95,7 +96,9 @@ export function Uploader() {
         </svg>
         <span className={styles.dropText}>
           <span className={styles.dropTitle}>{busy ? "正在上传…" : "把应用拖到这里"}</span>
-          <span className={styles.dropHint}>{intake ? acceptedText(intake.accepted, intake.maxUploadBytes) : "正在确认支持的格式…"}</span>
+          <span className={styles.dropHint}>
+            {intake ? acceptedText(intake.accepted, intake.maxUploadBytes) : "正在确认支持的格式…"} · <Link href="/formats">每种格式看什么</Link>
+          </span>
         </span>
         <input ref={input} className={styles.hiddenInput} type="file" onChange={onPick} tabIndex={-1} aria-hidden="true" />
         <button type="button" className={siteStyles.buttonDark} disabled={busy} onClick={() => input.current?.click()}>

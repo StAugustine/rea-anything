@@ -276,6 +276,47 @@ func TestEncryptedProgramsKeepTheirToolsButAreToldNotToReadTheCode(t *testing.T)
 	}
 }
 
+func TestSupportLevelsOfTheDefaultDeploymentAreTheOnesWePublish(t *testing.T) {
+	compose, err := os.ReadFile(filepath.Join("..", "..", "..", "compose.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaults := regexp.MustCompile(`-accept=\$\{REA_ACCEPT:-([a-z0-9,]+)\}`).FindSubmatch(compose)
+	if defaults == nil {
+		t.Fatal("compose.yaml no longer states the default accepted kinds")
+	}
+	accepted, err := filekind.ParseSet(string(defaults[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing := Covers(accepted); len(missing) != 0 {
+		t.Fatalf("accepted by default without a way to analyze them: %v", missing)
+	}
+	published := map[string]string{
+		"apk": SupportFull, "xapk": SupportFull, "apks": SupportFull, "ipa": SupportFull, "jar": SupportFull, "war": SupportFull,
+		"electron": SupportFull, "asar": SupportFull, "zip": SupportFull, "tar": SupportFull, "gzip": SupportFull, "xz": SupportFull,
+		"elf": SupportFull, "appimage": SupportFull, "deb": SupportFull, "rpm": SupportFull, "pe": SupportFull, "macho": SupportFull, "pkg": SupportFull,
+		"dotnet": SupportMetadata,
+		"aab":    SupportUnsupported, "7z": SupportUnsupported, "dmg": SupportUnsupported, "msi": SupportUnsupported, "nsis": SupportUnsupported, "inno": SupportUnsupported,
+	}
+	for _, kind := range filekind.All() {
+		want, listed := published[string(kind)]
+		if !listed {
+			t.Errorf("%s has no published support level; decide one and add it here and to the formats page", kind)
+			continue
+		}
+		if got := Support(string(kind), accepted); got != want {
+			t.Errorf("%s: the default deployment gives %q, we publish %q", kind, got, want)
+		}
+	}
+	if len(published) != len(filekind.All()) {
+		t.Errorf("%d levels published for %d known kinds", len(published), len(filekind.All()))
+	}
+	if Support("apk", filekind.NewSet(filekind.ELF)) != SupportUnsupported || Support("dmg", filekind.NewSet(filekind.DMG)) != SupportUnsupported {
+		t.Error("a kind that is not accepted, or accepted without a profile, is unsupported")
+	}
+}
+
 func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
 	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron", "ipa", "pkg"} {
 		if !IsArchive(kind) {

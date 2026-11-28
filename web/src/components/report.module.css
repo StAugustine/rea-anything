@@ -299,3 +299,53 @@
   font-size: 20px;
   color: var(--ink);
 }
+
+.formats {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.formats th,
+.formats td {
+  padding: 10px 12px 10px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.formats thead th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.formats tbody th {
+  font-weight: 500;
+  color: var(--ink);
+  min-width: 9em;
+}
+
+.formats td:nth-child(2) {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .formats thead {
+    display: none;
+  }
+
+  .formats tr {
+    display: block;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .formats th,
+  .formats td {
+    display: block;
+    padding: 2px 0;
+    border-bottom: 0;
+  }
+}

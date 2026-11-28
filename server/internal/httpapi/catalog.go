@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"rea-anything/server/internal/filekind"
+	"rea-anything/server/internal/profile"
 	"rea-anything/server/internal/store"
 )
 
@@ -154,4 +156,18 @@ func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.respond(w, http.StatusOK, intakeView{Queued: queued, Accepted: a.Uploads.Accept.Names(), MaxUploadBytes: a.Uploads.MaxBytes})
+}
+
+type formatView struct {
+	Kind    string `json:"kind"`
+	Support string `json:"support"`
+}
+
+func (a *API) listFormats(w http.ResponseWriter, _ *http.Request) {
+	known := filekind.All()
+	formats := make([]formatView, 0, len(known))
+	for _, kind := range known {
+		formats = append(formats, formatView{Kind: string(kind), Support: profile.Support(string(kind), a.Uploads.Accept)})
+	}
+	a.respond(w, http.StatusOK, map[string]any{"formats": formats, "max_upload_bytes": a.Uploads.MaxBytes})
 }

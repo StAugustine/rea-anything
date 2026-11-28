@@ -59,6 +59,10 @@ var ErrUnknown = errors.New("unrecognized file type")
 
 var all = []Kind{APK, AAB, XAPK, APKS, IPA, JAR, WAR, Electron, ZIP, ASAR, ELF, AppImage, PE, DotNet, NSIS, Inno, MachO, TAR, GZIP, XZ, DEB, RPM, SevenZip, DMG, XAR, MSI}
 
+func All() []Kind {
+	return append([]Kind{}, all...)
+}
+
 func Known(kind string) bool {
 	for _, known := range all {
 		if string(known) == kind {

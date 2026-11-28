@@ -57,6 +57,7 @@ type Profile struct {
 	ToolFamilies string
 	Require      []string
 	MaxPageRows  int
+	MetadataOnly bool
 	Prepare      []string
 	MaxSteps     int
 	Timeout      time.Duration
@@ -147,6 +148,7 @@ var profiles = map[filekind.Kind]Profile{
 		ToolFamilies: "managed,application",
 		Require:      []string{"inspect_managed_artifact.detail=summary", "inspect_managed_members.detail=summary"},
 		MaxPageRows:  64,
+		MetadataOnly: true,
 	},
 	filekind.ELF: {
 		Kind:         filekind.ELF,
@@ -241,6 +243,29 @@ func (p Profile) FromIOSApp() Profile {
 func (p Profile) WithEncryptedCode() Profile {
 	p.Task += encryptedNote
 	return p
+}
+
+const (
+	SupportFull        = "full"
+	SupportMetadata    = "metadata"
+	SupportUnsupported = "unsupported"
+)
+
+func Support(kind string, accepted filekind.Set) string {
+	if !accepted[filekind.Kind(kind)] {
+		return SupportUnsupported
+	}
+	if IsArchive(kind) {
+		return SupportFull
+	}
+	found, ok := profiles[filekind.Kind(kind)]
+	switch {
+	case !ok:
+		return SupportUnsupported
+	case found.MetadataOnly:
+		return SupportMetadata
+	}
+	return SupportFull
 }
 
 func For(kind string) (Profile, bool) {

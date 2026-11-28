@@ -612,6 +612,38 @@ func TestUnsupportedUploadNamesWhatWasSeenAndWhatIsAccepted(t *testing.T) {
 	if n := f.stored(t); n != 0 {
 		t.Fatalf("rejected uploads were kept: %d", n)
 	}
+	levels := f.formats(t)
+	if len(levels) != len(filekind.All()) || levels["apk"] != "full" {
+		t.Fatalf("%v", levels)
+	}
+	for name, tc := range cases {
+		if tc.kind != "" && levels[tc.kind] != "unsupported" {
+			t.Errorf("%s: the upload was declined but the format table says %q", name, levels[tc.kind])
+		}
+	}
+}
+
+func (f *fixture) formats(t *testing.T) map[string]string {
+	t.Helper()
+	resp, data := f.do(t, http.MethodGet, "/api/formats", "", "", nil)
+	var body struct {
+		Formats []struct {
+			Kind    string `json:"kind"`
+			Support string `json:"support"`
+		} `json:"formats"`
+		MaxUploadBytes int64 `json:"max_upload_bytes"`
+	}
+	if err := json.Unmarshal(data, &body); err != nil || resp.StatusCode != http.StatusOK || body.MaxUploadBytes <= 0 {
+		t.Fatalf("%d %s %v", resp.StatusCode, data, err)
+	}
+	levels := map[string]string{}
+	for _, format := range body.Formats {
+		if _, twice := levels[format.Kind]; twice {
+			t.Fatalf("%s is listed twice", format.Kind)
+		}
+		levels[format.Kind] = format.Support
+	}
+	return levels
 }
 
 func TestInstallersAreNotAnalyzedAsTheProgramsTheyWrap(t *testing.T) {
@@ -626,5 +658,8 @@ func TestInstallersAreNotAnalyzedAsTheProgramsTheyWrap(t *testing.T) {
 	}
 	if resp, data := f.post(t, "", "file", "tool.exe", installerWith("")); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("an ordinary program is still accepted: %d %s", resp.StatusCode, data)
+	}
+	if levels := f.formats(t); levels["pe"] != "full" || levels["nsis"] != "unsupported" || levels["inno"] != "unsupported" || levels["apk"] != "unsupported" {
+		t.Fatalf("the format table must follow what uploads actually get: %v", levels)
 	}
 }
