@@ -215,3 +215,7 @@
   - 测试：八种布局（mac 上的 Electron、原生 mac 应用、带库的 Windows 程序、Linux 目录结构、Android 拆分包、jar 加脚本、大小决胜、路径决胜）；类型来自内容不来自名字；没有程序时报错；发现的各字段长度在 finding 规则的上限之内
   - 实测（镜像内、断网只读）：Caprine 的 108 个文件里有 17 个程序，选中 `app.asar`（157 分），主可执行文件 119 分，各个 Helper 77 分；对只有 class 的 jar 报「没有可分析的程序」
   - 局限：这是启发式规则，「辅助文件」靠路径里的关键词判断，名字恰好带 `update`、`helper` 的主程序会被误降分；发现的格式与 `server/internal/finding` 的规则没有共享代码，只在测试里按同样的上限检查了一遍；还没有接进 worker（M11）
+- 2026-11-28 M9：finding 分类扩展 — 新增五类：`system_api`（导入的系统接口）、`signature`（签名与公证）、`persistence`（自启动与持久化）、`install_script`（安装脚本）、`packer`（打包器与加壳）。`mcp-findings`、`server/internal/finding`、前端的类别列表、分组表和中文名四处同步；地图分组上 `system_api` 归「第三方与外部」、`packer` 归「值得注意」、其余归「自己的」。APK 的分析约定里也列了这五类
+  - 一致性测试（在 server 模块里）：读 `mcp-findings/finding.go` 和 `web/src/lib/types.ts` 的类别列表，必须与服务端逐项同序一致；前端的分组表和名称表必须每一类都有条目；每份分析约定都必须提到每一类
+  - 发现并修掉一个会让这类测试失效的问题：Go 的测试缓存不跟踪模块之外的文件。我故意把前端的一个类别名改错，第一次跑测试仍然报通过（用的是缓存），加 `-count=1` 才失败。`tools/check.sh` 的全量测试原来不带 `-count=1`，所以之前加的几条跨目录核对（配置与镜像文件、样本清单）在推送前检查里同样可能被缓存骗过。已改成全量测试一律 `-count=1`，并写进 `AGENTS.md`
+  - 重建了 runner 镜像，镜像里的 `mcp-findings` 接受了一条 `packer` 类的发现

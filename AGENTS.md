@@ -104,11 +104,12 @@
 | 时机 | 范围 | 内容 |
 | --- | --- | --- |
 | pre-commit（`tools/check.sh --staged`） | 暂存改动涉及的模块 | 零注释 → gofmt → go vet → golangci-lint → 改动包的单元测试 |
-| pre-push（`tools/check.sh`，再 `tools/audit-history.sh`） | 全仓库 + 全部提交 | 零注释 → gofmt → go vet → golangci-lint → 全量 `go test -race` → 历史审计（gitleaks 扫每个提交；历史里不得出现样本、`.env`、密钥文件、超过 5MB 的对象） |
+| pre-push（`tools/check.sh`，再 `tools/audit-history.sh`） | 全仓库 + 全部提交 | 零注释 → gofmt → go vet → golangci-lint → 全量 `go test -race -count=1` → 历史审计（gitleaks 扫每个提交；历史里不得出现样本、`.env`、密钥文件、超过 5MB 的对象） |
 
 - 自动发现：每个 `go.mod` 所在目录是一个 Go 模块；每个 `package.json`（除 `tools/nocomments`）是一个前端项目，依次运行其 `lint`、`typecheck`、`test` 脚本（存在才运行）。新增模块无需改 hook。
 - golangci-lint 固定版本（见 `tools/check.sh`），从 GitHub release 下载并校验 sha256，安装到 `.tools/bin/`；配置在 `.golangci.yml`。不使用要求导出符号写文档注释的规则（与零注释冲突）。
 - gitleaks 同样固定版本并按平台校验 sha256（见 `tools/audit-history.sh`）；配置在 `.gitleaks.toml`。脱敏测试里的编造值按文件路径放行；已推送提交里的误报按指纹记在 `.gitleaksignore`，不改写历史。文档里不抄长得像密钥的字符串。
+- 全量的 Go 测试带 `-count=1`，不用测试缓存：有几条测试会读模块之外的文件来核对一致性（`runner/profiles/`、`mcp-findings/`、`web/src/lib/`、`samples.lock`），Go 的缓存不跟踪模块外的文件，带缓存跑会把已经不一致的状态报成通过。
 - 不要用 `--no-verify` 绕过；规则不合理就改配置并在此说明理由。
 - CI 暂不启用（`.github/workflows/checks.yml` 保留，待账单问题解决）。
 

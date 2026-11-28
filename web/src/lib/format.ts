@@ -1,4 +1,4 @@
-import type { JobStatus } from "./types";
+import type { Category, JobStatus } from "./types";
 
 const units = ["B", "KB", "MB", "GB"] as const;
 
@@ -82,7 +82,7 @@ export function confidenceText(confidence: string): string {
   return "猜测";
 }
 
-const categoryNames: Record<string, string> = {
+const categoryNames: Record<Category, string> = {
   identity: "身份",
   permission: "权限",
   component: "组件",
@@ -94,8 +94,13 @@ const categoryNames: Record<string, string> = {
   native: "原生库",
   behavior: "行为",
   risk: "值得注意",
+  system_api: "系统接口",
+  signature: "签名与公证",
+  persistence: "自启动与持久化",
+  install_script: "安装脚本",
+  packer: "打包与加壳",
 };
 
 export function categoryName(category: string): string {
-  return categoryNames[category] ?? category;
+  return (categoryNames as Record<string, string>)[category] ?? category;
 }

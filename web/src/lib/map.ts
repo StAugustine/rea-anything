@@ -17,8 +17,13 @@ const groupOf: Record<Category, Group> = {
   sensor: "own",
   third_party: "third",
   network: "third",
+  signature: "own",
+  install_script: "own",
+  persistence: "own",
+  system_api: "third",
   permission: "perm",
   risk: "risk",
+  packer: "risk",
 };
 
 const slots: Record<Group, readonly Point[]> = {

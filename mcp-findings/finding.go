@@ -20,7 +20,7 @@ const (
 )
 
 var (
-	categories  = []string{"identity", "permission", "component", "network", "storage", "crypto", "sensor", "third_party", "native", "behavior", "risk"}
+	categories  = []string{"identity", "permission", "component", "network", "storage", "crypto", "sensor", "third_party", "native", "behavior", "risk", "system_api", "signature", "persistence", "install_script", "packer"}
 	confidences = []string{"observed", "inferred", "speculative"}
 )
 

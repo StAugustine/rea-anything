@@ -24,7 +24,7 @@ Call `emit_finding` once for every distinct finding. A normal analysis produces 
 
 Report as you go: the user watches findings arrive live. After every tool result, emit the findings it supports in your very next step, together with the next inspection calls. Start with identity, permissions and components right after the package inspection. Never hold more than two unreported findings, and never save them for the end.
 
-- `category`: where it belongs on the map — `identity`, `permission`, `component`, `network`, `storage`, `crypto`, `sensor`, `third_party`, `native`, `behavior`, `risk`.
+- `category`: where it belongs on the map — `identity`, `permission`, `component`, `network`, `storage`, `crypto`, `sensor`, `third_party`, `native`, `behavior`, `risk`; and where they apply, `signature` (who signed it and how), `system_api` (platform interfaces it calls), `persistence` (starting on boot or staying in the background), `install_script` (code that runs at install time), `packer` (packing, obfuscation or encryption that hides the code).
 - `label`: a very short node title that fits on a map pin: at most 8 Chinese characters or 16 Latin letters, for example `WAKE_LOCK`, `只用加速度计`, `无联网代码`. Put the detail in `summary`, not in the label.
 - `summary`: one or two sentences.
 - `evidence`: the class, method or manifest entry each claim was read from, with a short detail.

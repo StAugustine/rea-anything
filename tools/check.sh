@@ -57,7 +57,7 @@ for gomod in $(git ls-files 'go.mod' '*/go.mod'); do
     pkgs="$(printf '%s\n' "$touched" | xargs -n1 dirname | sort -u | sed 's|^|./|')"
     (cd "$mod" && go test $pkgs)
   else
-    (cd "$mod" && go test -race ./...)
+    (cd "$mod" && go test -race -count=1 ./...)
   fi
 done
 

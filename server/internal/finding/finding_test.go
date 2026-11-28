@@ -2,6 +2,9 @@ package finding
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -53,6 +56,78 @@ func TestParseOverview(t *testing.T) {
 	for name, input := range invalid {
 		if _, err := ParseOverview(json.RawMessage(input)); err == nil {
 			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func sourceList(t *testing.T, relative, pattern string) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", relative))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := regexp.MustCompile(pattern).FindSubmatch(data)
+	if block == nil {
+		t.Fatalf("%s: category list not found", relative)
+	}
+	var names []string
+	for _, quoted := range regexp.MustCompile(`"([a-z_]+)"`).FindAllSubmatch(block[1], -1) {
+		names = append(names, string(quoted[1]))
+	}
+	return names
+}
+
+func TestCategoriesAreTheSameEverywhere(t *testing.T) {
+	want := strings.Join(categories, ",")
+	lists := map[string][]string{
+		"mcp-findings/finding.go": sourceList(t, "mcp-findings/finding.go", `categories\s*=\s*\[\]string\{([^}]*)\}`),
+		"web/src/lib/types.ts":    sourceList(t, "web/src/lib/types.ts", `export const categories = \[([^\]]*)\]`),
+	}
+	for file, names := range lists {
+		if got := strings.Join(names, ","); got != want {
+			t.Errorf("%s lists %s, the server validates %s", file, got, want)
+		}
+	}
+	for file, pattern := range map[string]string{
+		"web/src/lib/map.ts":    `(?s)const groupOf: Record<Category, Group> = \{(.*?)\};`,
+		"web/src/lib/format.ts": `(?s)const categoryNames: Record<Category, string> = \{(.*?)\};`,
+	} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		block := regexp.MustCompile(pattern).FindSubmatch(data)
+		if block == nil {
+			t.Fatalf("%s: table not found", file)
+		}
+		for _, category := range categories {
+			if !regexp.MustCompile(`(?m)^\s*` + category + `:`).Match(block[1]) {
+				t.Errorf("%s has no entry for %s", file, category)
+			}
+		}
+	}
+	profiles, err := filepath.Glob(filepath.Join("..", "..", "..", "runner", "profiles", "*", "AGENTS.md"))
+	if err != nil || len(profiles) == 0 {
+		t.Fatalf("%v %v", profiles, err)
+	}
+	for _, path := range profiles {
+		conventions, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, category := range categories {
+			if !strings.Contains(string(conventions), "`"+category+"`") {
+				t.Errorf("%s does not tell the model about %s", path, category)
+			}
+		}
+	}
+}
+
+func TestNewCategoriesAreAccepted(t *testing.T) {
+	for _, category := range []string{"system_api", "signature", "persistence", "install_script", "packer"} {
+		raw := `{"category":"` + category + `","label":"l","summary":"s","evidence":[{"source":"x"}],"confidence":"observed"}`
+		if _, err := Parse(json.RawMessage(raw)); err != nil {
+			t.Errorf("%s: %v", category, err)
 		}
 	}
 }

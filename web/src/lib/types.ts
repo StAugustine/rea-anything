@@ -10,6 +10,11 @@ export const categories = [
   "native",
   "behavior",
   "risk",
+  "system_api",
+  "signature",
+  "persistence",
+  "install_script",
+  "packer",
 ] as const;
 
 export type Category = (typeof categories)[number];
