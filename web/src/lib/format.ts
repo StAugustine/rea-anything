@@ -44,6 +44,7 @@ export function kindName(kind: string): string {
 }
 
 const unsupportedAdvice: Record<string, string> = {
+  "7z": "这里解不了 7z；请先在自己电脑上解压，把里面的程序单独上传，或者重新打包成 zip 或 tar.gz",
   aab: "AAB 是提交给应用商店的发布格式，里面不是可以直接安装的 APK；请上传由它生成的 APK，或者 XAPK、APKS 拆分包",
 };
 

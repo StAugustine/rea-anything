@@ -18,6 +18,12 @@ describe("unsupportedText", () => {
     expect(text).toContain("目前支持：Android 安装包（APK）、Android 拆分包（XAPK）。");
   });
 
+  it("tells the uploader how to get a 7z archive analyzed", () => {
+    const text = unsupportedText("7z", ["apk", "zip"]);
+    expect(text).toContain("7z 压缩包");
+    expect(text).toContain("重新打包成 zip 或 tar.gz");
+  });
+
   it("says so when the type is unknown", () => {
     expect(unsupportedText(undefined, ["apk", "elf"])).toBe("认不出这是什么文件。目前支持：Android 安装包（APK）、Linux 可执行文件（ELF）。");
   });
