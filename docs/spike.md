@@ -94,3 +94,50 @@ rea 6.10.1 共 206 个 CLI 命令，`rea --help` 列出全部，`rea <cmd> --sch
 8. **rea 含大量非静态命令**（`debug-with-gdb`、`capture-process`、`capture-browser-scenario`、adb 系列等）。镜像里没装 frida、gdb、浏览器，多数跑不起来，但 M1 把 rea 注册为 MCP 时必须用 `REA_MCP_TOOL_FAMILIES` 之类的白名单只暴露静态分析工具，不能依赖"没装所以跑不了"。
 9. **`package.json` 会被质量门禁当成前端项目**，所以 rea 的依赖清单命名为 `rea-package.json`，构建时再拷成 `package.json`。
 10. **Ghidra 默认堆 2G、JADX 默认堆 1G**（`REA_JADX_HEAP_MIB` 可调），容器内存上限至少 4G。
+
+# M1 首次真实分析
+
+2026-11-27，同一镜像加入 dsh 0.2.0-rc.2、`mcp-gate` 与 `/etc/runner/dsh.patch.yml` 后（3.24GB）。
+
+## 命令
+
+```
+go build -o /tmp/meter ./server/cmd/meter
+/tmp/meter -task m1-first-analysis -max-steps 25 -timeout 8m -container rea-m1 -- \
+  docker run --rm --init --name rea-m1 --read-only \
+  --tmpfs /tmp --tmpfs /work:uid=10001,gid=10001 --tmpfs /home/runner:uid=10001,gid=10001 \
+  --cap-drop ALL --security-opt no-new-privileges --memory 4g --cpus 2 --pids-limit 512 \
+  -v "$PWD/samples/fdroid-level:/in:ro" -e ZENMUX_API_KEY \
+  --entrypoint dsh rea-runner --profile headless --patch /etc/runner/dsh.patch.yml --json "<任务>"
+```
+
+`meter` 先拉 ZenMux 实时价格，再逐行读 dsh 事件，每个 `step_end` 入账并检查四道上限（费用、步数、token、墙钟），任何一道触发即终止并强制删除容器。
+
+## 结果
+
+| 项 | 值 |
+| --- | --- |
+| 状态 | completed |
+| 模型步数 | 6 |
+| 工具调用 | 14（package 1、search 1、class 5、method 7），全部成功 |
+| 墙钟 | 约 35 秒（不含容器启动） |
+| token | 输入 31,986（未命中缓存）+ 94,208（缓存读）+ 输出 4,217 |
+| 费用 | $0.0076（按最高档价），上限 $0.50 |
+| 输出 | 五段式报告，每条结论标注来源类/方法，见 `docs/reports/m1-level.md` |
+
+单个工具结果 5–9KB（模型自行用了 `detail: "summary"`）。
+
+## dsh 事件流
+
+`--json` 每行一个事件：`session`、`status`（`turn_start`/`step_start`/`step_end`/`turn_end`）、`thinking`、`text`、`tool_call`（`callId`、`tool`、`input`）、`tool_result`（`callId`、`status`、`result`）、`final`。stderr 是 rea 的 pino 日志。API key 未出现在 stdout 或 stderr。
+
+`step_end.usage` 为 `{inputTokens, outputTokens, totalTokens, cacheReadTokens?}`，其中 **`inputTokens` 不含缓存命中部分**，`totalTokens = inputTokens + outputTokens + cacheReadTokens`。
+
+## 坑
+
+1. **计费必须把 `cacheReadTokens` 加回去**。首版熔断器只读 `inputTokens`/`outputTokens`，这次运行漏计 94,208 个缓存 token（$0.00028）；已修复并在账本补记一条 `m1-first-analysis-cache-correction`。第一次调用没有缓存，字段缺失，所以探针没暴露这个问题。
+2. **noexec tmpfs 与 dsh 原生绑定**：dsh 默认把 `.node` 拷到 `/tmp` 再加载；设 `NARB_DISABLE_NATIVE_CACHE=1`。
+3. **dsh patch 新增条目用 `- insert: [...]`**；已有条目的 `config` 是整体替换而非深合并。
+4. **容器需 `--init`**：dsh 作为 PID 1 时不响应 SIGTERM，熔断终止会拖到超时。
+5. **出网尚未限制**：本次容器走默认 bridge 网络。M5 用 egress-proxy 收紧到只放行 ZenMux。
+6. **rea MCP 子进程的环境是被清洗过的**：`JAVA_HOME`、`REA_JADX_MCP_JAR`、`PATH`、`HOME` 要在 patch 的 `env` 里显式传入；API key 不会传给 rea。

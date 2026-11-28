@@ -1,8 +1,8 @@
 # 进度
 
 ## 当前
-- 里程碑：M1 费用熔断 + 首次模型调用
-- 累计模型花费：$0.0007 / $2.00
+- 里程碑：M2 发现流
+- 累计模型花费：$0.0084 / $2.00
 
 ## 待确认
 （暂无）
@@ -26,3 +26,6 @@
   - 坑：dsh 的原生绑定默认拷到 `/tmp` 再加载，noexec 的 tmpfs 下失败；设 `NARB_DISABLE_NATIVE_CACHE=1` 直接从只读镜像加载，tmpfs 保持 noexec
   - 坑：dsh patch 新增条目要用 `- insert: [...]`，直接写新 id 只会告警跳过；已有条目的 `config` 是整体替换
   - 未完成：此次运行容器走默认 bridge 网络（未限制出网），egress 白名单在 M5
+- 2026-11-27 M1 完成：`server/internal/dshrun` + `server/cmd/meter`（费用/步数/token/墙钟四道上限，超限终止并删容器）；首次真实分析 6 步、14 次工具调用、约 35 秒、$0.0076，报告留档 `docs/reports/m1-level.md`
+  - 修复：dsh 的 `inputTokens` 不含缓存命中，熔断器漏计 `cacheReadTokens`；已改为计入并补测试，账本补记 $0.00028
+  - 更正：探针那条账本记录的时间戳原为手填估计值，已改为实际时间

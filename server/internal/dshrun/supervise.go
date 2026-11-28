@@ -49,8 +49,10 @@ type event struct {
 	Type  string `json:"type"`
 	Phase string `json:"phase"`
 	Usage *struct {
-		InputTokens  int64 `json:"inputTokens"`
-		OutputTokens int64 `json:"outputTokens"`
+		InputTokens      int64 `json:"inputTokens"`
+		OutputTokens     int64 `json:"outputTokens"`
+		CacheReadTokens  int64 `json:"cacheReadTokens"`
+		CacheWriteTokens int64 `json:"cacheWriteTokens"`
 	} `json:"usage"`
 }
 
@@ -69,7 +71,14 @@ func stepUsage(line []byte) (cost.Usage, bool) {
 	if parsed.Type != "status" || parsed.Phase != "step_end" || parsed.Usage == nil {
 		return cost.Usage{}, false
 	}
-	return cost.Usage{PromptTokens: parsed.Usage.InputTokens, CompletionTokens: parsed.Usage.OutputTokens}, true
+	if parsed.Usage.InputTokens < 0 || parsed.Usage.CacheReadTokens < 0 || parsed.Usage.CacheWriteTokens < 0 {
+		return cost.Usage{PromptTokens: -1}, true
+	}
+	return cost.Usage{
+		PromptTokens:       parsed.Usage.InputTokens + parsed.Usage.CacheReadTokens + parsed.Usage.CacheWriteTokens,
+		CachedPromptTokens: parsed.Usage.CacheReadTokens,
+		CompletionTokens:   parsed.Usage.OutputTokens,
+	}, true
 }
 
 func breach(recorder Recorder, limits Limits, outcome *Outcome, usage cost.Usage) (string, string) {

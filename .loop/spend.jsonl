@@ -1,1 +1,8 @@
-{"time":"2026-11-28T03:50:00Z","task":"m1-dsh-probe","model":"deepseek/deepseek-v4.1-flash","prompt_tokens":4968,"cached_prompt_tokens":0,"completion_tokens":3,"cost_usd":0.000747}
+{"time":"2026-11-28T03:41:39Z","task":"m1-dsh-probe","model":"deepseek/deepseek-v4.1-flash","prompt_tokens":4968,"cached_prompt_tokens":0,"completion_tokens":3,"cost_usd":0.000747}
+{"time":"2026-11-28T03:45:58.147352Z","task":"m1-first-analysis","model":"deepseek/deepseek-v4.1-flash","prompt_tokens":235,"cached_prompt_tokens":0,"completion_tokens":156,"cost_usd":0.00012885}
+{"time":"2026-11-28T03:46:01.857785Z","task":"m1-first-analysis","model":"deepseek/deepseek-v4.1-flash","prompt_tokens":3638,"cached_prompt_tokens":0,"completion_tokens":427,"cost_usd":0.0008019}
+{"time":"2026-11-28T03:46:06.650382Z","task":"m1-first-analysis","model":"deepseek/deepseek-v4.1-flash","prompt_tokens":9047,"cached_prompt_tokens":0,"completion_tokens":662,"cost_usd":0.00175425}
+{"time":"2026-11-28T03:46:10.295311Z","task":"m1-first-analysis","model":"deepseek/deepseek-v4.1-flash","prompt_tokens":7413,"cached_prompt_tokens":0,"completion_tokens":521,"cost_usd":0.00142455}
+{"time":"2026-11-28T03:46:15.651051Z","task":"m1-first-analysis","model":"deepseek/deepseek-v4.1-flash","prompt_tokens":9723,"cached_prompt_tokens":0,"completion_tokens":426,"cost_usd":0.00171405}
+{"time":"2026-11-28T03:46:29.60167Z","task":"m1-first-analysis","model":"deepseek/deepseek-v4.1-flash","prompt_tokens":1930,"cached_prompt_tokens":0,"completion_tokens":2025,"cost_usd":0.0015045}
+{"time":"2026-11-28T03:46:30Z","task":"m1-first-analysis-cache-correction","model":"deepseek/deepseek-v4.1-flash","prompt_tokens":94208,"cached_prompt_tokens":94208,"completion_tokens":0,"cost_usd":0.000282624}
