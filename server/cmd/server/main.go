@@ -126,6 +126,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	uploadDir := flags.String("uploads", "data/uploads", "private directory for uploaded files")
 	maxUpload := flags.Int64("max-upload-bytes", defaultMaxUpload, "largest accepted upload")
 	uploadTTL := flags.Duration("upload-ttl", defaultUploadTTL, "how long an uploaded file is kept")
+	metricsAddr := flags.String("metrics-addr", "", "separate listen address for GET /metrics; empty turns metrics off. Never the public address: metrics are not served there")
 	workerLanes := flags.Int("worker-lanes", 1, "how many analyses the worker runs at once; only used to estimate queue waits")
 	minFree := flags.Int64("min-free-bytes", defaultMinFree, "free space that must remain on the upload disk after the largest possible upload; 0 turns the check off")
 	limits := queue.DefaultLimits()
@@ -188,7 +189,27 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	mux := newMux()
 	api.Routes(mux)
 	logger.Printf("api listening on %s", listener.Addr())
-	return errors.Join(serve(ctx, listener, mux), db.Close())
+	if *metricsAddr == "" {
+		return errors.Join(serve(ctx, listener, mux), db.Close())
+	}
+	if *metricsAddr == *addr {
+		return errors.Join(errors.New("metrics-addr must differ from addr"), listener.Close(), db.Close())
+	}
+	metricsListener, err := net.Listen("tcp", *metricsAddr)
+	if err != nil {
+		return errors.Join(fmt.Errorf("listen for metrics: %w", err), listener.Close(), db.Close())
+	}
+	logger.Printf("metrics listening on %s", metricsListener.Addr())
+	both, stop := context.WithCancel(ctx)
+	defer stop()
+	metricsDone := make(chan error, 1)
+	go func() {
+		metricsDone <- serve(both, metricsListener, api.Metrics())
+		stop()
+	}()
+	publicErr := serve(both, listener, mux)
+	stop()
+	return errors.Join(publicErr, <-metricsDone, db.Close())
 }
 
 type workerOptions struct {
