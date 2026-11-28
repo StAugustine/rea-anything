@@ -17,7 +17,6 @@ WORKDIR /app
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
-COPY --from=build /app/forwarded.mjs ./forwarded.mjs
 USER 1000:1000
 EXPOSE 3000
-CMD ["node", "--import", "./forwarded.mjs", "server.js"]
+CMD ["node", "server.js"]

@@ -19,11 +19,18 @@ services:
       SITE_URL: ${REA_SITE_URL:-http://localhost:3000}
       REPORT_URL: ${REA_REPORT_URL:-}
     tmpfs: ["/tmp"]
-    ports: ["127.0.0.1:${REA_WEB_PORT:-3000}:3000"]
+    networks: [front]
+    depends_on: [api]
+
+  edge:
+    <<: *hardened
+    build: ./edge
+    command: ["-listen", ":8080", "-api", "http://api:8080", "-web", "http://web:3000"]
+    ports: ["127.0.0.1:${REA_WEB_PORT:-3000}:8080"]
     networks:
       front:
-        ipv4_address: ${REA_WEB_ADDRESS:-172.30.250.10}
-    depends_on: [api]
+        ipv4_address: ${REA_EDGE_ADDRESS:-172.30.250.10}
+    depends_on: [api, web]
 
   api:
     <<: *hardened
@@ -33,7 +40,7 @@ services:
       - -addr=0.0.0.0:8080
       - -db=/data/app.db
       - -uploads=/data/uploads
-      - -trusted-proxies=${REA_WEB_ADDRESS:-172.30.250.10}
+      - -trusted-proxies=${REA_EDGE_ADDRESS:-172.30.250.10}
       - -accept=${REA_ACCEPT:-apk,elf,pe,macho,zip,gzip,tar,xz,deb,rpm,appimage,xapk,apks,electron,asar,jar,war,dotnet,ipa,pkg,netbundle}
       - -ip-hourly=${REA_IP_HOURLY:-10}
       - -max-upload-bytes=${REA_MAX_UPLOAD_BYTES:-104857600}
