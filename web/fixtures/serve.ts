@@ -1,0 +1,299 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
+
+type Json = Record<string, unknown>;
+
+export interface FixtureOptions {
+  stepMs?: number;
+  empty?: boolean;
+}
+
+const root = fileURLToPath(new URL("./", import.meta.url));
+const liveName = "live";
+const liveSource = "apk-level";
+const liveQueue = [3, 2, 1];
+const liveWaitSeconds = 80;
+const defaultStepMs = 400;
+const defaultListLimit = 24;
+const maxListLimit = 60;
+const tokenPattern = /^[0-9a-f]{64}$/;
+const privateHeaders = { "Cache-Control": "private, no-store", "Content-Type": "application/json" };
+
+function readJson(path: string): Json {
+  return JSON.parse(readFileSync(root + path, "utf8")) as Json;
+}
+
+function without(job: Json, keys: string[]): Json {
+  return Object.fromEntries(Object.entries(job).filter(([key]) => !keys.includes(key)));
+}
+
+function findingsOf(job: Json): Json[] {
+  return job["findings"] as Json[];
+}
+
+function loadJobs(): Map<string, Json> {
+  const jobs = new Map<string, Json>();
+  for (const file of readdirSync(root + "jobs").sort()) {
+    if (file.endsWith(".json")) {
+      jobs.set(file.slice(0, -".json".length), readJson("jobs/" + file));
+    }
+  }
+  return jobs;
+}
+
+function presentedToken(request: IncomingMessage): string {
+  const header = request.headers.authorization ?? "";
+  if (header.startsWith("Bearer ")) {
+    return header.slice("Bearer ".length);
+  }
+  const cookie = (request.headers.cookie ?? "").split(";").map((part) => part.trim()).find((part) => part.startsWith("rea_owner="));
+  return cookie ? cookie.slice("rea_owner=".length) : "";
+}
+
+function isOwner(request: IncomingMessage): boolean {
+  return tokenPattern.test(presentedToken(request));
+}
+
+function published(job: Json): boolean {
+  return job["status"] === "completed" && job["taken_down"] !== true;
+}
+
+function publicView(job: Json): Json {
+  return {
+    ...without(job, ["key_source"]),
+    mine: false,
+    visibility: "public",
+    upload: without(job["upload"] as Json, ["filename"]),
+  };
+}
+
+function listing(job: Json, visibility: unknown): Json {
+  const overview = (job["overview"] ?? {}) as Json;
+  const upload = job["upload"] as Json;
+  const entry: Json = {
+    id: job["id"],
+    status: job["status"],
+    visibility,
+    kind: upload["kind"],
+    size: upload["size"],
+    categories: findingsOf(job).map((finding) => finding["category"]),
+    created_at: job["created_at"],
+  };
+  if (typeof overview["app_name"] === "string") entry["app_name"] = overview["app_name"];
+  if (typeof overview["headline"] === "string") entry["headline"] = overview["headline"];
+  if (typeof job["finished_at"] === "string") entry["finished_at"] = job["finished_at"];
+  return entry;
+}
+
+function statusOf(job: Json): Json {
+  const status: Json = {
+    status: job["status"],
+    queue_position: job["queue_position"],
+    wait_seconds: job["wait_seconds"] ?? 0,
+    steps: job["steps"],
+    spent_usd: job["spent_usd"],
+  };
+  if (typeof job["error"] === "string") status["error"] = job["error"];
+  return status;
+}
+
+function isTerminal(job: Json): boolean {
+  return job["status"] !== "queued" && job["status"] !== "running";
+}
+
+function liveFrames(source: Json, id: string): Json[] {
+  const total = findingsOf(source);
+  const waiting = without(source, ["overview", "report", "started_at", "finished_at"]);
+  const queued = liveQueue.map((position) => ({
+    ...waiting,
+    id,
+    status: "queued",
+    queue_position: position,
+    wait_seconds: position * liveWaitSeconds,
+    steps: 0,
+    spent_usd: 0,
+    findings: [],
+  }));
+  const started = { ...without(source, ["overview", "report", "finished_at"]), id, status: "running" };
+  const steps = Number(source["steps"]);
+  const spent = Number(source["spent_usd"]);
+  const growing = Array.from({ length: total.length + 1 }, (_, count) => ({
+    ...started,
+    steps: Math.round((steps * count) / total.length),
+    spent_usd: Number(((spent * count) / total.length).toFixed(6)),
+    findings: total.slice(0, count),
+  }));
+  return [...queued, ...growing, { ...source, id }];
+}
+
+function send(response: ServerResponse, status: number, body: unknown): void {
+  response.writeHead(status, privateHeaders);
+  response.end(JSON.stringify(body));
+}
+
+function writeEvent(response: ServerResponse, name: string, id: string, payload: unknown): void {
+  response.write(`${id === "" ? "" : `id: ${id}\n`}event: ${name}\ndata: ${JSON.stringify(payload)}\n\n`);
+}
+
+export function liveJobId(): string {
+  return createHash("sha256").update(liveName).digest("hex").slice(0, 32);
+}
+
+export function createFixtureServer(options: FixtureOptions = {}): Server {
+  const stepMs = options.stepMs ?? defaultStepMs;
+  const jobs = loadJobs();
+  const byId = new Map<string, Json>();
+  for (const [name, job] of jobs) {
+    byId.set(name, job);
+    byId.set(String(job["id"]), job);
+  }
+  const formats = readJson("api/formats.json");
+  const intake = readJson("api/queue.json");
+  const liveId = liveJobId();
+  const frames = liveFrames(jobs.get(liveSource) ?? {}, liveId);
+  let liveStartedAt: number | undefined;
+
+  const liveFrameIndex = (): number => {
+    if (liveStartedAt === undefined) return 0;
+    return Math.min(frames.length - 1, Math.floor((Date.now() - liveStartedAt) / stepMs));
+  };
+
+  const lookup = (key: string): Json | undefined => {
+    if (key === liveName || key === liveId) return frames[liveFrameIndex()];
+    return byId.get(key);
+  };
+
+  const visible = (request: IncomingMessage, key: string): Json | undefined => {
+    const job = lookup(key);
+    if (job === undefined) return undefined;
+    if (isOwner(request)) return job;
+    return published(job) || job["visibility"] === "public" ? publicView(job) : undefined;
+  };
+
+  const listed = (request: IncomingMessage, url: URL, entries: Json[]): Json => {
+    const requested = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
+    const limit = Number.isFinite(requested) && requested > 0 ? Math.min(requested, maxListLimit) : defaultListLimit;
+    return { jobs: options.empty === true ? [] : entries.slice(0, limit) };
+  };
+
+  const publicList = (request: IncomingMessage, url: URL): Json => {
+    const query = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+    const kinds = (url.searchParams.get("kind") ?? "").split(",").filter((kind) => kind !== "");
+    const entries = [...jobs.values()]
+      .filter(published)
+      .map((job) => listing(job, "public"))
+      .filter((entry) => kinds.length === 0 || kinds.includes(String(entry["kind"])))
+      .filter((entry) => query === "" || `${String(entry["app_name"] ?? "")} ${String(entry["kind"])}`.toLowerCase().includes(query))
+      .sort((a, b) => String(b["finished_at"]).localeCompare(String(a["finished_at"])));
+    return listed(request, url, entries);
+  };
+
+  const mineList = (request: IncomingMessage, url: URL): Json => {
+    if (!isOwner(request)) return { jobs: [] };
+    const entries = [...jobs.values()]
+      .filter((job) => job["mine"] === true)
+      .map((job) => listing(job, job["visibility"]))
+      .sort((a, b) => String(b["created_at"]).localeCompare(String(a["created_at"])));
+    return listed(request, url, entries);
+  };
+
+  const stream = (request: IncomingMessage, response: ServerResponse, key: string): void => {
+    const first = visible(request, key);
+    if (first === undefined) {
+      send(response, 404, { error: "job not found" });
+      return;
+    }
+    response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": "text/event-stream", Connection: "keep-alive" });
+    const resumed = Number.parseInt(String(request.headers["last-event-id"] ?? ""), 10);
+    let lastSeq = Number.isFinite(resumed) && resumed > 0 ? resumed : 0;
+    let previous = "";
+    const live = key === liveName || key === liveId;
+    if (live && liveStartedAt === undefined) liveStartedAt = Date.now();
+
+    const pump = (): boolean => {
+      const job = visible(request, key);
+      if (job === undefined) return true;
+      const status = statusOf(job);
+      const encoded = JSON.stringify(status);
+      if (encoded !== previous) {
+        writeEvent(response, "status", "", status);
+        previous = encoded;
+      }
+      for (const finding of findingsOf(job)) {
+        const seq = Number(finding["seq"]);
+        if (seq > lastSeq) {
+          writeEvent(response, "finding", String(seq), finding);
+          lastSeq = seq;
+        }
+      }
+      if (isTerminal(job)) {
+        writeEvent(response, "done", "", status);
+        return true;
+      }
+      return false;
+    };
+
+    if (pump()) {
+      response.end();
+      return;
+    }
+    const timer = setInterval(() => {
+      if (pump()) {
+        clearInterval(timer);
+        response.end();
+      }
+    }, Math.max(20, Math.floor(stepMs / 2)));
+    request.on("close", () => clearInterval(timer));
+  };
+
+  return createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://fixtures.invalid");
+    const path = url.pathname;
+    if (request.method === "POST" && path === "/fixture/reset") {
+      liveStartedAt = undefined;
+      send(response, 200, { reset: true });
+      return;
+    }
+    if (request.method !== "GET") {
+      send(response, 405, { error: "the fixture service is read-only" });
+      return;
+    }
+    const job = /^\/api\/jobs\/([A-Za-z0-9-]+)$/.exec(path);
+    const events = /^\/api\/jobs\/([A-Za-z0-9-]+)\/events$/.exec(path);
+    if (path === "/healthz") {
+      response.writeHead(200, { "Content-Type": "text/plain" });
+      response.end("ok\n");
+    } else if (path === "/api/formats") {
+      send(response, 200, formats);
+    } else if (path === "/api/queue") {
+      send(response, 200, { ...intake, queued: options.empty === true ? 0 : liveQueue.length });
+    } else if (path === "/api/public") {
+      send(response, 200, publicList(request, url));
+    } else if (path === "/api/mine") {
+      send(response, 200, mineList(request, url));
+    } else if (events?.[1] !== undefined) {
+      stream(request, response, events[1]);
+    } else if (job?.[1] !== undefined) {
+      const found = visible(request, job[1]);
+      send(response, found === undefined ? 404 : 200, found ?? { error: "job not found" });
+    } else {
+      send(response, 404, { error: "not found" });
+    }
+  });
+}
+
+function flag(name: string): string | undefined {
+  const index = process.argv.indexOf(name);
+  return index === -1 ? undefined : process.argv[index + 1];
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const port = Number.parseInt(flag("--port") ?? "8080", 10);
+  const stepMs = Number.parseInt(flag("--step-ms") ?? String(defaultStepMs), 10);
+  const server = createFixtureServer({ stepMs, empty: process.argv.includes("--empty") });
+  server.listen(port, "127.0.0.1", () => {
+    process.stdout.write(`fixture api listening on http://127.0.0.1:${port}\n`);
+  });
+}

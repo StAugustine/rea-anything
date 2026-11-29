@@ -1,0 +1,113 @@
+{
+  "formats": [
+    {
+      "kind": "apk",
+      "support": "full"
+    },
+    {
+      "kind": "aab",
+      "support": "unsupported"
+    },
+    {
+      "kind": "xapk",
+      "support": "full"
+    },
+    {
+      "kind": "apks",
+      "support": "full"
+    },
+    {
+      "kind": "ipa",
+      "support": "full"
+    },
+    {
+      "kind": "jar",
+      "support": "full"
+    },
+    {
+      "kind": "war",
+      "support": "full"
+    },
+    {
+      "kind": "electron",
+      "support": "full"
+    },
+    {
+      "kind": "zip",
+      "support": "full"
+    },
+    {
+      "kind": "asar",
+      "support": "full"
+    },
+    {
+      "kind": "elf",
+      "support": "full"
+    },
+    {
+      "kind": "appimage",
+      "support": "full"
+    },
+    {
+      "kind": "pe",
+      "support": "full"
+    },
+    {
+      "kind": "dotnet",
+      "support": "metadata"
+    },
+    {
+      "kind": "netbundle",
+      "support": "metadata"
+    },
+    {
+      "kind": "nsis",
+      "support": "unsupported"
+    },
+    {
+      "kind": "inno",
+      "support": "unsupported"
+    },
+    {
+      "kind": "macho",
+      "support": "full"
+    },
+    {
+      "kind": "tar",
+      "support": "full"
+    },
+    {
+      "kind": "gzip",
+      "support": "full"
+    },
+    {
+      "kind": "xz",
+      "support": "full"
+    },
+    {
+      "kind": "deb",
+      "support": "full"
+    },
+    {
+      "kind": "rpm",
+      "support": "full"
+    },
+    {
+      "kind": "7z",
+      "support": "unsupported"
+    },
+    {
+      "kind": "dmg",
+      "support": "unsupported"
+    },
+    {
+      "kind": "pkg",
+      "support": "full"
+    },
+    {
+      "kind": "msi",
+      "support": "unsupported"
+    }
+  ],
+  "max_upload_bytes": 524288000
+}

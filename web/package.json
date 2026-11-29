@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "fixtures": "node fixtures/synthesize.ts"
+    "fixtures": "node fixtures/synthesize.ts",
+    "fixture-api": "node fixtures/serve.ts"
   },
   "dependencies": {
     "next": "16.4.6",

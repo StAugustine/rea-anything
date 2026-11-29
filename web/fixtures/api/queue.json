@@ -1,0 +1,28 @@
+{
+  "accepted": [
+    "apk",
+    "apks",
+    "appimage",
+    "asar",
+    "deb",
+    "dotnet",
+    "electron",
+    "elf",
+    "gzip",
+    "ipa",
+    "jar",
+    "macho",
+    "netbundle",
+    "pe",
+    "pkg",
+    "rpm",
+    "tar",
+    "war",
+    "xapk",
+    "xz",
+    "zip"
+  ],
+  "links": true,
+  "max_upload_bytes": 524288000,
+  "queued": 0
+}

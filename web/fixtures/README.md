@@ -49,4 +49,23 @@ jq --sort-keys '. + {mine: true, taken_down: false, key_source: "platform", wait
 
 上传时就被拒的情况（不认识的类型、认得但不分析、磁盘将满、按链接取文件失败）不产生任务，不在这里，由夹具服务按接口回放。
 
+## 夹具服务
+
+`fixtures/serve.ts` 是一个只读的假 api，只用 Node 自带的模块：`pnpm --dir web fixture-api --port 8080`，再让 web 的 `API_ORIGIN` 指向它（构建时就要带上）。
+
+| 接口 | 行为 |
+| --- | --- |
+| `GET /api/jobs/{名字或任务号}` | 带属主令牌（`rea_owner` cookie 或 `Authorization: Bearer`，64 位十六进制，任意值）时原样返回夹具；不带时，完成且未下架的返回公开视图（没有文件名与密钥来源），其余 404 |
+| `GET /api/jobs/{…}/events` | SSE，事件与真实 api 相同：`status`、`finding`（带 `id`，认 `Last-Event-ID`）、结束时 `done` |
+| `GET /api/public` | 所有完成且未下架的夹具，按完成时间倒序；认 `limit`、`q`、`kind`；不分页 |
+| `GET /api/mine` | 带令牌时列出全部属主视角的夹具，不带时为空 |
+| `GET /api/queue`、`GET /api/formats` | `fixtures/api/` 里的两份响应，是用 `compose.yaml` 里 api 的参数起一个真实 api 抓下来的；`queued` 固定为 3 |
+| 其他方法 | 405，服务是只读的 |
+
+**会动的那个任务**叫 `live`：第一次连上它的事件流时开始计时，按 `--step-ms`（默认 400 毫秒）一格一格走——排队第 3、2、1 位 → 运行，`apk-level` 的 19 条发现逐条出现 → 完成。`GET /api/jobs/live` 返回当前这一格的状态。`POST /fixture/reset` 让它回到起点。
+
+`--empty` 让公开列表、我的列表为空，排队数为 0，用来截空状态。
+
+与真实 api 不一样的地方：同一个完成的夹具，属主看到的是它本来的可见性（多数是私有），匿名看到的却是公开视图——为了让广场和公开报告页有足够多的数据；没有上传、删除、重试、切换可见性；公开列表不分页；`q` 只匹配应用名与类型。
+
 `src/lib/fixtures.test.ts` 核对每个文件的形状、类别与可信度的取值，以及不含属主信息。
