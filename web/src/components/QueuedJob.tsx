@@ -156,10 +156,16 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
             </section>
           ) : null}
           <ul className={styles.legend} aria-hidden="true">
-            {dots.length > 0 ? (
+            {rows.some((row) => row.running) ? (
+              <li>
+                <span className={styles.legendRunning} />
+                正在分析
+              </li>
+            ) : null}
+            {words.ahead > 0 ? (
               <li>
                 <span className={styles.legendAhead} />
-                排在前面的任务
+                排在前面
               </li>
             ) : null}
             <li>
@@ -235,9 +241,12 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
         <span className={styles.barRule} aria-hidden="true" />
         <span className={styles.barText}>
           {words.ahead > 0 ? `前面 ${words.ahead} 个在排队` : "排队的里面你是第一个"}
-          {source ? ` · ${source}` : ""}
+          {source ? <span className={styles.wideOnly}> · {source}</span> : null}
         </span>
-        <span className={styles.barTime}>{[waited, words.eta].filter((part) => part !== "").join(" · ")}</span>
+        <span className={styles.barTime}>
+          {waited && words.eta ? <span className={styles.wideOnly}>{waited} · </span> : null}
+          {words.eta || waited}
+        </span>
       </footer>
     </div>
   );

@@ -46,7 +46,7 @@ export function FindingTree({ findings, name, label, muted, collapsible, followi
     });
   }
 
-  if (tree.total === 0) return <p className={styles.treeEmpty}>还没有发现。</p>;
+  if (tree.total === 0) return <p className={styles.treeEmpty}>{following === false ? "没有发现。" : "还没有发现。"}</p>;
   const citing = new Map<string, number[]>();
   for (const group of tree.groups) {
     for (const cluster of group.clusters) {

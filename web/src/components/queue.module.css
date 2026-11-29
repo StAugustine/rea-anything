@@ -391,6 +391,14 @@
   background: var(--accent);
 }
 
+.legendRunning {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 2px solid var(--text-off);
+}
+
 .aside {
   display: flex;
   flex-direction: column;
@@ -572,6 +580,25 @@
 }
 
 @media (max-width: 1000px) {
+  .bar {
+    flex-wrap: nowrap;
+  }
+
+  .barText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .barTime {
+    flex: none;
+  }
+
+  .wideOnly {
+    display: none;
+  }
+
   .body {
     grid-template-columns: minmax(0, 1fr);
   }

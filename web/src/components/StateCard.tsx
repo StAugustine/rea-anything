@@ -33,7 +33,7 @@ function Action({ action, card, jobId, mine }: { action: CardAction; card: Card;
     case "report":
       return (
         <Link href={`/jobs/${jobId}/report`} className={styles.primary}>
-          {card.tone === "done" ? "整理成报告" : "看已有结果"}
+          {card.tone !== "done" ? "看已有结果" : mine ? "整理成报告" : "看报告"}
         </Link>
       );
     case "retry":

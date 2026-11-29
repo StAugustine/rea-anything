@@ -502,6 +502,18 @@
   box-sizing: border-box;
 }
 
+.treeRowDot.dot_own {
+  border-color: var(--group-own);
+}
+
+.treeRowDot.dot_out {
+  border-color: var(--group-out);
+}
+
+.treeRowDot.dot_perm {
+  border-color: var(--group-perm);
+}
+
 .treeRowDot.dotInferred {
   width: 9px;
   height: 9px;

@@ -9,6 +9,7 @@ export interface LiveState {
   expected: ExpectedRange | undefined;
   ahead: AheadTask[];
   stage: number;
+  startedAt: string | undefined;
   steps: number;
   spentUsd: number;
   activity: ActivityEvent | undefined;
@@ -28,6 +29,7 @@ export function initialLive(job: Job): LiveState {
     expected: expectedOf(job.expected),
     ahead: aheadOf(job.ahead),
     stage: 0,
+    startedAt: job.started_at,
     steps: job.steps,
     spentUsd: job.spent_usd,
     activity: undefined,
@@ -63,11 +65,12 @@ export function aheadOf(value: unknown): AheadTask[] {
   return tasks;
 }
 
-export function applyLive(state: LiveState, event: LiveEvent): LiveState {
+export function applyLive(state: LiveState, event: LiveEvent, now: number = Date.now()): LiveState {
   if (event.kind === "status") {
     const running = event.data.status === "running";
     return {
       ...state,
+      startedAt: state.startedAt ?? (running ? new Date(now).toISOString() : undefined),
       status: event.data.status,
       queuePosition: event.data.queue_position,
       waitSeconds: event.data.wait_seconds ?? 0,

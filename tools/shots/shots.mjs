@@ -119,6 +119,12 @@ async function capture(context, viewport, entry, results) {
   }
 }
 
+const liveExpectations = {
+  queued: { title: /^\(第 \d+ 位\) /, stage: false, nodes: false },
+  growing: { title: /^\(\d+\) 正在读 · /, stage: true, nodes: true },
+  finished: { title: /^✓ 完成 · /, stage: false, nodes: true },
+};
+
 async function captureLive(context, viewport, results) {
   await post("/fixture/reset");
   const page = await context.newPage();
@@ -133,6 +139,16 @@ async function captureLive(context, viewport, results) {
       await page.screenshot({ path: join(outDir, file), fullPage: true });
       const status = response ? response.status() : 0;
       const assertions = await assertPage(page);
+      const wanted = liveExpectations[moment.name];
+      if (wanted) await page.waitForFunction((source) => new RegExp(source).test(document.title), wanted.title.source, { timeout: 2000 }).catch(() => undefined);
+      const seen = await page.evaluate(() => ({
+        title: document.title,
+        stage: document.querySelector('ol[aria-label="阶段"] [aria-current="step"]')?.textContent ?? "",
+        nodes: [...document.querySelectorAll('[data-map-kind="finding"]')].filter((node) => node.getBoundingClientRect().height > 0).length,
+      }));
+      if (wanted && !wanted.title.test(seen.title)) errors.push(`${moment.name}: tab title is "${seen.title}"`);
+      if (wanted && wanted.stage !== (seen.stage !== "")) errors.push(`${moment.name}: stage bar shows "${seen.stage}"`);
+      if (wanted && wanted.nodes !== (seen.nodes > 0)) errors.push(`${moment.name}: ${seen.nodes} finding nodes on screen`);
       results.push({ page: `live--${moment.name}`, viewport: viewport.name, path: `/jobs/${liveId}`, status, file, ok: status === 200 && errors.length === 0, errors: [...errors], assertions });
     }
   } catch (error) {

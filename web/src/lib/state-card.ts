@@ -58,6 +58,8 @@ export interface CardInput {
   mine?: boolean | undefined;
   visibility?: "private" | "public" | undefined;
   live?: boolean | undefined;
+  spentUsd?: number | undefined;
+  keySource?: string | undefined;
 }
 
 const midRunErrors = ["the analysis sandbox failed", "the analysis stopped because of an internal error", "the worker was stopped during the analysis", "worker restarted while the job was running"];
@@ -117,7 +119,7 @@ function ended(input: CardInput): StateCard {
     return { key: "completed", tone: "done", label: "完成", title: `地图画完了：${count}${places}。`, body: audience, actions: ["report"] };
   }
   const keptCount = `已经找到的 ${input.findings} 个发现都保留了`;
-  const gaps = some ? "地图可能缺了几块，报告里会写明哪些没读到。" : "这次没有可看的结果。";
+  const gaps = some ? "地图可能缺了几块：没读完的部分不在里面。" : "这次没有可看的结果。";
   const limitActions: CardAction[] = some ? ["report", "retry"] : ["retry"];
   const limitTone: Tone = some ? "early" : "none";
   const limitLabel = some ? "提前收尾" : "没有结果";
@@ -143,17 +145,19 @@ function ended(input: CardInput): StateCard {
       tone: limitTone,
       label: some ? "超时" : "没有结果",
       title: some ? `分析超过了时间上限，已经停下；${keptCount}。` : "分析超过了时间上限，已经停下，还没有产生发现。",
-      body: `${gaps}原生程序第一次建索引比较久，再试一次有时就能跑完。`,
+      body: `${gaps}再试一次有时能跑完。`,
       actions: limitActions,
     };
   }
   const refused = refusal(error);
   if (refused) return { ...refused, tone: "none", label: "没有开始" };
   if (midRunErrors.includes(error)) {
-    const cause = "这里没有记下具体原因：可能是分析这一侧的故障，也可能是这个文件让工具出了错；用的是自己的密钥的话，先确认它可用、有余额。";
+    const ownKey = input.keySource === "platform" ? "" : "；用的是自己的密钥的话，先确认它可用、有余额";
+    const cause = `这里没有记下具体原因：可能是分析这一侧的故障，也可能是这个文件让工具出了错${ownKey}。`;
+    const spent = input.spentUsd === 0 ? "" : "停下之前可能已经产生少量花费。";
     return some
       ? { key: "stopped_partial", tone: "early", label: "中途停了", title: `分析中途停了，${keptCount}。`, body: `${cause}可以先看已有的结果，也可以再试一次。`, actions: ["report", "retry"] }
-      : { key: "stopped_empty", tone: "none", label: "没有结果", title: "分析中途停了，没有产生发现。", body: `${cause}停下之前可能已经产生少量花费。`, actions: ["retry"] };
+      : { key: "stopped_empty", tone: "none", label: "没有结果", title: "分析中途停了，没有产生发现。", body: `${cause}${spent}`, actions: ["retry"] };
   }
   return some
     ? { key: "failed_partial", tone: "early", label: "没有完成", title: `分析没有完成，${keptCount}。`, body: "可以先看已有的结果，也可以再试一次。", actions: ["report", "retry"] }

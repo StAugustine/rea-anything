@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { fetchJob } from "@/lib/api";
-import { formatBytes, initialOf, platformOf, stoppedReason } from "@/lib/format";
+import { formatBytes, initialOf, platformOf } from "@/lib/format";
 import { applyLive, initialLive, parseEvent, type LiveEvent, type LiveState } from "@/lib/live";
 import { otherOriginId } from "@/lib/evidence-layout";
 import { originId } from "@/lib/origin-names";
@@ -62,11 +62,7 @@ function useLiveJob(initial: Job) {
   return { job, live };
 }
 
-function narrationOf(live: LiveState, origins: number): string {
-  const total = live.findings.length;
-  const stopped = stoppedReason(live.status);
-  if (stopped) return total > 0 ? `${stopped}。已经找到的 ${total} 个发现都保留着。` : `${stopped}，没有产生发现。`;
-  if (live.status === "completed") return `地图画完了：${total} 个发现，${origins} 处出处。点任何一个节点，看它的证据。`;
+function narrationOf(live: LiveState): string {
   const latest = live.findings.at(-1);
   return latest ? headlineOf(latest) : "正在准备一个只属于这次分析的沙箱。";
 }
@@ -168,13 +164,13 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const selectedFinding = selection?.kind === "finding" ? live.findings.find((item) => item.seq === selection.seq) : undefined;
   const feed = live.findings.slice(-feedSize).reverse();
   const until = finished ? Date.parse(job.finished_at ?? "") : now;
-  const elapsed = until === undefined || Number.isNaN(until) ? "" : clockText(job.started_at, until);
+  const elapsed = until === undefined || Number.isNaN(until) ? "" : clockText(live.startedAt ?? job.started_at, until);
   const originCount = citing.size;
   const reading = readingText(live.status, live.activity, live.findings.at(-1));
-  const lastAt = Date.parse(live.findings.at(-1)?.time ?? job.started_at ?? "");
+  const lastAt = Date.parse(live.findings.at(-1)?.time ?? live.startedAt ?? job.started_at ?? "");
   const quietSeconds = now === undefined || Number.isNaN(lastAt) ? 0 : Math.max(0, Math.floor((now - lastAt) / 1000));
   const stageNow = live.status === "running" ? live.stage : -1;
-  const left = finished ? undefined : remaining(live.expected, elapsedSeconds(job.started_at, now));
+  const left = finished ? undefined : remaining(live.expected, elapsedSeconds(live.startedAt ?? job.started_at, now));
   const card = stateCard({
     status: live.status,
     error: job.error,
@@ -186,7 +182,11 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     quietSeconds,
     mine: job.mine,
     visibility: job.visibility,
+    spentUsd: live.spentUsd,
+    keySource: job.key_source,
   });
+  const barTone = finished ? card.tone : tone;
+  const barReading = !finished ? reading : (live.startedAt ?? job.started_at) === undefined ? "没有开始，没有用到沙箱" : reading;
   if (card.key === "indexing" && quietAt !== total) setQuietAt(total);
   const showIndexing = card.key === "indexing" || (card.key === "reading" && quietAt === total);
 
@@ -275,7 +275,9 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           {finished ? null : (
             <section className={styles.railCard}>
               <h2 className={styles.railCardTitle}>可以先关掉页面</h2>
-              <p className={styles.railCardText}>分析在服务器上跑，不依赖这个页面。这个链接和「我的地图」里都能找回它。</p>
+              <p className={styles.railCardText}>
+                分析在服务器上跑，不依赖这个页面。{live.expected ? `这类文件${live.expected.measured ? "最近通常" : "一般"}要 ${rangeText(live.expected.low, live.expected.high)}。` : ""}这个链接和「我的地图」里都能找回它。
+              </p>
               <button type="button" className={styles.outline} onClick={() => void copyLink()}>
                 复制链接
               </button>
@@ -318,9 +320,14 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           ) : null}
           <div className={styles.mainHead}>
             <div className={styles.narrate}>
-              <span className={styles.eyebrowMono}>{eyebrowText(live.status, total, live.findings.at(-1))}</span>
+              <span className={styles.eyebrowMono}>{finished ? `${card.label} · ${total} 个发现` : eyebrowText(live.status, total, live.findings.at(-1))}</span>
+              {finished || !elapsed ? null : (
+                <span className={`${styles.eyebrowMono} ${styles.narrowFacts}`}>
+                  <span data-live-clock="">用时 {elapsed}</span> · 第 {live.steps} 步 · {total} 个发现
+                </span>
+              )}
               <p className={styles.narration} aria-live="polite">
-                {narrationOf(live, originCount)}
+                {finished ? card.title : narrationOf(live)}
               </p>
             </div>
             <div className={styles.views} role="group" aria-label="视图">
@@ -380,7 +387,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
                     <span className={styles.feedShort}>{item.summary}</span>
                   </button>
                 ))}
-                <p className={styles.hint}>{feed.length === 0 ? "发现会一条一条出现在这里。" : "点地图上的任意节点，看它的证据。"}</p>
+                <p className={styles.hint}>{feed.length === 0 ? "发现会一条一条出现在这里。" : "点任意一条发现，看它的证据。"}</p>
               </section>
               )}
             </>
@@ -400,8 +407,8 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           </span>
         )}
         <span className={styles.barState}>
-          <span className={`${styles.stateDot} ${styles[`dot_${tone}`]} ${finished ? "" : styles.live}`} aria-hidden="true" />
-          {statusName(live.status)}
+          <span className={`${styles.stateDot} ${styles[`dot_${barTone}`]} ${finished ? "" : styles.live}`} aria-hidden="true" />
+          {finished ? card.label : statusName(live.status)}
         </span>
         {stageNow >= 0 && !finished ? (
           <ol className={styles.phases} aria-label="阶段">
@@ -413,7 +420,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           </ol>
         ) : null}
         <span className={styles.barRule} aria-hidden="true" />
-        <span className={styles.barReading}>{reading}</span>
+        <span className={styles.barReading}>{barReading}</span>
         <span className={styles.barFacts}>
           <span>{total} 个发现</span>
           <span>{live.steps} 步</span>

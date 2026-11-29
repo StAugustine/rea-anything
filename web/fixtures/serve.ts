@@ -110,7 +110,16 @@ function isTerminal(job: Json): boolean {
   return job["status"] !== "queued" && job["status"] !== "running";
 }
 
-const scripted: Record<string, { activity: Json; startedSecondsAgo: number }> = {
+interface Script {
+  activity?: Json;
+  startedSecondsAgo?: number;
+  createdSecondsAgo?: number;
+}
+
+const scripted: Record<string, Script> = {
+  "synth-queued": { createdSecondsAgo: 200 },
+  "synth-queued-next": { createdSecondsAgo: 500 },
+  "synth-running-empty": { startedSecondsAgo: 8 },
   "synth-running": { activity: { tool: "procedure_pseudo_code", symbol: "getRequiredSensors", in_flight: true, calls: 7 }, startedSecondsAgo: 70 },
   "synth-indexing": { activity: { tool: "open_binary", in_flight: true, calls: 0 }, startedSecondsAgo: 250 },
 };
@@ -183,21 +192,37 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     return Math.min(frames.length - 1, Math.floor((Date.now() - liveStartedAt) / stepMs));
   };
 
-  const scriptOf = new Map<string, { activity: Json; startedSecondsAgo: number }>();
+  const scriptOf = new Map<string, Script>();
   for (const [name, script] of Object.entries(scripted)) {
     scriptOf.set(name, script);
     const job = jobs.get(name);
     if (job !== undefined) scriptOf.set(String(job["id"]), script);
   }
 
+  const liveFrame = (): Json | undefined => {
+    const index = liveFrameIndex();
+    const frame = frames[index];
+    if (frame === undefined || liveStartedAt === undefined || frame["status"] !== "running") return frame;
+    const runningSince = liveStartedAt + liveQueue.length * stepMs;
+    const findings = findingsOf(frame);
+    return {
+      ...frame,
+      started_at: new Date(runningSince).toISOString(),
+      findings: findings.map((finding, at) => ({ ...finding, time: new Date(runningSince + (at + 1) * stepMs).toISOString() })),
+    };
+  };
+
   const lookup = (key: string): Json | undefined => {
-    if (key === liveName || key === liveId) return frames[liveFrameIndex()];
+    if (key === liveName || key === liveId) return liveFrame();
     const job = byId.get(key);
     const script = scriptOf.get(key);
     if (job === undefined || script === undefined) return job;
-    const startedAt = Math.floor(Date.now() / 1000) * 1000 - script.startedSecondsAgo * 1000;
+    const second = Math.floor(Date.now() / 1000) * 1000;
+    if (script.createdSecondsAgo !== undefined) return { ...job, created_at: new Date(second - script.createdSecondsAgo * 1000).toISOString() };
+    const ago = script.startedSecondsAgo ?? 0;
+    const startedAt = second - ago * 1000;
     const findings = findingsOf(job);
-    const spacing = (script.startedSecondsAgo * 1000) / (findings.length + 1);
+    const spacing = (ago * 1000) / (findings.length + 1);
     return {
       ...job,
       started_at: new Date(startedAt).toISOString(),
