@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
-import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
+import { Header, SiteNav } from "@/components/Site";
+import { SiteFooter } from "@/components/SiteFooter";
 import styles from "@/components/report.module.css";
+import { retentionText } from "@/lib/format";
+import { loadFormats } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "使用条款" };
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const retention = retentionText((await loadFormats()).uploadTtlSeconds);
   return (
     <div>
       <Header>
@@ -20,15 +24,13 @@ export default function TermsPage() {
         <h2>我们不做什么</h2>
         <p>不提供授权或付费校验的绕过方法，不去除版权保护，不生成注册机或补丁，不帮助恶意软件躲避检测。</p>
         <h2>文件和结果怎么保存</h2>
-        <p>原始文件只有你和分析沙箱能访问，6 小时后自动删除，永不公开分发。分析结果默认只有你能看；入库之前会自动抹掉识别出的密钥、令牌、私钥、内网地址和邮箱。只有你主动选择公开，别人才能看到。</p>
+        <p>原始文件只有你和分析沙箱能访问，{retention}自动删除，永不公开分发。分析结果默认只有你能看；入库之前会自动抹掉识别出的密钥、令牌、私钥、内网地址和邮箱。只有你主动选择公开，别人才能看到。</p>
         <h2>结果的可靠性</h2>
         <p>地图和报告由程序与语言模型自动生成，可能有遗漏或错误，仅供学习与安全研究参考，不构成任何安全结论或法律意见。</p>
-        <h2>举报与下架</h2>
+        <h2 id="report">举报与下架</h2>
         <p>如果一份公开的报告包含不该公开的信息或侵犯了你的权益，可以从报告页底部的链接到 GitHub 举报（那里是公开的，不要粘贴敏感内容本身）。我们核实后会下架，被下架的报告不能再次公开。</p>
       </main>
-      <Footer width={760}>
-        <span className={siteStyles.footerText}>rea anything · 仅供学习与安全研究参考</span>
-      </Footer>
+      <SiteFooter />
     </div>
   );
 }

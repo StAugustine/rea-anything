@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { DemoMap } from "@/components/DemoMap";
 import { MapGrid } from "@/components/MapGrid";
-import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
+import { Header, SiteNav } from "@/components/Site";
+import { SiteFooter } from "@/components/SiteFooter";
 import { Uploader } from "@/components/Uploader";
 import { loadPublic } from "@/lib/server-api";
 import styles from "./home.module.css";
@@ -28,7 +29,9 @@ export default async function Home() {
             都是一张地图。
           </h1>
           <p className={styles.lead}>拖进来，看它怎么搭的、连了谁、哪里值得学。只读，不运行。</p>
-          <Uploader />
+          <div id="upload">
+            <Uploader />
+          </div>
           {sample ? (
             <Link className={styles.sampleLink} href={`/jobs/${sample.id}/report`}>
               手头没有应用？先看一张别人公开的地图 →
@@ -73,10 +76,7 @@ export default async function Home() {
         )}
       </section>
 
-      <Footer width={1344}>
-        <span className={siteStyles.footerText}>rea anything · 只读不运行 · 原始文件 6 小时后删除 · 结果默认私有 · 仅供学习与安全研究参考</span>
-        <Link href="/terms">使用条款</Link>
-      </Footer>
+      <SiteFooter />
     </div>
   );
 }

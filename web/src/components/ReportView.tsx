@@ -13,7 +13,9 @@ import { DeleteJob } from "./DeleteJob";
 import { FindingDetail } from "./FindingDetail";
 import jobStyles from "./job.module.css";
 import styles from "./report.module.css";
-import { Footer, Header, WorkspaceMenu, siteStyles } from "./Site";
+import Link from "next/link";
+import footerStyles from "./footer.module.css";
+import { Header, WorkspaceMenu, siteStyles } from "./Site";
 
 function visibilityNote(job: Job): string {
   if (job.taken_down) return "已被下架，不能再公开";
@@ -86,6 +88,8 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
       setMessage("复制没有成功，请手动复制地址栏里的链接。");
     }
   }
+
+  const reportable = job.visibility === "public" && reportHref !== undefined;
 
   return (
     <div className={jobStyles.page}>
@@ -201,19 +205,30 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
         </section>
       ) : null}
 
-      {job.visibility === "public" && !job.mine && reportHref ? (
-        <section className={styles.expert} id="report">
-          <p className={styles.formNote}>
-            这份报告里有不该公开的内容，或侵犯了你的权益？
-            <a href={reportHref} target="_blank" rel="noopener noreferrer">去 GitHub 举报或申请下架</a>
-            。那里是公开的，请只写位置，不要粘贴密钥或个人信息本身。
-          </p>
-        </section>
-      ) : null}
-
-      <Footer width={1344}>
-        <span className={siteStyles.footerText}>由 rea 与 DeepSeek V4.1 Flash 自动生成，可能有误，仅供学习与安全研究参考。原始文件不公开。</span>
-      </Footer>
+      <footer className={footerStyles.reportFooter}>
+        <div className={footerStyles.reportInner}>
+          <div className={footerStyles.reportText}>
+            <span>由 rea 与 DeepSeek V4.1 Flash 自动生成，可能有误，请以证据为准。原始安装包不公开。</span>
+            <span className={footerStyles.reportMeta}>
+              报告 {job.id.slice(0, 8)} · {(job.finished_at ?? job.created_at).slice(0, 10)} · 静态分析 · 隐去 {job.redactions} 处敏感信息
+            </span>
+            {reportable ? <span className={footerStyles.reportMeta}>举报页是公开的：只写位置，不要粘贴密钥或个人信息本身。</span> : null}
+          </div>
+          <div className={footerStyles.reportActions}>
+            <Link className={footerStyles.reportTerms} href="/terms">
+              使用条款
+            </Link>
+            {reportable ? (
+              <a className={footerStyles.reportFlag} href={reportHref} target="_blank" rel="noopener noreferrer" id="report">
+                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M5 21V4h11l-2 4 2 4H5" />
+                </svg>
+                举报这份报告
+              </a>
+            ) : null}
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

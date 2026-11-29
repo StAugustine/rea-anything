@@ -33,6 +33,11 @@
   --state-early: #f5b83d;
   --state-none: #f2594b;
   --shadow: rgba(0, 0, 0, 0.5);
+  --accent-ghost: #2a1408;
+  --caution-bg: #100e08;
+  --caution-line: #2a2414;
+  --danger-soft: #ff8a7a;
+  --danger-line: #3a1a16;
   --paper: var(--bg);
   --ink: var(--text);
   --ink-2: var(--text-2);

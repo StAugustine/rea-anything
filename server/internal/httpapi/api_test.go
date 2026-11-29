@@ -636,9 +636,10 @@ func (f *fixture) formats(t *testing.T) map[string]string {
 			Kind    string `json:"kind"`
 			Support string `json:"support"`
 		} `json:"formats"`
-		MaxUploadBytes int64 `json:"max_upload_bytes"`
+		MaxUploadBytes   int64 `json:"max_upload_bytes"`
+		UploadTTLSeconds int64 `json:"upload_ttl_seconds"`
 	}
-	if err := json.Unmarshal(data, &body); err != nil || resp.StatusCode != http.StatusOK || body.MaxUploadBytes <= 0 {
+	if err := json.Unmarshal(data, &body); err != nil || resp.StatusCode != http.StatusOK || body.MaxUploadBytes <= 0 || body.UploadTTLSeconds != 3600 {
 		t.Fatalf("%d %s %v", resp.StatusCode, data, err)
 	}
 	levels := map[string]string{}

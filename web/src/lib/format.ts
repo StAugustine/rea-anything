@@ -247,3 +247,13 @@ export function waitText(seconds: number): string {
   if (minutes < 60) return `大约还要等 ${minutes} 分钟`;
   return `大约还要等 ${Math.round(minutes / 6) / 10} 小时`;
 }
+
+const secondsPerHour = 3600;
+const hoursPerDay = 24;
+
+export function retentionText(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "到期";
+  const hours = Math.max(1, Math.round(seconds / secondsPerHour));
+  if (hours >= 2 * hoursPerDay && hours % hoursPerDay === 0) return `${hours / hoursPerDay} 天后`;
+  return `${hours} 小时后`;
+}

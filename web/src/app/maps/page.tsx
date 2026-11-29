@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MapGrid } from "@/components/MapGrid";
-import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
+import { Header, SiteNav, siteStyles } from "@/components/Site";
+import { SiteFooter } from "@/components/SiteFooter";
 import { apiQuery, maxSearchLength, pageLink, platformGroups, readMapSearch } from "@/lib/formats";
 import { searchPublic } from "@/lib/server-api";
 import styles from "../home.module.css";
@@ -55,10 +56,7 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
           {next ? <Link href={pageLink(search, next)}>更早的 →</Link> : null}
         </div>
       </section>
-      <Footer width={1344}>
-        <span className={siteStyles.footerText}>rea anything · 仅供学习与安全研究参考</span>
-        <Link href="/terms">使用条款</Link>
-      </Footer>
+      <SiteFooter />
     </div>
   );
 }

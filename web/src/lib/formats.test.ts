@@ -42,9 +42,10 @@ describe("parseFormats", () => {
       formats: [{ kind: "apk", support: "full" }, { kind: "dotnet", support: "metadata" }, { kind: "x", support: "magic" }, { kind: 5, support: "full" }, null, "apk"],
       max_upload_bytes: 1024,
     });
-    expect(parsed).toEqual({ formats: [{ kind: "apk", support: "full" }, { kind: "dotnet", support: "metadata" }], maxUploadBytes: 1024 });
-    expect(parseFormats(undefined)).toEqual({ formats: [], maxUploadBytes: 0 });
-    expect(parseFormats({ formats: "all" })).toEqual({ formats: [], maxUploadBytes: 0 });
+    expect(parsed).toEqual({ formats: [{ kind: "apk", support: "full" }, { kind: "dotnet", support: "metadata" }], maxUploadBytes: 1024, uploadTtlSeconds: 0 });
+    expect(parseFormats(undefined)).toEqual({ formats: [], maxUploadBytes: 0, uploadTtlSeconds: 0 });
+    expect(parseFormats({ formats: "all", upload_ttl_seconds: -5 })).toEqual({ formats: [], maxUploadBytes: 0, uploadTtlSeconds: 0 });
+    expect(parseFormats({ upload_ttl_seconds: 21600 }).uploadTtlSeconds).toBe(21600);
   });
 });
 

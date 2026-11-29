@@ -233,5 +233,5 @@ func (a *API) listFormats(w http.ResponseWriter, _ *http.Request) {
 	for _, kind := range known {
 		formats = append(formats, formatView{Kind: string(kind), Support: profile.Support(string(kind), a.Uploads.Accept)})
 	}
-	a.respond(w, http.StatusOK, map[string]any{"formats": formats, "max_upload_bytes": a.Uploads.MaxBytes})
+	a.respond(w, http.StatusOK, map[string]any{"formats": formats, "max_upload_bytes": a.Uploads.MaxBytes, "upload_ttl_seconds": int64(a.Uploads.TTL.Seconds())})
 }

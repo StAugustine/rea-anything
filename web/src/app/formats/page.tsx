@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
+import { Header, SiteNav } from "@/components/Site";
+import { SiteFooter } from "@/components/SiteFooter";
 import styles from "@/components/report.module.css";
 import { formatBytes, kindName, supportLabel, supportNote, type Support } from "@/lib/format";
 import type { FormatSupport } from "@/lib/formats";
@@ -63,9 +64,7 @@ export default async function FormatsPage() {
         <h2>没有列出来的文件</h2>
         <p>认不出类型的文件会在上传时被拒绝，不会进入分析。用其他打包器做的安装程序可能被当成普通程序来分析，那样看到的只是安装器本身。</p>
       </main>
-      <Footer width={760}>
-        <span className={siteStyles.footerText}>rea anything · 仅供学习与安全研究参考</span>
-      </Footer>
+      <SiteFooter />
     </div>
   );
 }

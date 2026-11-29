@@ -33,13 +33,13 @@ export async function loadPublic(limit: number): Promise<Listing[]> {
   }
 }
 
-export async function loadFormats(): Promise<{ formats: FormatSupport[]; maxUploadBytes: number }> {
+export async function loadFormats(): Promise<{ formats: FormatSupport[]; maxUploadBytes: number; uploadTtlSeconds: number }> {
   try {
     const response = await fetch(`${apiOrigin}/api/formats`, { cache: "no-store" });
-    if (!response.ok) return { formats: [], maxUploadBytes: 0 };
+    if (!response.ok) return { formats: [], maxUploadBytes: 0, uploadTtlSeconds: 0 };
     return parseFormats(await response.json());
   } catch {
-    return { formats: [], maxUploadBytes: 0 };
+    return { formats: [], maxUploadBytes: 0, uploadTtlSeconds: 0 };
   }
 }
 
