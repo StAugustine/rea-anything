@@ -87,7 +87,7 @@
 
 验收：`tools/check.sh` 通过；`tools/e2e.sh <apk>` 通过；单元测试证明两个不同的转发 IP 各自计数、伪造转发头的直连请求不被信任。
 
-## M8 举报走 GitHub Issues + 仓库公开前的准备（不调用模型）✅ 已完成（`LICENSE` 等用户选择）
+## M8 举报走 GitHub Issues + 仓库公开前的准备（不调用模型）✅ 已完成
 - [x] `.github/ISSUE_TEMPLATE/`：举报与下架模板（报告链接、理由、与应用的关系）、缺陷模板；`config.yml` 关闭空白 issue
 - [x] 模板与文档里写明：**不要把泄露的密钥或个人信息贴进公开 issue**，只贴报告链接和位置；敏感举报走 GitHub 的私密漏洞报告（`SECURITY.md` 说明）
 - [x] 报告页的「举报」改成跳转到预填好报告链接的 issue 模板；仓库地址由 `REPORT_URL` 配置，未配置时不显示举报入口并在启动日志里告警
@@ -96,7 +96,7 @@
 - [x] 公开前审计：用 gitleaks（固定版本、校验 sha256）扫描全部 git 历史；确认历史里没有样本文件、`.env`、真实密钥；结果写入 `docs/progress.md`。发现问题就写进「待确认」，**不改写历史**
 - [x] `README.md`：这是什么、合规边界、本地跑起来的最短步骤（构建 runner、`docker compose up`、`tools/e2e.sh`）、目录说明
 - [x] `SECURITY.md`、`CONTRIBUTING.md`（零注释约定、质量门禁、样本规则）
-- [ ] 许可证：按「待确认」里用户的选择添加 `LICENSE`；没有答复就跳过这一项，不自行决定
+- [x] 许可证（Apache-2.0，用户 2026-11-28 选定）：按「待确认」里用户的选择添加 `LICENSE`；没有答复就跳过这一项，不自行决定
 
 验收：`tools/check.sh` 通过；`tools/e2e.sh` 里验证报告页的举报链接指向配置的仓库并带上报告地址；gitleaks 扫描全历史无命中。**把仓库设为公开由用户自己操作，循环不做。**
 

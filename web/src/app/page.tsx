@@ -78,7 +78,7 @@ export default async function Home() {
       </section>
 
       <Footer width={1240}>
-        <span className={siteStyles.footerText}>rea anything · 只读不运行 · 原始文件 24 小时后删除 · 结果默认私有 · 仅供学习与安全研究参考</span>
+        <span className={siteStyles.footerText}>rea anything · 只读不运行 · 原始文件 6 小时后删除 · 结果默认私有 · 仅供学习与安全研究参考</span>
         <Link href="/terms">使用条款</Link>
       </Footer>
     </div>

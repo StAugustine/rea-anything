@@ -36,7 +36,7 @@ const (
 	sweepInterval     = time.Minute
 	defaultMaxUpload  = 100 << 20
 	defaultMinFree    = 2 << 30
-	defaultUploadTTL  = 24 * time.Hour
+	defaultUploadTTL  = 6 * time.Hour
 	pricingTimeout    = 30 * time.Second
 	pricingAttempts   = 3
 	pricingPause      = 2 * time.Second

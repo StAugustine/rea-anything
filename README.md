@@ -87,4 +87,4 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 
 ## 状态
 
-开发中，还没有公开部署。法律文本是草案，未经律师审阅。许可证尚未选定：在仓库里出现 `LICENSE` 文件之前，代码不附带任何使用授权。
+开发中，还没有公开部署。法律文本是草案，未经律师审阅。代码以 Apache-2.0 许可证发布，见 [`LICENSE`](LICENSE)。它只覆盖本仓库的代码，不覆盖构建镜像时下载的 rea、dsh、Ghidra、JADX，也不覆盖用户上传的文件和分析结果。
