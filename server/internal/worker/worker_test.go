@@ -16,6 +16,7 @@ import (
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/keys"
+	"rea-anything/server/internal/origin"
 	"rea-anything/server/internal/profile"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
@@ -169,6 +170,9 @@ func TestCompletedJobStoresValidatedFindingsAndReport(t *testing.T) {
 	if err != nil || len(findings) != 2 || findings[1].Seq != 2 || findings[0].Label != "WAKE_LOCK" {
 		t.Fatalf("%+v %v", findings, err)
 	}
+	if place := findings[0].Evidence[0].Origin; place == nil || *place != (origin.Origin{Kind: origin.KindFile, Key: "AndroidManifest.xml"}) {
+		t.Fatalf("the evidence must carry where it came from: %+v", place)
+	}
 	spec := box.specs[0]
 	if spec.Name != "rea-job-j1" || spec.SamplePath != h.sample || spec.SampleTarget != "/in/sample.apk" || spec.WorkingDir != "/etc/runner/profiles/apk" || spec.Env[0] != "ZENMUX_API_KEY="+testKey {
 		t.Fatalf("%+v", spec)
@@ -313,6 +317,30 @@ func TestSecretsAreRedactedBeforeStorage(t *testing.T) {
 	}
 	if !strings.Contains(f.Label, "Embedded key [redacted:aws-key]") || !strings.Contains(f.Evidence[0].Source, "com.app.Config") {
 		t.Errorf("context lost: %+v", f)
+	}
+	if place := f.Evidence[0].Origin; place == nil || *place != (origin.Origin{Kind: origin.KindClass, Key: "com.app.Config"}) {
+		t.Errorf("the origin must come from the redacted source: %+v", place)
+	}
+}
+
+func TestOriginNeverCarriesASecretThatWasTheWholeSource(t *testing.T) {
+	leaky := `{"category":"risk","label":"Key in source","summary":"The source field itself is a secret.","confidence":"observed","evidence":[{"source":"ghp_abcdefghijklmnopqrstuvwxyz0123456789"},{"source":"config/ghp_abcdefghijklmnopqrstuvwxyz0123456789.json"},{"source":"` + testKey + `.Loader#load"}]}`
+	box := &fakeSandbox{lines: []string{call("a", leaky), result("a", "completed"), stepEvent, finalEvent}}
+	h := newHarness(t, box)
+	h.runOne(t, "j1")
+	findings, err := h.worker.Store.Findings(context.Background(), "j1", 0)
+	if err != nil || len(findings) != 1 || len(findings[0].Evidence) != 3 {
+		t.Fatalf("%+v %v", findings, err)
+	}
+	for _, item := range findings[0].Evidence {
+		if item.Origin == nil || item.Origin.Key == "" {
+			t.Fatalf("missing origin: %+v", item)
+		}
+		for _, secret := range []string{"ghp_abcdefghijklmnopqrstuvwxyz0123456789", testKey} {
+			if strings.Contains(item.Origin.Key, secret) || strings.Contains(item.Source, secret) {
+				t.Errorf("%q reached storage through %+v", secret, item)
+			}
+		}
 	}
 }
 

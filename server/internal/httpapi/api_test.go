@@ -20,6 +20,7 @@ import (
 
 	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/keys"
+	"rea-anything/server/internal/origin"
 	"rea-anything/server/internal/queue"
 	"rea-anything/server/internal/store"
 	"rea-anything/server/internal/upload"
@@ -685,5 +686,38 @@ func TestInstallersAreNotAnalyzedAsTheProgramsTheyWrap(t *testing.T) {
 	}
 	if levels := f.formats(t); levels["pe"] != "full" || levels["nsis"] != "unsupported" || levels["inno"] != "unsupported" || levels["apk"] != "unsupported" {
 		t.Fatalf("the format table must follow what uploads actually get: %v", levels)
+	}
+}
+
+func TestEvidenceOriginReachesOwnerAndPublicViewsAndOldRowsStayValid(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	ctx := context.Background()
+	located := store.Finding{Category: "component", Label: "with origin", Summary: "s", Confidence: "observed", CreatedAt: time.Now(), Evidence: []store.Evidence{
+		{Source: "a.b.Level#onCreate", Origin: &origin.Origin{Kind: origin.KindClass, Key: "a.b.Level"}},
+	}}
+	legacy := store.Finding{Category: "component", Label: "stored before origins", Summary: "s", Confidence: "observed", CreatedAt: time.Now(), Evidence: []store.Evidence{{Source: "a.b.Level#onPause"}}}
+	for _, item := range []store.Finding{located, legacy} {
+		if _, err := f.api.Store.AddFinding(ctx, created.JobID, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.finish(t, created.JobID)
+	path := "/api/jobs/" + created.JobID
+	if resp, _ := f.postJSON(t, path+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("publish: %d", resp.StatusCode)
+	}
+	for name, token := range map[string]string{"owner": created.OwnerToken, "anonymous": ""} {
+		resp, data := f.do(t, http.MethodGet, path, token, "", nil)
+		var view jobView
+		if err := json.Unmarshal(data, &view); err != nil || resp.StatusCode != http.StatusOK || len(view.Findings) != 2 {
+			t.Fatalf("%s: %d %s %v", name, resp.StatusCode, data, err)
+		}
+		if place := view.Findings[0].Evidence[0].Origin; place == nil || place.Kind != origin.KindClass || place.Key != "a.b.Level" {
+			t.Errorf("%s: origin missing from the view: %s", name, data)
+		}
+		if view.Findings[1].Evidence[0].Origin != nil || strings.Count(string(data), `"origin"`) != 1 {
+			t.Errorf("%s: a row stored without an origin must not gain one: %s", name, data)
+		}
 	}
 }

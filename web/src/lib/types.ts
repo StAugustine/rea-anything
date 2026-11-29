@@ -33,9 +33,17 @@ export type JobStatus =
 
 export type Visibility = "private" | "public";
 
+export type OriginKind = "class" | "file" | "function" | "check" | "other";
+
+export interface Origin {
+  kind: OriginKind;
+  key: string;
+}
+
 export interface Evidence {
   source: string;
   detail?: string;
+  origin?: Origin;
 }
 
 export interface Finding {

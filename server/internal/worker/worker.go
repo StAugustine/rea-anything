@@ -15,6 +15,7 @@ import (
 	"rea-anything/server/internal/dshrun"
 	"rea-anything/server/internal/finding"
 	"rea-anything/server/internal/keys"
+	"rea-anything/server/internal/origin"
 	"rea-anything/server/internal/profile"
 	"rea-anything/server/internal/redact"
 	"rea-anything/server/internal/sandbox"
@@ -135,7 +136,10 @@ func (w *Worker) storeFinding(ctx context.Context, jobID string, count *int, scr
 		}
 		evidence := make([]store.Evidence, 0, len(parsed.Evidence))
 		for _, item := range parsed.Evidence {
-			evidence = append(evidence, store.Evidence{Source: scrub.clean(item.Source), Detail: scrub.clean(item.Detail)})
+			source := scrub.clean(item.Source)
+			place := origin.Normalize(source)
+			place.Key = scrub.clean(place.Key)
+			evidence = append(evidence, store.Evidence{Source: source, Detail: scrub.clean(item.Detail), Origin: &place})
 		}
 		_, err := w.Store.AddFinding(ctx, jobID, store.Finding{
 			Category: parsed.Category, Label: scrub.clean(parsed.Label), Summary: scrub.clean(parsed.Summary),

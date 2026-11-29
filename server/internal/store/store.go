@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"rea-anything/server/internal/origin"
 	"sort"
 	"strings"
 	"time"
@@ -69,8 +70,9 @@ type Job struct {
 }
 
 type Evidence struct {
-	Source string `json:"source"`
-	Detail string `json:"detail,omitempty"`
+	Source string         `json:"source"`
+	Detail string         `json:"detail,omitempty"`
+	Origin *origin.Origin `json:"origin,omitempty"`
 }
 
 type Finding struct {
