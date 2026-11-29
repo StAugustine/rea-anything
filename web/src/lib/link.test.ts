@@ -37,8 +37,8 @@ describe("submitLink", () => {
       calls.push({ url, init });
       return Promise.resolve(new Response(JSON.stringify({ job_id: "j1", reused: calls.length === 2 }), { status: 201 }));
     });
-    expect(await submitLink(" https://github.com/o/r/releases/download/v1/f ", "")).toEqual({ jobId: "j1", reused: false });
-    expect(await submitLink("https://github.com/o/r/releases/download/v1/f", "sk-some-user-key-000", true)).toEqual({ jobId: "j1", reused: true });
+    expect(await submitLink(" https://github.com/o/r/releases/download/v1/f ", "")).toEqual({ jobId: "j1", reused: false, shared: false });
+    expect(await submitLink("https://github.com/o/r/releases/download/v1/f", "sk-some-user-key-000", true)).toEqual({ jobId: "j1", reused: true, shared: false });
     expect(calls[0]?.url).toBe("/api/uploads/links");
     expect(calls[0]?.init.body).toBe(JSON.stringify({ url: "https://github.com/o/r/releases/download/v1/f" }));
     expect(calls[0]?.init.headers).toEqual({ "Content-Type": "application/json" });

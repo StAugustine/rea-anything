@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, retryErrorText, retryJob, uploadErrorText, uploadFile } from "./api";
+import { ApiError, earlierText, retryErrorText, retryJob, uploadErrorText, uploadFile } from "./api";
 import { kindName, unsupportedText } from "./format";
 
 afterEach(() => {
@@ -31,6 +31,11 @@ describe("unsupportedText", () => {
     expect(retryErrorText(new ApiError(410, "the original file has been deleted; upload it again"))).toContain("需要重新上传");
     expect(retryErrorText(new ApiError(429, "daily limit reached"))).toContain("额度用完了");
     expect(retryErrorText(new TypeError("offline"))).toContain("检查网络");
+  });
+
+  it("words the prompt for a public map differently from one's own earlier result", () => {
+    expect(earlierText(true)).toEqual({ notice: "这个文件已经有一张公开的地图了。", open: "直接打开", again: "仍然重新分析" });
+    expect(earlierText(false).notice).toContain("你之前分析过");
   });
 
   it("says so when the type is unknown", () => {

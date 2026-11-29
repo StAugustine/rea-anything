@@ -163,12 +163,12 @@ describe("uploadFile in parts", () => {
       "fetch",
       vi.fn(async (input: string) => {
         calls.push(input);
-        return input.includes("rerun=1") ? Response.json({ job_id: "new" }, { status: 201 }) : Response.json({ job_id: "old", reused: true });
+        return input.includes("rerun=1") ? Response.json({ job_id: "new" }, { status: 201 }) : Response.json({ job_id: "old", reused: true, public: true });
       }),
     );
     const small = new File(["0123456789"], "small.apk");
-    expect(await submitFile(small, "", { store: memoryStore() })).toEqual({ jobId: "old", reused: true });
-    expect(await submitFile(small, "", { store: memoryStore(), rerun: true })).toEqual({ jobId: "new", reused: false });
+    expect(await submitFile(small, "", { store: memoryStore() })).toEqual({ jobId: "old", reused: true, shared: true });
+    expect(await submitFile(small, "", { store: memoryStore(), rerun: true })).toEqual({ jobId: "new", reused: false, shared: false });
     expect(calls).toEqual(["/api/uploads", "/api/uploads?rerun=1"]);
     const server = fakeServer(size, part);
     stub(server);

@@ -851,3 +851,40 @@ func TestOwnListSaysHowEachJobEndedAndThePublicListDoesNot(t *testing.T) {
 		t.Fatalf("the public list must not say how a job ended: %s", data)
 	}
 }
+
+func TestUploadOfAFileWithAPublicMapOffersThatMap(t *testing.T) {
+	f := newFixture(t)
+	first := f.upload(t, "")
+	stranger := func() (reply, createdView) {
+		resp, data := f.post(t, "", "file", "same.apk", apk(t))
+		var view createdView
+		if err := json.Unmarshal(data, &view); err != nil {
+			t.Fatalf("%s", data)
+		}
+		return resp, view
+	}
+	resp, private := stranger()
+	if resp.StatusCode != http.StatusCreated || private.Reused || private.Public || private.JobID == first.JobID {
+		t.Fatalf("a private job for the same file must stay invisible to others: %d %+v", resp.StatusCode, private)
+	}
+	ctx := context.Background()
+	f.finish(t, first.JobID)
+	if err := f.api.Store.SetVisibility(ctx, first.JobID, ownerID(first.OwnerToken), store.VisibilityPublic); err != nil {
+		t.Fatal(err)
+	}
+	resp, offered := stranger()
+	if resp.StatusCode != http.StatusOK || !offered.Reused || !offered.Public || offered.JobID != first.JobID {
+		t.Fatalf("%d %+v", resp.StatusCode, offered)
+	}
+	again, data := f.postTo(t, "/api/uploads?rerun=1", "", "file", "same.apk", apk(t))
+	var fresh createdView
+	if err := json.Unmarshal(data, &fresh); err != nil || again.StatusCode != http.StatusCreated || fresh.Reused || fresh.JobID == first.JobID {
+		t.Fatalf("asking to analyse again starts a new job: %d %s", again.StatusCode, data)
+	}
+	if _, err := f.api.Store.Takedown(ctx, first.JobID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if resp, hidden := stranger(); resp.StatusCode == http.StatusOK && hidden.Public {
+		t.Fatalf("a map that was taken down is never offered: %+v", hidden)
+	}
+}

@@ -57,6 +57,7 @@ type createdView struct {
 	Upload     uploadView `json:"upload"`
 	OwnerToken string     `json:"owner_token,omitempty"`
 	Reused     bool       `json:"reused,omitempty"`
+	Public     bool       `json:"public,omitempty"`
 }
 
 type jobUploadView struct {
@@ -282,7 +283,7 @@ func (a *API) reuse(w http.ResponseWriter, r *http.Request, saved store.Upload, 
 	}
 	earlier, err := a.Store.ReusableJob(r.Context(), owner, saved.SHA256)
 	if errors.Is(err, store.ErrNotFound) {
-		return false
+		return a.offerPublic(w, r, saved, issued)
 	}
 	if err != nil {
 		a.Log.Printf("find earlier job: %v", err)
@@ -302,6 +303,25 @@ func (a *API) reuse(w http.ResponseWriter, r *http.Request, saved store.Upload, 
 	}
 	a.respond(w, http.StatusOK, createdView{
 		JobID: earlier, OwnerToken: issued, Reused: true,
+		Upload: uploadView{SHA256: saved.SHA256, Filename: saved.Filename, Kind: saved.Kind, Size: saved.Size, ExpiresAt: saved.ExpiresAt.UTC()},
+	})
+	return true
+}
+
+func (a *API) offerPublic(w http.ResponseWriter, r *http.Request, saved store.Upload, issued string) bool {
+	published, err := a.Store.PublicJobFor(r.Context(), saved.SHA256)
+	if errors.Is(err, store.ErrNotFound) {
+		return false
+	}
+	if err != nil {
+		a.Log.Printf("find public job: %v", err)
+		return false
+	}
+	if err := a.Uploads.Discard(r.Context(), saved); err != nil {
+		a.Log.Printf("discard duplicate upload: %v", err)
+	}
+	a.respond(w, http.StatusOK, createdView{
+		JobID: published, OwnerToken: issued, Reused: true, Public: true,
 		Upload: uploadView{SHA256: saved.SHA256, Filename: saved.Filename, Kind: saved.Kind, Size: saved.Size, ExpiresAt: saved.ExpiresAt.UTC()},
 	})
 	return true

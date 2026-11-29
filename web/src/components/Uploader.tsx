@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
-import { defaultMaxUploadBytes, fetchIntake, isFormatRefusal, isReleaseLink, linkErrorText, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
+import { defaultMaxUploadBytes, earlierText, fetchIntake, isFormatRefusal, isReleaseLink, linkErrorText, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
 import { acceptedText, formatBytes } from "@/lib/format";
 import styles from "@/app/home.module.css";
 import { siteStyles } from "./Site";
@@ -31,7 +31,7 @@ export function Uploader() {
   const [sent, setSent] = useState<number | undefined>(undefined);
   const [error, setError] = useState("");
   const [refused, setRefused] = useState(false);
-  const [earlier, setEarlier] = useState<{ jobId: string; again: () => void } | undefined>(undefined);
+  const [earlier, setEarlier] = useState<{ jobId: string; shared: boolean; again: () => void } | undefined>(undefined);
   const [intake, setIntake] = useState<Intake>();
   const depth = intake?.queued;
   const maxBytes = intake?.maxUploadBytes ?? defaultMaxUploadBytes;
@@ -70,7 +70,7 @@ export function Uploader() {
         onProgress: (done, total) => setSent(total > 0 ? Math.floor((done / total) * 100) : undefined),
       });
       if (result.reused) {
-        setEarlier({ jobId: result.jobId, again: () => void start(file, true) });
+        setEarlier({ jobId: result.jobId, shared: result.shared, again: () => void start(file, true) });
         setBusy(false);
         setSent(undefined);
         return;
@@ -102,7 +102,7 @@ export function Uploader() {
     try {
       const result = await submitLink(link, mode === "own" ? modelKey.trim() : "", rerun);
       if (result.reused) {
-        setEarlier({ jobId: result.jobId, again: () => void startLink(true) });
+        setEarlier({ jobId: result.jobId, shared: result.shared, again: () => void startLink(true) });
         setBusy(false);
         setFetching(false);
         return;
@@ -221,13 +221,13 @@ export function Uploader() {
       ) : null}
       {earlier ? (
         <div className={styles.earlier} role="status">
-          <span>这个文件你之前分析过，已经有一份结果了。</span>
+          <span>{earlierText(earlier.shared).notice}</span>
           <span className={styles.earlierActions}>
             <Link className={siteStyles.buttonDark} href={`/jobs/${earlier.jobId}`}>
-              看那一份
+              {earlierText(earlier.shared).open}
             </Link>
             <button type="button" className={styles.earlierAgain} onClick={earlier.again}>
-              重新分析一遍
+              {earlierText(earlier.shared).again}
             </button>
           </span>
         </div>

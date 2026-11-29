@@ -21,11 +21,13 @@ export class ApiError extends Error {
 interface Created {
   job_id: string;
   reused?: boolean;
+  public?: boolean;
 }
 
 export interface Submitted {
   jobId: string;
   reused: boolean;
+  shared: boolean;
 }
 
 export interface SubmitOptions {
@@ -35,7 +37,7 @@ export interface SubmitOptions {
 }
 
 function submitted(created: Created): Submitted {
-  return { jobId: created.job_id, reused: created.reused === true };
+  return { jobId: created.job_id, reused: created.reused === true, shared: created.public === true };
 }
 
 async function parse<T>(response: Response): Promise<T> {
@@ -283,6 +285,11 @@ export async function fetchIntake(): Promise<Intake> {
     maxUploadBytes: typeof body.max_upload_bytes === "number" && body.max_upload_bytes > 0 ? body.max_upload_bytes : defaultMaxUploadBytes,
     links: body.links === true,
   };
+}
+
+export function earlierText(shared: boolean): { notice: string; open: string; again: string } {
+  if (shared) return { notice: "这个文件已经有一张公开的地图了。", open: "直接打开", again: "仍然重新分析" };
+  return { notice: "这个文件你之前分析过，已经有一份结果了。", open: "看那一份", again: "重新分析一遍" };
 }
 
 export function isFormatRefusal(error: unknown): boolean {
