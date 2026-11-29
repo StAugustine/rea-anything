@@ -81,10 +81,12 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 
 | 组 | 簇（后端 `category`） |
 | --- | --- |
-| 自己的 | 身份 identity、结构 component、存储 storage、加密 crypto、原生 native、行为 behavior、传感器 sensor、系统接口 system_api、持久化 persistence、安装脚本 install_script |
+| 自己的 | 身份 identity、组件 component、行为 behavior、存储 storage、加密 crypto、传感器 sensor、原生库 native、系统接口 system_api、自启动与持久化 persistence、安装脚本 install_script |
 | 连出去的 | 第三方 third_party、网络 network |
-| 权限与签名 | 权限 permission、签名 signature |
-| 值得注意（叠加，不单独成组） | risk、packer |
+| 权限与签名 | 权限 permission、签名与公证 signature |
+| 值得注意（叠加，不单独成组） | 打包与加壳 packer、值得注意 risk |
+
+「值得注意」的两个簇画在「自己的」这一组里，节点带琥珀色描边；筛选与计数里它们算进「自己的」，另外单独报一个「值得注意 N 条」。簇在图上与列表里的先后顺序就是上表从左到右、从上到下的顺序。映射在 `web/src/lib/clusters.ts`，测试直接读这张表核对。
 
 只显示有发现的簇。簇名的中文以 `web/src/lib/` 里现有的为准，这张表有冲突时改这张表。
 
