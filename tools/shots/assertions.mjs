@@ -35,14 +35,15 @@ function measureMaps() {
       }
     }
     const centerRect = center ? rectOf(center) : undefined;
+    const interactive = map.getAttribute("data-map") === "interactive";
     return {
-      interactive: map.getAttribute("data-map") === "interactive",
+      interactive,
       nodes: nodes.length,
       collisions,
       onCenter: centerRect ? nodes.filter((node) => overlaps(node.rect, centerRect)).map((node) => node.name) : [],
       spills: nodes.filter((node) => node.spills).map((node) => node.name),
-      unnamed: nodes.filter((node) => node.name === "").length,
-      notButtons: nodes.filter((node) => !node.button).length,
+      unnamed: interactive ? nodes.filter((node) => node.name === "").length : 0,
+      notButtons: interactive ? nodes.filter((node) => !node.button).length : 0,
     };
   });
 }

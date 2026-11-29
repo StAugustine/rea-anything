@@ -1,10 +1,11 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import styles from "@/app/home.module.css";
 import { initialOf, platformOf } from "@/lib/format";
 import type { Listing } from "@/lib/types";
 import { MiniMap } from "./MiniMap";
 
-export function MapGrid({ items }: { items: readonly Listing[] }) {
+export function MapGrid({ items, children }: { items: readonly Listing[]; children?: ReactNode }) {
   return (
     <div className={styles.grid}>
       {items.map((item) => {
@@ -22,6 +23,7 @@ export function MapGrid({ items }: { items: readonly Listing[] }) {
           </Link>
         );
       })}
+      {children}
     </div>
   );
 }

@@ -12,7 +12,7 @@ type Mode = "platform" | "own";
 
 
 function queueText(depth: number | undefined): string {
-  if (depth === undefined) return "免费，按顺序排队。";
+  if (depth === undefined) return "";
   if (depth === 0) return "现在不用排队。";
   return `现在前面有 ${depth} 个任务。`;
 }
@@ -131,6 +131,24 @@ export function Uploader() {
 
   return (
     <>
+      <div className={styles.keyRow}>
+        <div role="group" aria-label="用谁的额度" className={styles.modes}>
+          <button type="button" className={styles.mode} aria-pressed={mode === "platform"} onClick={() => setMode("platform")}>
+            平台额度
+          </button>
+          <button type="button" className={styles.mode} aria-pressed={mode === "own"} onClick={() => setMode("own")}>
+            我的密钥
+          </button>
+        </div>
+      </div>
+
+      {mode === "own" ? (
+        <div className={styles.keyField}>
+          <label htmlFor={keyId}>ZenMux 密钥</label>
+          <input id={keyId} type="password" autoComplete="off" spellCheck={false} value={modelKey} onChange={(event) => setModelKey(event.target.value)} placeholder="sk-…" />
+        </div>
+      ) : null}
+
       <div
         className={`${styles.drop} ${over ? styles.dropOver : ""}`}
         onDragOver={(event) => {
@@ -140,7 +158,7 @@ export function Uploader() {
         onDragLeave={() => setOver(false)}
         onDrop={onDrop}
       >
-        <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#FF5B1F" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 16V4" />
           <path d="M7 9l5-5 5 5" />
           <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
@@ -148,11 +166,14 @@ export function Uploader() {
         <span className={styles.dropText}>
           <span className={styles.dropTitle}>{busy ? (fetching ? "正在从 GitHub 取文件…" : sent === undefined ? "正在上传…" : `正在上传… ${sent}%`) : "把应用拖到这里"}</span>
           <span className={styles.dropHint}>
-            {intake ? acceptedText(intake.accepted, intake.maxUploadBytes) : "正在确认支持的格式…"} · <Link href="/formats">每种格式看什么</Link>
+            {intake ? acceptedText(intake.accepted, intake.maxUploadBytes) : "正在确认支持的格式…"} ·{" "}
+            <Link className={styles.tapLink} href="/formats">
+              每种格式看什么
+            </Link>
           </span>
         </span>
         <input ref={input} className={styles.hiddenInput} type="file" onChange={onPick} tabIndex={-1} aria-hidden="true" />
-        <button type="button" className={siteStyles.buttonDark} disabled={busy} onClick={() => input.current?.click()}>
+        <button type="button" className={styles.pick} disabled={busy} onClick={() => input.current?.click()}>
           选择文件
         </button>
       </div>
@@ -178,24 +199,7 @@ export function Uploader() {
         </form>
       ) : null}
 
-      <div className={styles.keyRow}>
-        <div role="group" aria-label="用哪把密钥" className={siteStyles.segmented}>
-          <button type="button" className={siteStyles.segment} aria-pressed={mode === "platform"} onClick={() => setMode("platform")}>
-            平台额度 · 免费排队
-          </button>
-          <button type="button" className={siteStyles.segment} aria-pressed={mode === "own"} onClick={() => setMode("own")}>
-            我的密钥 · 不占额度
-          </button>
-        </div>
-        <span className={styles.keyNote}>{mode === "own" ? "密钥只在这次分析里用，用完即删。" : queueText(depth)}</span>
-      </div>
-
-      {mode === "own" ? (
-        <div className={styles.keyField}>
-          <label htmlFor={keyId}>ZenMux 密钥</label>
-          <input id={keyId} type="password" autoComplete="off" spellCheck={false} value={modelKey} onChange={(event) => setModelKey(event.target.value)} placeholder="sk-…" />
-        </div>
-      ) : null}
+      <span className={styles.keyNote}>{mode === "own" ? "不占平台额度。密钥只在这次分析里用，用完即删，不保存。" : `免费，按顺序排队。${queueText(depth)}`}</span>
 
       {error ? (
         <p className={styles.error} role="alert">
