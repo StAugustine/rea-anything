@@ -19,7 +19,18 @@ function findingsOf(job: Record<string, unknown>): Record<string, unknown>[] {
 describe("job fixtures", () => {
   it("cover the real kinds and outcomes exported so far", () => {
     expect(names).toEqual(
-      expect.arrayContaining(["apk-level.json", "asar-planted.json", "macho-jq.json", "apk-level-m4.json"]),
+      expect.arrayContaining([
+        "apk-level.json",
+        "apk-level-m4.json",
+        "asar-planted.json",
+        "deb-hyperfine.json",
+        "dotnet-paket.json",
+        "elf-jq.json",
+        "ipa-ish.json",
+        "jar-commons-lang3.json",
+        "macho-jq.json",
+        "pe-jq.json",
+      ]),
     );
   });
 
