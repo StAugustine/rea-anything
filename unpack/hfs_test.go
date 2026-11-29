@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +24,8 @@ const (
 	bigBlock      = helloBlock + 2
 	extentsBlock  = helloBlock + 8
 	forkBlock     = extentsBlock + treeBlocks
-	testBlocks    = forkBlock + 8
+	lzvnBlockAt   = forkBlock + 8
+	testBlocks    = lzvnBlockAt + 4
 )
 
 func utf16be(name string) []byte {
@@ -62,6 +65,24 @@ func fileData(id uint32, mode uint16, flags byte, size uint64, start, count uint
 	binary.BigEndian.PutUint32(data[88+16:], start)
 	binary.BigEndian.PutUint32(data[88+20:], count)
 	return data
+}
+
+const lzvnPlainBytes = 1500
+
+func lzvnStream(t *testing.T) []byte {
+	t.Helper()
+	packed, err := os.ReadFile(filepath.Join("testdata", "lzvn.lzfse"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return packed[12 : 12+binary.LittleEndian.Uint32(packed[8:])]
+}
+
+func lzvnHeader(kind uint32, body []byte) []byte {
+	header := append([]byte(hfsCompressionMagic), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+	binary.LittleEndian.PutUint32(header[4:], kind)
+	binary.LittleEndian.PutUint64(header[8:], lzvnPlainBytes)
+	return append(header, body...)
 }
 
 func attributeRecord(file uint32, value []byte) []byte {
@@ -144,6 +165,12 @@ func testVolumeNamed(t *testing.T, folder string) []byte {
 	if len(resource) > 8*testBlock {
 		t.Fatalf("resource fork of %d bytes does not fit the test volume", len(resource))
 	}
+	lzvnFork := append(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, 8), uint32(8+len(lzvnStream(t)))), lzvnStream(t)...)
+	lzvnFile := fileData(22, 0x81a4, hfsCompressedFlag, 0, 0, 0)
+	binary.BigEndian.PutUint64(lzvnFile[168:], uint64(len(lzvnFork)))
+	binary.BigEndian.PutUint32(lzvnFile[168+12:], 4)
+	binary.BigEndian.PutUint32(lzvnFile[168+16:], lzvnBlockAt)
+	binary.BigEndian.PutUint32(lzvnFile[168+20:], 4)
 	forkedFile := fileData(21, 0x81a4, hfsCompressedFlag, 0, 0, 0)
 	binary.BigEndian.PutUint64(forkedFile[168:], uint64(len(resource)))
 	binary.BigEndian.PutUint32(forkedFile[168+12:], 8)
@@ -158,10 +185,13 @@ func testVolumeNamed(t *testing.T, folder string) []byte {
 		catalogRecord(16, "hello.txt", fileData(17, 0x81a4, 0, 5, helloBlock, 1)),
 		catalogRecord(16, "a/b", fileData(20, 0x81a4, 0, 3, bigBlock, 1)),
 		catalogRecord(16, "forked.bin", forkedFile),
+		catalogRecord(16, "lzvn-fork.txt", lzvnFile),
+		catalogRecord(16, "lzvn-inline.txt", fileData(23, 0x81a4, hfsCompressedFlag, 0, 0, 0)),
 	))
+	copy(volume[lzvnBlockAt*testBlock:], lzvnFork)
 	copy(volume[forkBlock*testBlock:], resource)
 	copy(volume[attrBlock*testBlock:], headerNode())
-	copy(volume[attrBlock*testBlock+testNodeBytes:], leafNode(attrRecord, attributeRecord(21, inFork)))
+	copy(volume[attrBlock*testBlock+testNodeBytes:], leafNode(attrRecord, attributeRecord(21, inFork), attributeRecord(22, lzvnHeader(hfsLZVNInFork, nil)), attributeRecord(23, lzvnHeader(hfsLZVNInline, lzvnStream(t)))))
 	copy(volume[helloBlock*testBlock:], "hello")
 	copy(volume[linkBlock*testBlock:], "/Applications")
 	copy(volume[bigBlock*testBlock:], "abc")
@@ -201,7 +231,7 @@ func TestDiskImageWithAnHFSVolumeIsUnpacked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest.Format != FormatDMG || len(manifest.Files) != 4 || len(manifest.SkippedLinks) != 1 || manifest.SkippedLinks[0] != "Applications" {
+	if manifest.Format != FormatDMG || len(manifest.Files) != 6 || len(manifest.SkippedLinks) != 1 || manifest.SkippedLinks[0] != "Applications" {
 		t.Fatalf("%+v", manifest)
 	}
 	for name, want := range map[string]string{"App.app/hello.txt": "hello", "App.app/a_b": "abc"} {
@@ -217,6 +247,12 @@ func TestDiskImageWithAnHFSVolumeIsUnpacked(t *testing.T) {
 	forked, err := os.ReadFile(filepath.Join(out, "App.app", "forked.bin"))
 	if err != nil || len(forked) != 43*1700 || !strings.HasSuffix(string(forked), "block by block. ") {
 		t.Fatalf("a file compressed block by block in its resource fork comes out whole: %d %v", len(forked), err)
+	}
+	for _, name := range []string{"lzvn-fork.txt", "lzvn-inline.txt"} {
+		got, err := os.ReadFile(filepath.Join(out, "App.app", name))
+		if err != nil || fmt.Sprintf("%x", sha256.Sum256(got)) != lzfsePlain["lzvn"] {
+			t.Fatalf("%s: %d bytes %v", name, len(got), err)
+		}
 	}
 	if _, err := os.Lstat(filepath.Join(out, "Applications")); !os.IsNotExist(err) {
 		t.Fatal("a link to an absolute path is recorded, never created")
@@ -282,7 +318,7 @@ func TestPathsInsideAVolumeCannotEscapeAndUnsupportedPartsAreNamed(t *testing.T)
 		t.Fatalf("a folder named dot-dot: %+v %v", manifest, err)
 	}
 	slashed, out, err := extractImage(t, imageOf(testVolumeNamed(t, "../../up")))
-	if err != nil || len(slashed.Files) != 4 {
+	if err != nil || len(slashed.Files) != 6 {
 		t.Fatalf("%+v %v", slashed, err)
 	}
 	if _, err := os.Stat(filepath.Join(out, ".._.._up", "hello.txt")); err != nil {
@@ -295,7 +331,7 @@ func TestPathsInsideAVolumeCannotEscapeAndUnsupportedPartsAreNamed(t *testing.T)
 	}
 	lzvn := testVolume(t)
 	header := bytes.Index(lzvn, []byte(hfsCompressionMagic))
-	binary.LittleEndian.PutUint32(lzvn[header+4:], 7)
+	binary.LittleEndian.PutUint32(lzvn[header+4:], 12)
 	if manifest, _, err := extractImage(t, imageOf(lzvn)); !errors.Is(err, ErrUnsupported) || !errors.Is(err, ErrImageCompression) {
 		t.Fatalf("a file compression this reader lacks is named, not guessed at: %+v %v", manifest, err)
 	}
@@ -347,7 +383,7 @@ func TestCraftedVolumesCannotHangOrOutgrowTheLimits(t *testing.T) {
 			key := append([]byte{0, 10, hfsDataFork, 0}, be32(17, 1)...)
 			copy(v[extentsBlock*testBlock+testNodeBytes:], leafNode(append(key, make([]byte, 64)...)))
 		}, want: ErrBadVolume},
-		"more entries than the limit": {limits: func(l *Limits) { l.MaxFiles = 3 }, want: ErrTooManyFiles},
+		"more entries than the limit": {limits: func(l *Limits) { l.MaxFiles = 5 }, want: ErrTooManyFiles},
 		"a device node":               {change: func(v []byte) { binary.BigEndian.PutUint16(v[data(v, "hello.txt")+42:], 0x21a4) }, want: ErrUnsafeType},
 		"an entry under a folder that does not exist": {change: func(v []byte) {
 			at := recordOf(v, "hello.txt") - len(utf16be("hello.txt")) - 4
@@ -393,7 +429,7 @@ func TestHardLinksAreRecordedNotWrittenAndReReadingIsCapped(t *testing.T) {
 	linked := testVolume(t)
 	copy(linked[recordOf(linked, "hello.txt")+recordOf(linked, "hello.txt")%2+48:], hfsHardLinkType)
 	manifest, out, err := extractImage(t, imageOf(linked))
-	if err != nil || len(manifest.Files) != 3 || len(manifest.SkippedLinks) != 2 {
+	if err != nil || len(manifest.Files) != 5 || len(manifest.SkippedLinks) != 2 {
 		t.Fatalf("%+v %v", manifest, err)
 	}
 	if _, err := os.Lstat(filepath.Join(out, "App.app", "hello.txt")); !os.IsNotExist(err) {

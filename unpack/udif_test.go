@@ -169,7 +169,7 @@ func TestDiskImagesThatCannotBeTrustedAreRefused(t *testing.T) {
 	if _, err := image.Partitions[0].ReadAt(make([]byte, 4096), 0); !errors.Is(err, ErrBadDiskImage) {
 		t.Fatalf("a chunk that unpacks to less than it claims: %v", err)
 	}
-	for kind, name := range map[uint32]string{udifChunkLZFSE: "lzfse", udifChunkADC: "adc", 0x80000099: "unknown"} {
+	for kind, name := range map[uint32]string{udifChunkADC: "adc", 0x80000099: "unknown"} {
 		data := build(func(table []byte, _ *bytes.Buffer) []byte {
 			binary.BigEndian.PutUint32(table[udifTableHeadBytes:], kind)
 			return table

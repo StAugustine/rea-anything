@@ -171,7 +171,36 @@ func (p *udifPartition) Size() int64 {
 	return p.size
 }
 
+func (p *udifPartition) unpackLZFSE(chunk udifChunk) ([]byte, error) {
+	if err := p.account(chunk); err != nil {
+		return nil, err
+	}
+	packed := make([]byte, chunk.stored)
+	if _, err := p.source.ReadAt(packed, chunk.offset); err != nil {
+		return nil, errors.Join(ErrBadDiskImage, err)
+	}
+	out, err := lzfseDecode(packed, int(chunk.length))
+	if err != nil {
+		return nil, errors.Join(ErrBadDiskImage, err)
+	}
+	if int64(len(out)) != chunk.length {
+		return nil, fmt.Errorf("%w: a chunk unpacks to %d bytes where it states %d", ErrBadDiskImage, len(out), chunk.length)
+	}
+	return out, nil
+}
+
+func (p *udifPartition) account(chunk udifChunk) error {
+	p.worked += chunk.length
+	if p.worked > udifRereadFactor*p.size+udifRereadAllowance {
+		return fmt.Errorf("%w: the image is laid out so that the same chunks must be unpacked over and over", ErrBadDiskImage)
+	}
+	return nil
+}
+
 func (p *udifPartition) unpack(chunk udifChunk) ([]byte, error) {
+	if chunk.kind == udifChunkLZFSE {
+		return p.unpackLZFSE(chunk)
+	}
 	stored := io.NewSectionReader(p.source, chunk.offset, chunk.stored)
 	var plainReader io.Reader
 	switch chunk.kind {
@@ -193,16 +222,13 @@ func (p *udifPartition) unpack(chunk udifChunk) ([]byte, error) {
 			return nil, errors.Join(ErrBadDiskImage, err)
 		}
 		plainReader = reader
-	case udifChunkLZFSE:
-		return nil, fmt.Errorf("%w: LZFSE", ErrImageCompression)
 	case udifChunkADC:
 		return nil, fmt.Errorf("%w: ADC", ErrImageCompression)
 	default:
 		return nil, fmt.Errorf("%w: chunk type %#x", ErrImageCompression, chunk.kind)
 	}
-	p.worked += chunk.length
-	if p.worked > udifRereadFactor*p.size+udifRereadAllowance {
-		return nil, fmt.Errorf("%w: the image is laid out so that the same chunks must be unpacked over and over", ErrBadDiskImage)
+	if err := p.account(chunk); err != nil {
+		return nil, err
 	}
 	out := make([]byte, chunk.length)
 	if _, err := io.ReadFull(plainReader, out); err != nil {
