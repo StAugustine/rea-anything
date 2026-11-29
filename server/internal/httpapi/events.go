@@ -91,6 +91,9 @@ func (a *API) snapshot(ctx context.Context, id string) (statusEvent, error) {
 		return statusEvent{}, err
 	}
 	view := a.outlookOf(ctx, job, uploaded.Kind, uploaded.Size)
+	if view.Counted {
+		position = view.Position
+	}
 	return statusEvent{
 		Status: job.Status, QueuePosition: position, WaitSeconds: view.Wait, Expected: view.Expected, Ahead: view.Ahead,
 		Steps: job.Steps, SpentUSD: job.SpentUSD, Error: job.Error,
@@ -185,6 +188,8 @@ func (a *API) streamJob(w http.ResponseWriter, r *http.Request) {
 const recentRuns = 40
 
 type outlook struct {
+	Position int
+	Counted  bool
 	Wait     int
 	Expected estimate.Range
 	Ahead    []estimate.Ahead
@@ -259,6 +264,13 @@ func (a *API) outlookOf(ctx context.Context, job store.Job, kind string, size in
 		}
 		tasks = append(tasks, task)
 	}
+	queued := 0
+	for _, task := range tasks {
+		if !task.Running {
+			queued++
+		}
+	}
+	view.Position, view.Counted = queued+1, true
 	view.Wait = estimate.Wait(tasks, a.WorkerLanes, lookup)
 	view.Ahead = estimate.Listed(tasks, lookup)
 	return view

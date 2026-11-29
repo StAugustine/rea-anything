@@ -399,6 +399,9 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		file.Filename, file.ExpiresAt, keySource = uploaded.Filename, &expires, job.KeySource
 	}
 	view := a.outlookOf(r.Context(), job, uploaded.Kind, uploaded.Size)
+	if view.Counted {
+		position = view.Position
+	}
 	var app *jobAppView
 	if known, found, err := a.Store.JobApp(r.Context(), job.ID); err != nil {
 		a.Log.Printf("load job app: %v", err)
