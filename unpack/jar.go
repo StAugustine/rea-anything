@@ -51,7 +51,7 @@ func plain(value string) string {
 		return ""
 	}
 	for _, r := range value {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
 			return ""
 		}
 	}
