@@ -7,10 +7,18 @@
       "evidence": [
         {
           "detail": "format=elf, architecture=x86_64, bytes=2319424, sha256=5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening normalized_result.artifact"
         },
         {
           "detail": "format=elf64, machine=62 (amd64), type=2 type_name=executable",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies summary"
         }
       ],
@@ -25,10 +33,18 @@
       "evidence": [
         {
           "detail": "interpreter: {\"status\":\"absent\"}; dynamic: {\"status\":\"absent\"}; needed_count=0, import_count=0",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies summary.interpreter / summary.dynamic"
         },
         {
           "detail": "The ELF has no dynamic symbol table, so it exports no dynamic symbols. export_count=0",
+          "origin": {
+            "key": "inspect_native_exports",
+            "kind": "check"
+          },
           "source": "inspect_native_exports"
         }
       ],
@@ -43,10 +59,18 @@
       "evidence": [
         {
           "detail": ".note.stapsdt at offset 2310940, bytes 6236, 76 entries examined",
+          "origin": {
+            "key": "inspect_elf_notes",
+            "kind": "check"
+          },
           "source": "inspect_elf_notes tables[5]"
         },
         {
           "detail": "owner stapsdt, descriptor contains \"libc\\0lll_lock_wait_private\\08@%rdi\" and later \"libc\\0pthread_join\\08@%rdi\", \"libc\\0mutex_acquire\", \"libc\\0memory_sbrk_less\"",
+          "origin": {
+            "key": "inspect_elf_notes",
+            "kind": "check"
+          },
           "source": "inspect_elf_notes entries[6..]"
         }
       ],
@@ -61,10 +85,18 @@
       "evidence": [
         {
           "detail": "descriptor hex 6f9bc081254ee90d45dbcfa87457de2e93c456e4, typeName gnu_build_id",
+          "origin": {
+            "key": "inspect_elf_notes",
+            "kind": "check"
+          },
           "source": "inspect_elf_notes entries[1] (.note.gnu.build-id)"
         },
         {
           "detail": "descriptor hex 00000000030000000200000000000000 -> abi_tag os=linux, 3.2.0",
+          "origin": {
+            "key": "inspect_elf_notes",
+            "kind": "check"
+          },
           "source": "inspect_elf_notes entries[2] (.note.ABI-tag)"
         }
       ],
@@ -79,6 +111,10 @@
       "evidence": [
         {
           "detail": "property pie state=disabled, basis \"e_type is ET_EXEC.\", location offset 16 bytes 2",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening rows[0] (pie)"
         }
       ],
@@ -93,14 +129,26 @@
       "evidence": [
         {
           "detail": "property nx state=enabled, basis \"PT_GNU_STACK p_flags does not include PF_X.\", offset 516",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening rows[1] (nx)"
         },
         {
           "detail": "property relro state=partial, basis \"PT_GNU_RELRO is present and BIND_NOW is not set.\", offset 568 bytes 56",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening rows[2] (relro)"
         },
         {
           "detail": "property cet_ibt_shstk state=enabled, basis \"CET IBT and SHSTK GNU property word is 0x3.\", offset 648",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening rows[5] (cet)"
         }
       ],
@@ -115,10 +163,18 @@
       "evidence": [
         {
           "detail": "stripped state=enabled, basis \"Section headers are present and none has type SHT_SYMTAB.\"",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening rows[9] (stripped)"
         },
         {
           "detail": "stack_protector / fortify state=unknown because \"The dynamic symbol table is absent\"",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening rows[3],[4]"
         }
       ],
@@ -133,6 +189,10 @@
       "evidence": [
         {
           "detail": "0x55e088: \"jq - commandline JSON processor [version %s]\\n\\nUsage:\\t%s [options] <jq filter> [file...] ... https://jqlang.github.io/jq/\" (596 bytes)",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"usage\" raw_result rows (Ghidra)"
         }
       ],
@@ -147,10 +207,18 @@
       "evidence": [
         {
           "detail": "entry procedure at 0x403970, symbol source imported, external=false",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures ^(_start|entry|__libc_start_main)$"
         },
         {
           "detail": ".text 0x401300-0x55bec8 (1420232 bytes) plus __libc_freeres_fn, __libc_IO_vtables, __libc_subfreeres, .stapsdt.base sections",
+          "origin": {
+            "key": "binary_overview",
+            "kind": "check"
+          },
           "source": "binary_overview segments"
         }
       ],
@@ -165,6 +233,10 @@
       "evidence": [
         {
           "detail": "0x55eea8: \"--host=x86_64-linux-gnu --disable-docs --disable-valgrind --with-oniguruma=builtin --enable-static --enable-all-static 'CFLAGS=-O2 -pthread -fstack-protector-all' host_alias=x86_64-linux-gnu CC=x86_64-linux-gnu-gcc LDFLAGS=-s CPP=x86_64-linux-gnu-cpp\"",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"onig\" raw_result rows[0] (0x55eea8)"
         }
       ],
@@ -179,14 +251,26 @@
       "evidence": [
         {
           "detail": "0x55eea8 configure string contains \"--with-oniguruma=builtin\"",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"onig\" (0x55eea8)"
         },
         {
           "detail": "0x56ca88: \"You didn't call onig_initialize() explicitly\"; 0x56caf8: \"ONIG-MONITOR: %-4s %s at: %d [%d - %d] len: %d\\n\"",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"onig\" (0x56ca88, 0x56caf8)"
         },
         {
           "detail": "GCC: (Ubuntu ...) strings present, 3 rows",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"GCC\" row_count=3"
         }
       ],
@@ -201,10 +285,18 @@
       "evidence": [
         {
           "detail": "0x56ca88 \"You didn't call onig_initialize() explicitly\" - Oniguruma runtime message",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"onig\" normalized_result[1]"
         },
         {
           "detail": "0x55eea8 --with-oniguruma=builtin",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"onig\" normalized_result[0]"
         }
       ],
@@ -219,6 +311,10 @@
       "evidence": [
         {
           "detail": "0x55e088 usage text: \"Usage:\\t%s [options] <jq filter> [file...]\", \"--args <jq filter> [strings...]\", \"--jsonargs ... [JSON_TEXTS...]\", \"$ echo '{\\\"foo\\\": 0}' | jq .\"",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"usage\" raw_result (0x55e088)"
         }
       ],
@@ -233,14 +329,26 @@
       "evidence": [
         {
           "detail": "file_entropy 6.501; 7 high/low runs, longest high run 90112 bytes at offset 1781760 (映射到 .rodata 0x55e000-0x607c7c 区间内)",
+          "origin": {
+            "key": "inspect_byte_entropy",
+            "kind": "check"
+          },
           "source": "inspect_byte_entropy summary.top_runs"
         },
         {
           "detail": "procedure_count 1670, string_count 2779 for 2319424 bytes",
+          "origin": {
+            "key": "binary_overview",
+            "kind": "check"
+          },
           "source": "binary_overview normalized_result"
         },
         {
           "detail": "section names .rodata/.data/.bss/.text 完整保留，无加壳段名",
+          "origin": {
+            "key": "binary_overview",
+            "kind": "check"
+          },
           "source": "binary_overview segments"
         }
       ],
@@ -255,10 +363,18 @@
       "evidence": [
         {
           "detail": "needed_count=0 / import_count=0 / interpreter absent: 全部平台交互由静态编入的 glibc 内部发起",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies summary"
         },
         {
           "detail": "SystemTap 探针覆盖 libc 的 memory_malloc/sbrk、rwlock、setjmp、map_start/unmap_start、reloc_* 等，说明链接进来的 libc 具备文件、内存映射、线程与动态映射能力",
+          "origin": {
+            "key": "inspect_elf_notes",
+            "kind": "check"
+          },
           "source": "inspect_elf_notes .note.stapsdt 条目 (entries[36], [65], [71], [74])"
         }
       ],

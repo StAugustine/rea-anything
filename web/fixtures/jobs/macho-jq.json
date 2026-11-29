@@ -7,10 +7,18 @@
       "evidence": [
         {
           "detail": "偏移 16384，851328 字节，未分析",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "universal header: x86_64"
         },
         {
           "detail": "偏移 868352，807984 字节，已选中，后面的分析都针对它",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "universal header: arm64"
         }
       ],
@@ -25,10 +33,18 @@
       "evidence": [
         {
           "detail": "format=mach-o, architecture=arm64, machine=16777228, bits=64, byte_order=little, bytes=807984；SHA-256 0bbe619e...62e8a",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening: format/architecture 行"
         },
         {
           "detail": "build_info=null，auditable_metadata=null，无 Go build-info 也无 .dep-v0 段，即没有 Go/Rust 编译证据",
+          "origin": {
+            "key": "inspect_go_binary",
+            "kind": "check"
+          },
           "source": "inspect_go_binary / inspect_rust_binary 摘要"
         }
       ],
@@ -43,6 +59,10 @@
       "evidence": [
         {
           "detail": "offset 24 的 4 字节 flags：MH_PIE 置位（enabled），MH_ALLOW_STACK_EXECUTION 与 MH_NO_HEAP_EXECUTION 均为 clear",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening: pie / allow_stack_execution / no_heap_execution"
         }
       ],
@@ -57,6 +77,10 @@
       "evidence": [
         {
           "detail": "Undefined symbol ___stack_chk_fail 位于文件偏移 800503（17 字节），state=enabled；restrict_segment 为 disabled，无 __RESTRICT 段",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening: stack_protector 行"
         }
       ],
@@ -71,6 +95,10 @@
       "evidence": [
         {
           "detail": "code_signature_present=enabled，basis 明确注明『This is presence, not validity』；hardened_runtime=unknown，next_probe=inspect_signature（本环境未提供该工具）",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening: code_signature_present / hardened_runtime 行"
         }
       ],
@@ -85,10 +113,18 @@
       "evidence": [
         {
           "detail": "block_size=4096，file_entropy=6.0003，198 块、4 段连片；最高熵段 offset 802816 长度 5168（位于文件末尾）",
+          "origin": {
+            "key": "inspect_byte_entropy",
+            "kind": "check"
+          },
           "source": "inspect_byte_entropy: summary"
         },
         {
           "detail": "No LC_ENCRYPTION_INFO command is present（encrypted=disabled）",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening: encrypted 行"
         }
       ],
@@ -103,10 +139,18 @@
       "evidence": [
         {
           "detail": "command=LC_LOAD_DYLIB, install_name=/usr/lib/libSystem.B.dylib, weak=false, reexport=false, rpaths=[]；候选路径判定为 outside-target（由 dyld shared cache 提供）",
+          "origin": {
+            "key": "trace_dylib_resolution",
+            "kind": "check"
+          },
           "source": "trace_dylib_resolution: edges[0]"
         },
         {
           "detail": "count=0，classes=[]，未发现 Objective-C 类标签",
+          "origin": {
+            "key": "get_objc_classes",
+            "kind": "check"
+          },
           "source": "get_objc_classes: count"
         }
       ],
@@ -121,6 +165,10 @@
       "evidence": [
         {
           "detail": "image_base=0x100000000，segment_count=16，__text 起止 0x100001014–0x100060e54，__const 0x100068100–0x1000b3818；procedure_count=1701，string_count=2054",
+          "origin": {
+            "key": "binary_overview",
+            "kind": "check"
+          },
           "source": "binary_overview: segments / procedure_count / string_count"
         }
       ],
@@ -135,10 +183,18 @@
       "evidence": [
         {
           "detail": "字符串地址 0x100061a3f 内容：\"jq - commandline JSON processor [version %s]\\n\\nUsage:\\t%s [options] <jq filter> [file...]...jq is a tool for processing JSON inputs...see the jq(1) manpage (\\\"man jq\\\") and/or https://jqlang.github.io/jq/\"，唯一引用点为 0x100002904（位于 FUN_1000028b0，0x1000028b0–0x100002963，180 字节，帮助文本打印函数）",
+          "origin": {
+            "key": "trace_feature",
+            "kind": "check"
+          },
           "source": "trace_feature(\"usage\") -> matches[0] @0x100061a3f"
         },
         {
           "detail": "字符串 0x10006693b = \"jq/main\"，地址 0x1000671dd = \"jq: error: library should only have function definitions, not a main expression\"，前缀 jq: 与 jv_/jvp_ 内部符号一致",
+          "origin": {
+            "key": "trace_feature",
+            "kind": "check"
+          },
           "source": "trace_feature(\"main\") -> matches"
         }
       ],
@@ -153,10 +209,18 @@
       "evidence": [
         {
           "detail": "0x100061cc4 处 2371 字节字符串列出全部选项：-n/-R/-s/-c/-r/-j/-a/-S/-C/-M、--tab/--indent n、--unbuffered/--stream/--stream-errors/--seq、-f/--from-file、-L directory、--arg/--argjson/--slurpfile/--rawfile、--args/--jsonargs、-e/--exit-status、-V/--version、--build-configuration、-h/--help、--",
+          "origin": {
+            "key": "trace_feature",
+            "kind": "check"
+          },
           "source": "trace_feature(\"main\") -> match @0x100061cc4"
         },
         {
           "detail": "同一函数 FUN_1000028b0 同时引用 usage（0x100002904 处 adrp/add）与选项清单（0x10000291c），两段文本都是该函数的参数",
+          "origin": {
+            "key": "trace_feature",
+            "kind": "check"
+          },
           "source": "trace_feature references -> containing_procedure 0x1000028b0"
         }
       ],
@@ -171,10 +235,18 @@
       "evidence": [
         {
           "detail": "-f, --from-file file 从文件加载过滤器；--slurpfile name file 把文件内容作为 JSON 数组读入；--rawfile name file 把文件整体作为字符串读入；-L directory 从目录搜索 jq 模块；用法行 <jq filter> [file...] 也接受文件作为输入",
+          "origin": {
+            "key": "trace_feature",
+            "kind": "check"
+          },
           "source": "trace_feature(\"main\") -> match @0x100061cc4（选项文本）"
         },
         {
           "detail": "正则 (LaunchAgent|Keychain|/Library/|password|certificate) 在字符串清单中无任何匹配，/etc、~/ 亦未出现",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings regex（Ghidra provider）：normalized_result 为空数组"
         }
       ],
@@ -189,10 +261,18 @@
       "evidence": [
         {
           "detail": "___stack_chk_fail 是唯一被单独标出的加固相关导入；libSystem 提供其余运行时接口（数值、正则、信号等），__stubs 仅 1500 字节，说明外部导入数量很少",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening（stack_protector 行）+ binary_overview（__stubs 0x100060e54–0x100061430）"
         },
         {
           "detail": "数值运算路径通过导入的 _remainder 实现：thunk 0x1000612c8 -> EXTERNAL:0x60（/usr/lib/libSystem.B.dylib::_remainder），调用者包括 FUN_100005be8、FUN_100006bc0，另有错误串 \"cannot be divided (remainder)\" 于 FUN_100003c54",
+          "origin": {
+            "key": "trace_feature",
+            "kind": "check"
+          },
           "source": "trace_feature(\"main\") -> matches/references"
         }
       ],
@@ -207,10 +287,18 @@
       "evidence": [
         {
           "detail": "仅一条 LC_LOAD_DYLIB（libSystem），无 CFNetwork/Network.framework 等网络库；rpaths 为空",
+          "origin": {
+            "key": "trace_dylib_resolution",
+            "kind": "check"
+          },
           "source": "trace_dylib_resolution -> edges"
         },
         {
           "detail": "在 Ghidra 字符串清单中无任何匹配；唯一 URL 是帮助文本里的 https://jqlang.github.io/jq/ 文档链接，属说明文字",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings regex (socket|getaddrinfo|curl|certificate)"
         }
       ],

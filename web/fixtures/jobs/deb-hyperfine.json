@@ -7,6 +7,10 @@
       "evidence": [
         {
           "detail": "Package: hyperfine; Version: 2.0.0",
+          "origin": {
+            "key": "control/control",
+            "kind": "file"
+          },
           "source": "control/control"
         }
       ],
@@ -21,6 +25,10 @@
       "evidence": [
         {
           "detail": "包的元数据里没有声明安装前后或卸载前后运行的脚本",
+          "origin": {
+            "key": "control/control",
+            "kind": "file"
+          },
           "source": "control/control"
         }
       ],
@@ -35,6 +43,10 @@
       "evidence": [
         {
           "detail": "得分 98：type elf；+21 size；-3 nested in folders",
+          "origin": {
+            "key": "data/usr/bin/hyperfine",
+            "kind": "file"
+          },
           "source": "data/usr/bin/hyperfine"
         }
       ],
@@ -49,10 +61,18 @@
       "evidence": [
         {
           "detail": "e_type is ET_DYN and DF_1_PIE is set; PT_INTERP = /lib64/ld-linux-x86-64.so.2 at offset 624.",
+          "origin": {
+            "key": "主程序",
+            "kind": "file"
+          },
           "source": "/tmp/prepared/sample (ELF header, offset 1391408)"
         },
         {
           "detail": "architecture=amd64, bits=64, type_name=shared, interpreter present, 5 DT_NEEDED, 124 imports.",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies summary"
         }
       ],
@@ -67,6 +87,10 @@
       "evidence": [
         {
           "detail": "rustc_commit evidence_kind=inferred, hashes_count=1; auditable_metadata=null, 无 .dep-v0 段.",
+          "origin": {
+            "key": "inspect_rust_binary",
+            "kind": "check"
+          },
           "source": "inspect_rust_binary summary"
         }
       ],
@@ -81,10 +105,18 @@
       "evidence": [
         {
           "detail": "pie=enabled (ET_DYN+DF_1_PIE); nx=enabled (PT_GNU_STACK offset 516); relro=enabled (PT_GNU_RELRO offset 568, BIND_NOW); rpath/runpath disabled; cet_ibt_shstk=disabled.",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening rows"
         },
         {
           "detail": "state=unknown: 无 __stack_chk_fail 动态符号，不能据此断定未启用栈保护。",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening stack_protector row"
         }
       ],
@@ -99,14 +131,26 @@
       "evidence": [
         {
           "detail": "Section headers are present and none has type SHT_SYMTAB.",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening stripped row"
         },
         {
           "detail": "examined_entries=129, exports=3.",
+          "origin": {
+            "key": "inspect_native_exports",
+            "kind": "check"
+          },
           "source": "inspect_native_exports summary"
         },
         {
           "detail": "build-id 7ad52c7a1f0d33d5b0a474af34ce374cd7d24993, ABI-tag linux 2.6.32.",
+          "origin": {
+            "key": "inspect_elf_notes",
+            "kind": "check"
+          },
           "source": "inspect_elf_notes .note.gnu.build-id"
         }
       ],
@@ -121,10 +165,18 @@
       "evidence": [
         {
           "detail": "5 个 DT_NEEDED：libgcc_s、librt、libpthread、libdl、libc；无 SONAME、无 RPATH/RUNPATH。",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies needed[]"
         },
         {
           "detail": "GLIBC_2.18 / GCC_4.2.0。",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies derived_version_maxima"
         }
       ],
@@ -139,10 +191,18 @@
       "evidence": [
         {
           "detail": "chroot(idx21), setgroups(52), setsid(53), setgid(97), setuid(115), posix_spawnp(79), execvp(105), fork(124), wait4(94), socketpair(71), syscall(65), pipe2(107).",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies imports[]"
         },
         {
           "detail": "另有 posix_spawnattr_*/posix_spawn_file_actions_* 全套初始化接口与 pidfd_spawnp（weak），为 Rust std::process 的典型依赖。",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies imports[]"
         }
       ],
@@ -157,10 +217,18 @@
       "evidence": [
         {
           "detail": "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/clap_builder-4.6.7/src/output/usage.rs",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 0x214baf"
         },
         {
           "detail": "anyhow-1.0.104/src/{fmt,error}.rs；once_cell-1.21.4/src/lib.rs；rand-0.10.3/src/rngs/thread.rs",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 0x214414 / 0x215cd4 / 0x2162be"
         }
       ],
@@ -175,10 +243,18 @@
       "evidence": [
         {
           "detail": "setgroups→setgid(+0x38/0x3c)→setuid(+0x30/0x34)→chroot(+0xa0)→chdir(+0x90)→setpgid(+0x40)→setsid(+0xc2)→signal(0xd,0)→遍历 pre_exec 闭包→execvp(+0x80,+0x8)。",
+          "origin": {
+            "key": "0x20b4c0",
+            "kind": "function"
+          },
           "source": "procedure_pseudo_code 0x20b4c0"
         },
         {
           "detail": "唯一调用者为 0x208440（子进程 spawn 包装层）。",
+          "origin": {
+            "key": "0x20b4c0",
+            "kind": "function"
+          },
           "source": "procedure_callers 0x20b4c0"
         }
       ],
@@ -193,6 +269,10 @@
       "evidence": [
         {
           "detail": "iVar5 = setuid(__uid); if (iVar5 == -1) goto ... 之后才 chroot(*(char**)(param_1+0xa0))，且 chroot 失败同样进入错误路径。",
+          "origin": {
+            "key": "0x20b4c0",
+            "kind": "function"
+          },
           "source": "procedure_pseudo_code 0x20b4c0"
         }
       ],
@@ -207,10 +287,18 @@
       "evidence": [
         {
           "detail": "124 个导入中无 socket/connect/bind/getaddrinfo；仅 socketpair(71)、sendmsg(23)、recvmsg(84)。",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies imports[]"
         },
         {
           "detail": "row_count=0。",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings '://'"
         }
       ],
@@ -225,10 +313,18 @@
       "evidence": [
         {
           "detail": "仅 libgcc_s/librt/libpthread/libdl/libc；getrandom 以 weak、unversioned 形式导入。",
+          "origin": {
+            "key": "inspect_elf_dependencies",
+            "kind": "check"
+          },
           "source": "inspect_elf_dependencies needed[]/imports[]"
         },
         {
           "detail": "rand-0.10.3/src/rngs/thread.rs",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings rand"
         }
       ],
@@ -243,10 +339,18 @@
       "evidence": [
         {
           "detail": "file_entropy=6.3543，block_size=4096，342 块，仅两段 8 KB 高熵区间。",
+          "origin": {
+            "key": "inspect_byte_entropy",
+            "kind": "check"
+          },
           "source": "inspect_byte_entropy summary"
         },
         {
           "detail": "procedure_count=1332, string_count=705, .text 0x10ad50-0x20f61f。",
+          "origin": {
+            "key": "binary_overview",
+            "kind": "check"
+          },
           "source": "binary_overview"
         }
       ],
@@ -261,6 +365,10 @@
       "evidence": [
         {
           "detail": "offset 1175552 length 8192 high；offset 1220608 length 8192 high。",
+          "origin": {
+            "key": "inspect_byte_entropy",
+            "kind": "check"
+          },
           "source": "inspect_byte_entropy top_runs"
         }
       ],
@@ -275,10 +383,18 @@
       "evidence": [
         {
           "detail": "__libc_start_main 的 main 参数为 LAB_0016aae0。",
+          "origin": {
+            "key": "0x114ad0",
+            "kind": "function"
+          },
           "source": "analyze_function 0x114ad0"
         },
         {
           "detail": "两次调用均报 procedure_not_found：该地址没有 Ghidra 函数。",
+          "origin": {
+            "key": "0x16aae0",
+            "kind": "function"
+          },
           "source": "analyze_function 0x16aae0 / procedure_pseudo_code 0x16aae0"
         }
       ],

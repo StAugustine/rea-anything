@@ -7,6 +7,10 @@
       "evidence": [
         {
           "detail": "package=\"org.woheller69.level\" versionName=\"3.5\" versionCode=\"35\" minSdk 15 targetSdk 35",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -21,6 +25,10 @@
       "evidence": [
         {
           "detail": "uses-permission: android.permission.WAKE_LOCK; org.woheller69.level.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -35,6 +43,10 @@
       "evidence": [
         {
           "detail": "Level exported=true 含 MAIN/LAUNCHER intent-filter；SettingsActivity 无 exported 属性；androidx.startup.InitializationProvider exported=false",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -49,10 +61,18 @@
       "evidence": [
         {
           "detail": "new SoundPool.Builder().setMaxStreams(1)...; bipSoundID = soundPool.load(this, R.raw.bip, 1); bipRate = getResources().getInteger(R.integer.bip_rate)",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onCreate"
         },
         {
           "detail": "字段 soundEnabled、lastBip、bipRate、soundPool、bipSoundID",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level"
         }
       ],
@@ -67,6 +87,10 @@
       "evidence": [
         {
           "detail": "字段 sensorManager、sensor、MAG/LOC/R/I/outR float[]，方法 getRequiredSensors()、onSensorChanged(SensorEvent)、isSupported()",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider"
         }
       ],
@@ -81,10 +105,18 @@
       "evidence": [
         {
           "detail": "return Collections.singletonList(1);",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider#getRequiredSensors"
         },
         {
           "detail": "SensorManager.getRotationMatrix(this.R, this.I, sensorEvent.values, this.MAG)",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider#onSensorChanged"
         }
       ],
@@ -99,10 +131,18 @@
       "evidence": [
         {
           "detail": "preferences.getFloat(\"pitch.\" + orientation.toString(), 0.0f) 等三组键",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider#startListening"
         },
         {
           "detail": "this.activity.getPreferences(0).edit().putFloat(\"pitch.\"...).putFloat(\"roll.\"...).putFloat(\"balance.\"...).commit()",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider#onSensorChanged"
         }
       ],
@@ -117,10 +157,18 @@
       "evidence": [
         {
           "detail": "if (soundEnabled && orientation.isLevel(...)) { soundPool.play(bipSoundID, streamVolume, ...); }",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onOrientationChanged"
         },
         {
           "detail": "lastBip 与 bipRate 控制间隔",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level"
         }
       ],
@@ -135,10 +183,18 @@
       "evidence": [
         {
           "detail": "SurfaceHolder 回调 surfaceCreated/surfaceChanged/surfaceDestroyed、onTouch、字段 painter: LevelPainter",
+          "origin": {
+            "key": "org.woheller69.level.view.LevelView",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.view.LevelView"
         },
         {
           "detail": "addPreferencesFromResource(R.xml.preferences)；PREF_DISPLAY_TYPE 与 PREF_VISCOSITY 为 ListPreference",
+          "origin": {
+            "key": "org.woheller69.level.SettingsFragment",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.SettingsFragment#onCreatePreferences"
         }
       ],
@@ -153,10 +209,18 @@
       "evidence": [
         {
           "detail": "uses-permission 仅有 WAKE_LOCK 与 DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         },
         {
           "detail": "仅 Level/LevelApp/Settings*/orientation/painter/view/util 共 25 个自有类，无网络库引用",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "org.woheller69.level 包类清单"
         }
       ],
@@ -171,10 +235,18 @@
       "evidence": [
         {
           "detail": "FreeDroidWarn.showWarningOnUpgrade(this, 35)",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onCreate"
         },
         {
           "detail": "org.woheller69.freeDroidWarn.FreeDroidWarn、R$string；其余为 androidx 与 Android 平台类",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "类清单"
         }
       ],
@@ -189,6 +261,10 @@
       "evidence": [
         {
           "detail": "menu_about: startActivity(new Intent(\"android.intent.action.VIEW\", Uri.parse(\"https://github.com/woheller69/level\")))",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onOptionsItemSelected"
         }
       ],
@@ -203,10 +279,18 @@
       "evidence": [
         {
           "detail": "defaultSharedPreferences.getInt(\"pref_rulercal\", 100)、getInt(\"pref_rulercoarsecal\", 2000)；SeekBar 回调 putInt(...).apply()",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onOptionsItemSelected"
         },
         {
           "detail": "getResources().getDisplayMetrics().ydpi / 25.4f 结合滑块偏移计算",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#getDpmmCal"
         }
       ],
@@ -221,10 +305,18 @@
       "evidence": [
         {
           "detail": "getWindow().addFlags(128); 未出现 newWakeLock/acquire",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onCreate"
         },
         {
           "detail": "android.permission.WAKE_LOCK 被声明",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -239,10 +331,18 @@
       "evidence": [
         {
           "detail": "provider = OrientationProvider.getInstance(this); provider.startListening(this)",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onResume"
         },
         {
           "detail": "showRuler(false); if (provider.isListening()) provider.stopListening()",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onPause"
         }
       ],
@@ -257,10 +357,18 @@
       "evidence": [
         {
           "detail": "getResources().getDisplayMetrics().ydpi",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#getDpmmCal"
         },
         {
           "detail": "无 READ_PHONE_STATE、ACCESS_FINE_LOCATION 等权限",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -275,10 +383,18 @@
       "evidence": [
         {
           "detail": "if (i > defaultSharedPreferences.getInt(\"versionCodeWarn\", 0)) { AlertDialog.Builder ... }",
+          "origin": {
+            "key": "org.woheller69.freeDroidWarn.FreeDroidWarn",
+            "kind": "class"
+          },
           "source": "org.woheller69.freeDroidWarn.FreeDroidWarn#showWarningOnUpgrade"
         },
         {
           "detail": "FreeDroidWarn.showWarningOnUpgrade(this, 35)",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onCreate"
         }
       ],
@@ -293,14 +409,26 @@
       "evidence": [
         {
           "detail": "PreferenceHelper.initPrefs(this)",
+          "origin": {
+            "key": "org.woheller69.level.LevelApp",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.LevelApp#onCreate"
         },
         {
           "detail": "静态单例 provider",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider#getInstance"
         },
         {
           "detail": "Lcd 字体来自 assets/fonts/lcd.ttf，SurfaceHolder+Handler 渲染循环",
+          "origin": {
+            "key": "org.woheller69.level.painter.LevelPainter",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.painter.LevelPainter"
         }
       ],
@@ -315,10 +443,18 @@
       "evidence": [
         {
           "detail": "getRotationMatrix(this.R, this.I, sensorEvent.values, this.MAG)；MAG 无赋值处",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider#onSensorChanged"
         },
         {
           "detail": "只 registerListener 一次，sensor 来自 getRequiredSensors() 的类型 1",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider#startListening"
         }
       ],
@@ -333,6 +469,10 @@
       "evidence": [
         {
           "detail": "package=org.woheller69.level, versionName=3.5, versionCode=35, minSdk=15, targetSdk=35",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -347,6 +487,10 @@
       "evidence": [
         {
           "detail": "uses-permission: WAKE_LOCK, org.woheller69.level.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -361,6 +505,10 @@
       "evidence": [
         {
           "detail": "activity Level: exported=true, action android.intent.action.MAIN, category LAUNCHER; activity SettingsActivity: exported=false; provider InitializationProvider: exported=false",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -375,10 +523,18 @@
       "evidence": [
         {
           "detail": "private List getRequiredSensors() { return Collections.singletonList(1); }",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider.getRequiredSensors()"
         },
         {
           "detail": "onSensorChanged 调用 SensorManager.getRotationMatrix(this.R, this.I, sensorEvent.values, this.MAG) 后 getOrientation 得到 pitch/roll/balance",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider.onSensorChanged(SensorEvent)"
         }
       ],
@@ -393,10 +549,18 @@
       "evidence": [
         {
           "detail": "calibrating 分支：activity.getPreferences(0).edit().putFloat(\"pitch.\"+orientation, ...).putFloat(\"roll.\" ...).putFloat(\"balance.\" ...).commit()",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider.onSensorChanged(SensorEvent)"
         },
         {
           "detail": "initPrefs: PreferenceManager.getDefaultSharedPreferences(context)",
+          "origin": {
+            "key": "org.woheller69.level.util.PreferenceHelper",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.util.PreferenceHelper.initPrefs(Context)"
         }
       ],
@@ -411,10 +575,18 @@
       "evidence": [
         {
           "detail": "menu_about 分支：startActivity(new Intent(\"android.intent.action.VIEW\", Uri.parse(\"https://github.com/woheller69/level\")))",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level.onOptionsItemSelected(MenuItem)"
         },
         {
           "detail": "uses-permission 中没有 INTERNET",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -429,10 +601,18 @@
       "evidence": [
         {
           "detail": "onCreate 末尾调用 FreeDroidWarn.showWarningOnUpgrade(this, 35)",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level.onCreate(Bundle)"
         },
         {
           "detail": "升级后弹 AlertDialog，含 dialog_Warning 文本与“更多信息/解决方案”按钮；负向按钮 lambda 打开 https://keepandroidopen.org",
+          "origin": {
+            "key": "org.woheller69.freeDroidWarn.FreeDroidWarn",
+            "kind": "class"
+          },
           "source": "org.woheller69.freeDroidWarn.FreeDroidWarn.showWarningOnUpgrade(Context, int)"
         }
       ],
@@ -447,6 +627,10 @@
       "evidence": [
         {
           "detail": "libraries collection 返回 items=[]、selected_libraries=0，native_inventory 覆盖 1 个 dex 条目（1988 个类）；即 APK 里没有 .so",
+          "origin": {
+            "key": "inspect_android_jni_bindings",
+            "kind": "check"
+          },
           "source": "inspect_android_jni_bindings(libraries)"
         }
       ],
@@ -461,10 +645,18 @@
       "evidence": [
         {
           "detail": "getWindow().addFlags(128) 即 FLAG_KEEP_SCREEN_ON；主界面常亮以保证测量时屏幕不熄",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level.onCreate(Bundle)"
         },
         {
           "detail": "类清单/代码中未找到 android.os.PowerManager 的引用（trace 查询该外部类返回 not found），因此 WAKE_LOCK 权限看起来没有对应实现",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml / org.woheller69.level.*"
         }
       ],
@@ -479,10 +671,18 @@
       "evidence": [
         {
           "detail": "updatePhysics 用 timeDiff 与 speedX/speedY 做位置积分，并在 levelWidth/levelMaxDimension 边界处把气泡夹回边界，viscosityValue 控制阻尼",
+          "origin": {
+            "key": "org.woheller69.level.painter.LevelPainter",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.painter.LevelPainter.updatePhysics()"
         },
         {
           "detail": "LevelPainter 在独立渲染线程中运行（run/doDraw/setSurfaceSize/pause），持有 SurfaceHolder",
+          "origin": {
+            "key": "org.woheller69.level.painter.LevelPainter",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.painter.LevelPainter 类结构"
         }
       ],
@@ -497,10 +697,18 @@
       "evidence": [
         {
           "detail": "onCreate: soundPool.load(this, R.raw.bip, 1)、bipRate = getResources().getInteger(R.integer.bip_rate)",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level.onCreate(Bundle)"
         },
         {
           "detail": "类字段 lastBip / soundEnabled / soundPool / bipSoundID",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level 字段"
         }
       ],
@@ -515,10 +723,18 @@
       "evidence": [
         {
           "detail": "getDpmmCal: 用 getResources().getDisplayMetrics().ydpi / 25.4 换算每毫米像素，再用两个 VerticalSeekBar 的进度做线性修正",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level.getDpmmCal(int, int)"
         },
         {
           "detail": "RulerView 绘制 drawLeftCm / drawRightIn，字段 dpmm、dpfi、heightmm，setCalib(double,double)",
+          "origin": {
+            "key": "org.woheller69.level.view.RulerView",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.view.RulerView"
         }
       ],
@@ -533,10 +749,18 @@
       "evidence": [
         {
           "detail": "addPreferencesFromResource(R.xml.preferences)，并对 PREF_DISPLAY_TYPE 与 PREF_VISCOSITY 两个 ListPreference 设置 SummaryProvider",
+          "origin": {
+            "key": "org.woheller69.level.SettingsFragment",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.SettingsFragment.onCreatePreferences(Bundle, String)"
         },
         {
           "detail": "PREF_DISPLAY_TYPE / PREF_DISPLAY_TYPE_ANGLE / PREF_DISPLAY_TYPE_INCLINATION / PREF_ENABLE_SOUND / PREF_LOCK_ORIENTATION / PREF_SHOW_ANGLE / PREF_VISCOSITY(_LOW/_MEDIUM/_HIGH)",
+          "origin": {
+            "key": "org.woheller69.level.util.PrefKeys",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.util.PrefKeys"
         }
       ],
@@ -551,10 +775,18 @@
       "evidence": [
         {
           "detail": "1092 个类中应用自有命名空间只有 org.woheller69.level.* 与 org.woheller69.freeDroidWarn.FreeDroidWarn，其余为 androidx.*、kotlin.*、kotlinx.coroutines.*",
+          "origin": {
+            "key": "search_android_classes",
+            "kind": "check"
+          },
           "source": "search_android_classes(query=\"\")"
         },
         {
           "detail": "没有任何广告/统计 SDK 命名空间，manifest 无对应 provider 或 meta-data",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml 组件列表"
         }
       ],
@@ -569,14 +801,26 @@
       "evidence": [
         {
           "detail": "saveCalibration() { this.calibrating = true; }",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider.saveCalibration()"
         },
         {
           "detail": "onSensorChanged 中 calibrating 为 true 时把当前 pitch/roll/balance 按方向写入 SharedPreferences 并回调 listener.onCalibrationSaved(commit 结果)，随后把三个值清零",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider.onSensorChanged(SensorEvent)"
         },
         {
           "detail": "startListening 从 prefs 读回每个 Orientation 的 pitch./roll./balance. 偏移；resetCalibration 负责清除",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider.startListening(OrientationListener)"
         }
       ],
@@ -591,10 +835,18 @@
       "evidence": [
         {
           "detail": "pitch 在 -45°~-135° 判为 TOP，45°~135° 判为 BOTTOM；否则按 roll >45° 为 RIGHT、<-45° 为 LEFT、其余 LANDING",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider.onSensorChanged(SensorEvent)"
         },
         {
           "detail": "displayOrientation 取屏幕旋转角，用 remapCoordinateSystem 做不同轴向的重映射（ROTATION_90/180/270）",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider.onSensorChanged / <init>"
         }
       ],
@@ -609,10 +861,18 @@
       "evidence": [
         {
           "detail": "balance = toDegrees(asin(outR[8] / sqrt(outR[8]^2 + outR[9]^2)))，只用旋转矩阵里的重力分量",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider.onSensorChanged(SensorEvent)"
         },
         {
           "detail": "MAG 字段在 <init>/getInstance/startListening/onSensorChanged 中只被读取为 getRotationMatrix 的参数，未见赋值",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider 类字段与已读方法"
         }
       ],
@@ -627,10 +887,18 @@
       "evidence": [
         {
           "detail": "package com.wquguru.cicada, versionName 1.10.1, versionCode 11001, minSdk 29, targetSdk 36",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         },
         {
           "detail": "864 个顶层类，自有代码位于 cicada 与 com.wquguru.cicada 两个包",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "jadx class inventory"
         }
       ],
@@ -645,6 +913,10 @@
       "evidence": [
         {
           "detail": "RECORD_AUDIO, FOREGROUND_SERVICE_MICROPHONE, FOREGROUND_SERVICE_MEDIA_PROJECTION, SYSTEM_ALERT_WINDOW, RECEIVE_BOOT_COMPLETED, INTERNET",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml uses-permission"
         }
       ],
@@ -659,10 +931,18 @@
       "evidence": [
         {
           "detail": "exported=true，intent-filter action SEND，mimeType audio/* 与 video/*",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml activity com.wquguru.cicada.ImportActivity"
         },
         {
           "detail": "exported=true，MAIN/LAUNCHER",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml activity com.wquguru.cicada.MainActivity"
         }
       ],
@@ -677,10 +957,18 @@
       "evidence": [
         {
           "detail": "LING base https://api.ant-ling.com/v1/ site https://chat.ant-ling.com/platform/api；OPENROUTER https://openrouter.ai/api/v1/；ZENMUX https://zenmux.ai/api/v1/",
+          "origin": {
+            "key": "cicada.Providers",
+            "kind": "class"
+          },
           "source": "cicada.Providers.<clinit>"
         },
         {
           "detail": "Provider 持有 id/name/base/site 与 text/hear/voice 模型列表，CUSTOM 名为「其他（兼容 OpenAI）」",
+          "origin": {
+            "key": "cicada.Provider",
+            "kind": "class"
+          },
           "source": "cicada.Provider"
         }
       ],

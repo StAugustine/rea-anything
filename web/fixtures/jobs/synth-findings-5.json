@@ -7,6 +7,10 @@
       "evidence": [
         {
           "detail": "package=\"org.woheller69.level\" versionName=\"3.5\" versionCode=\"35\" minSdk 15 targetSdk 35",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -21,6 +25,10 @@
       "evidence": [
         {
           "detail": "uses-permission: android.permission.WAKE_LOCK; org.woheller69.level.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -35,6 +43,10 @@
       "evidence": [
         {
           "detail": "Level exported=true 含 MAIN/LAUNCHER intent-filter；SettingsActivity 无 exported 属性；androidx.startup.InitializationProvider exported=false",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -49,10 +61,18 @@
       "evidence": [
         {
           "detail": "new SoundPool.Builder().setMaxStreams(1)...; bipSoundID = soundPool.load(this, R.raw.bip, 1); bipRate = getResources().getInteger(R.integer.bip_rate)",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level#onCreate"
         },
         {
           "detail": "字段 soundEnabled、lastBip、bipRate、soundPool、bipSoundID",
+          "origin": {
+            "key": "org.woheller69.level.Level",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.Level"
         }
       ],
@@ -67,6 +87,10 @@
       "evidence": [
         {
           "detail": "字段 sensorManager、sensor、MAG/LOC/R/I/outR float[]，方法 getRequiredSensors()、onSensorChanged(SensorEvent)、isSupported()",
+          "origin": {
+            "key": "org.woheller69.level.orientation.OrientationProvider",
+            "kind": "class"
+          },
           "source": "org.woheller69.level.orientation.OrientationProvider"
         }
       ],

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"mime/multipart"
@@ -718,6 +719,73 @@ func TestEvidenceOriginReachesOwnerAndPublicViewsAndOldRowsStayValid(t *testing.
 		}
 		if view.Findings[1].Evidence[0].Origin != nil || strings.Count(string(data), `"origin"`) != 1 {
 			t.Errorf("%s: a row stored without an origin must not gain one: %s", name, data)
+		}
+	}
+}
+
+func keyPaths(prefix string, value any, into map[string]bool) {
+	switch typed := value.(type) {
+	case map[string]any:
+		for key, inner := range typed {
+			path := prefix + "." + key
+			into[path] = true
+			keyPaths(path, inner, into)
+		}
+	case []any:
+		for _, inner := range typed {
+			keyPaths(prefix+"[]", inner, into)
+		}
+	}
+}
+
+func TestInterfaceFixtureHasTheShapeTheAPIServes(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "fixtures", "jobs", "apk-level.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixtureJob struct {
+		Report   string          `json:"report"`
+		Overview json.RawMessage `json:"overview"`
+		Findings []store.Finding `json:"findings"`
+	}
+	var fixtureShape any
+	if err := errors.Join(json.Unmarshal(data, &fixtureJob), json.Unmarshal(data, &fixtureShape)); err != nil {
+		t.Fatal(err)
+	}
+
+	f := newFixture(t)
+	created := f.upload(t, "")
+	ctx := context.Background()
+	if _, err := f.api.Store.ClaimNextJob(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range fixtureJob.Findings {
+		if _, err := f.api.Store.AddFinding(ctx, created.JobID, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.api.Store.SetOverview(ctx, created.JobID, string(fixtureJob.Overview)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.FinishJob(ctx, created.JobID, store.Result{Status: store.StatusCompleted, Report: fixtureJob.Report, SpentUSD: 0.01, Steps: 3}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	resp, served := f.do(t, http.MethodGet, "/api/jobs/"+created.JobID, created.OwnerToken, "", nil)
+	var servedShape any
+	if err := json.Unmarshal(served, &servedShape); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d %s %v", resp.StatusCode, served, err)
+	}
+	want, got := map[string]bool{}, map[string]bool{}
+	keyPaths("job", fixtureShape, want)
+	keyPaths("job", servedShape, got)
+	for path := range want {
+		if !got[path] {
+			t.Errorf("the fixture has %s, the api does not serve it", path)
+		}
+	}
+	for path := range got {
+		if !want[path] {
+			t.Errorf("the api serves %s, the fixture lacks it", path)
 		}
 	}
 }

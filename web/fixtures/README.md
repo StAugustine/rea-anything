@@ -11,6 +11,8 @@
 
 提交前对本目录跑 gitleaks，并核对 `tools/derive planted-asar -values` 列出的假密钥一个都不在里面。
 
+出处（每条证据的 `origin`）是后来补的：夹具导出时后端还没有这个字段，其中几个任务也已经不在库里。`go run ./cmd/fixtureorigins ../web/fixtures/jobs`（在 `server/` 下）用后端同一个归一函数给每个文件补上或重算，只增改 `origin`，别的不动。归一规则改了之后要重跑它，再跑 `pnpm --dir web fixtures`；后端的测试会核对夹具里的出处与规则一致。
+
 ## 现有夹具
 
 | 文件 | 样本 | 结果 |

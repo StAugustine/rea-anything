@@ -7,6 +7,10 @@
       "evidence": [
         {
           "detail": "CFBundleIdentifier: app.ish.iSH; CFBundleShortVersionString: 1.3.2; MinimumOSVersion: 11.0",
+          "origin": {
+            "key": "Payload/iSH.app/Info.plist",
+            "kind": "file"
+          },
           "source": "Payload/iSH.app/Info.plist"
         }
       ],
@@ -21,6 +25,10 @@
       "evidence": [
         {
           "detail": "NSLocalNetworkUsageDescription, NSLocationAlwaysAndWhenInUseUsageDescription, NSLocationAlwaysUsageDescription, NSLocationWhenInUseUsageDescription",
+          "origin": {
+            "key": "Payload/iSH.app/Info.plist",
+            "kind": "file"
+          },
           "source": "Payload/iSH.app/Info.plist"
         }
       ],
@@ -35,6 +43,10 @@
       "evidence": [
         {
           "detail": "LC_CODE_SIGNATURE 中的 entitlements：application-identifier, beta-reports-active, com.apple.developer.team-identifier, com.apple.developer.user-fonts, com.apple.security.application-groups, get-task-allow",
+          "origin": {
+            "key": "Payload/iSH.app/iSH",
+            "kind": "file"
+          },
           "source": "Payload/iSH.app/iSH"
         }
       ],
@@ -49,6 +61,10 @@
       "evidence": [
         {
           "detail": "iSHFileProvider.appex",
+          "origin": {
+            "key": "Payload/iSH.app",
+            "kind": "file"
+          },
           "source": "Payload/iSH.app"
         }
       ],
@@ -63,6 +79,10 @@
       "evidence": [
         {
           "detail": "CFBundleURLTypes、UIBackgroundModes、NSAppTransportSecurity",
+          "origin": {
+            "key": "Payload/iSH.app/Info.plist",
+            "kind": "file"
+          },
           "source": "Payload/iSH.app/Info.plist"
         }
       ],
@@ -77,10 +97,18 @@
       "evidence": [
         {
           "detail": "得分 199：type macho；+21 size；-2 nested in folders；+100 named by the package as its main program",
+          "origin": {
+            "key": "Payload/iSH.app/iSH",
+            "kind": "file"
+          },
           "source": "Payload/iSH.app/iSH"
         },
         {
           "detail": "未选中，得分 53（macho，112192 字节）",
+          "origin": {
+            "key": "Payload/iSH.app/PlugIns/iSHFileProvider.appex/iSHFileProvider",
+            "kind": "file"
+          },
           "source": "Payload/iSH.app/PlugIns/iSHFileProvider.appex/iSHFileProvider"
         }
       ],
@@ -95,14 +123,26 @@
       "evidence": [
         {
           "detail": "format=mach-o, architecture=arm64, bits=64, little-endian, machine=16777228, bytes=1065792",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening"
         },
         {
           "detail": "sha256=c4b4d502c8b9dd02e1b02d008f4323d5ac3d8177d345de68040c1df674e9639e, bytes=1065792",
+          "origin": {
+            "key": "inspect_byte_entropy",
+            "kind": "check"
+          },
           "source": "inspect_byte_entropy"
         },
         {
           "detail": "No recognized Go build-info record; no .dep-v0 section and no /rustc/ path",
+          "origin": {
+            "key": "inspect_go_binary",
+            "kind": "check"
+          },
           "source": "inspect_go_binary / inspect_rust_binary"
         }
       ],
@@ -117,18 +157,34 @@
       "evidence": [
         {
           "detail": "pie=enabled (MH_PIE is set, offset 24)",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening"
         },
         {
           "detail": "stack_protector=enabled, undefined symbol ___stack_chk_fail at offset 1034346",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening"
         },
         {
           "detail": "allow_stack_execution=disabled, restrict_segment=disabled, encrypted=disabled (cryptid zero)",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening"
         },
         {
           "detail": "code_signature_present=enabled via LC_CODE_SIGNATURE at offset 4560 (presence only)",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening"
         }
       ],
@@ -143,6 +199,10 @@
       "evidence": [
         {
           "detail": "__DATA,__mod_init_func slots 0x1000c8a98..0x1000c8ab8 resolved to 0x100020da0, 0x10002949c, 0x10002e5ac, 0x10003a490, 0x100047af8 (S_MOD_INIT_FUNC_POINTERS, dyld_info_rebase); coverage complete 5/5",
+          "origin": {
+            "key": "inspect_native_initializers",
+            "kind": "check"
+          },
           "source": "inspect_native_initializers"
         }
       ],
@@ -157,10 +217,18 @@
       "evidence": [
         {
           "detail": "LC_LOAD_DYLIB 列表：CoreLocation 2780.0.27、SystemConfiguration、libbz2.1.0、libiconv.2、libresolv.9、Foundation、libobjc.A、libSystem.B、CoreFoundation、CoreGraphics、FileProvider、QuartzCore、UIKit、WebKit、libsqlite3、libxml2.2、libz.1；全部 outcome=outside-target",
+          "origin": {
+            "key": "trace_dylib_resolution",
+            "kind": "check"
+          },
           "source": "trace_dylib_resolution"
         },
         {
           "detail": "rpaths=[\"@executable_path/Frameworks\"]，findings 为空、coverage complete，无未解析的必需依赖",
+          "origin": {
+            "key": "trace_dylib_resolution",
+            "kind": "check"
+          },
           "source": "trace_dylib_resolution"
         }
       ],
@@ -175,10 +243,18 @@
       "evidence": [
         {
           "detail": "_OBJC_CLASS_$_CLLocationManager (CoreLocation)、NSFileProviderDomain/NSFileProviderManager (FileProvider)、NSFileCoordinator、NSFileHandle、NSURLSession、WKWebView、UIPasteboard、NSUserDefaults、NSUUID",
+          "origin": {
+            "key": "get_objc_classes",
+            "kind": "check"
+          },
           "source": "get_objc_classes"
         },
         {
           "detail": "LC_LOAD_DYLIB SystemConfiguration.framework/SystemConfiguration main",
+          "origin": {
+            "key": "trace_dylib_resolution",
+            "kind": "check"
+          },
           "source": "trace_dylib_resolution"
         }
       ],
@@ -193,10 +269,18 @@
       "evidence": [
         {
           "detail": "0x1000b58f9 \"https://github.com/ish-app/ish\"；0x1000b5660 \"https://go.ish.app/get-apk\"；0x1000b3f19 \"https://github.com/tbodt/ish/issues/578\"；0x1000b5918 twitter.com/tblodt；0x1000b5933 discord.gg/HFAXj44",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings ://"
         },
         {
           "detail": "0x100016da4 Roots::syncFileProviderDomains 等 Roots 类方法",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures Roots"
         }
       ],
@@ -211,6 +295,10 @@
       "evidence": [
         {
           "detail": "0x1000b5696 \"http://captive.apple.com\"（25 字节），其余为 github/go.ish.app/twitter/discord 链接；0x1003a9753 \"radr://5614542\" 是链接器 SDK 记录",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings ://"
         }
       ],
@@ -225,6 +313,10 @@
       "evidence": [
         {
           "detail": "0x10001f43c AppDelegate::boot；0x10001fa94 AppDelegate::configureDns；0x10001fc94 AppDelegate::bootError；0x10001fef4 application:didFinishLaunchingWithOptions:；0x1000206dc reachability",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures AppDelegate"
         }
       ],
@@ -239,10 +331,18 @@
       "evidence": [
         {
           "detail": "FUN_100027ab4(&\"fake\", rootUrl/data)；FUN_100035df4(\"ios\")、(\"ios_unsafe\")；FUN_1000388d8(-2,\"/dev/tty1\",0x21b6,0x401)…；FUN_100036024(\"proc\",\"/proc\")、(\"devpts\",\"/dev/pts\")；Terminal::convertCommand_to_args_limitSize_ + FUN_10002b7d4(...,\"TERM=xterm-256color\")",
+          "origin": {
+            "key": "AppDelegate",
+            "kind": "class"
+          },
           "source": "AppDelegate::boot 0x10001f43c"
         },
         {
           "detail": "NSTemporaryDirectory()+“ishsock” 经 strdup 存入全局 PTR_s__tmp_ishsock_1000e65b8",
+          "origin": {
+            "key": "AppDelegate",
+            "kind": "class"
+          },
           "source": "AppDelegate::boot 0x10001f43c"
         }
       ],
@@ -257,6 +357,10 @@
       "evidence": [
         {
           "detail": "iVar1 = _res_9_ninit(); _res_9_getservers(); _getnameinfo(...) 取服务器名；NSMutableString 追加 cf_search/cf_nameserver_s；FUN_1000381cc(\"/etc/resolv.conf\",0x241,0x1b6) 后写入 UTF8 字节",
+          "origin": {
+            "key": "AppDelegate",
+            "kind": "class"
+          },
           "source": "AppDelegate::configureDns 0x10001fa94"
         }
       ],
@@ -271,10 +375,18 @@
       "evidence": [
         {
           "detail": "0x100005de0 LocationTracker::instance；0x100005f78 init；0x1000060a4 locationManager:didUpdateLocations:；0x100006388 LocationFile::init；0x100006500 readIntoBuffer:size:；导入 setAllowsBackgroundLocationUpdates:/startUpdatingLocation/requestLocation",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures Location"
         },
         {
           "detail": "FUN_1000388d8(-2,\"/dev/location\",0x21b6,0xf001) 在 /dev/clipboard(0xf000) 之后创建",
+          "origin": {
+            "key": "AppDelegate",
+            "kind": "class"
+          },
           "source": "AppDelegate::boot 0x10001f43c"
         }
       ],
@@ -289,6 +401,10 @@
       "evidence": [
         {
           "detail": "NSObject::setAllowsBackgroundLocationUpdates_(manager,1)；authorizationStatus 与 3 比较，命中则 startUpdatingLocation + requestLocation，否则 requestAlwaysAuthorization；另初始化 pthread_mutex 与 cond",
+          "origin": {
+            "key": "LocationTracker",
+            "kind": "class"
+          },
           "source": "LocationTracker::init 0x100005f78"
         }
       ],
@@ -303,14 +419,26 @@
       "evidence": [
         {
           "detail": "FUN_1000388d8(-2,\"/dev/clipboard\",0x21b6,0xf000) 在 register /dev/pts 后创建",
+          "origin": {
+            "key": "AppDelegate",
+            "kind": "class"
+          },
           "source": "AppDelegate::boot 0x10001f43c"
         },
         {
           "detail": "UIPasteboard::generalPasteboard/setString:/changeCount/string/length 均为对 UIKit 的桩调用",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures Pasteboard"
         },
         {
           "detail": "0 个有效匹配（normalized_result 为空），仅命中无关乱码字节",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings Keychain"
         }
       ],
@@ -325,14 +453,26 @@
       "evidence": [
         {
           "detail": "0x100016da4 Roots::syncFileProviderDomains；updatingDomains/domainsNeedUpdate 属性；导入 FileProvider addDomain:completionHandler:/removeDomain:completionHandler:/getDomainsWithCompletionHandler:",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures Roots"
         },
         {
           "detail": "0x10000d4f4 DirectoryWatcher::presentedItemURL（NSFilePresenter 接口）",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures emu"
         },
         {
           "detail": "Roots::instance → defaultRoot → rootUrl → URLByAppendingPathComponent_(\"data\") 作为模拟根目录",
+          "origin": {
+            "key": "AppDelegate",
+            "kind": "class"
+          },
           "source": "AppDelegate::boot 0x10001f43c"
         }
       ],
@@ -347,10 +487,18 @@
       "evidence": [
         {
           "detail": "0x10001cbfc bootCommand、0x10001c9fc launchCommand、0x10001c440 fontSize、0x10001ce4c hideStatusBar、0x10001cdcc htermCursorShape、validate*:error: 校验器",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures UserPreferences"
         },
         {
           "detail": "导入 _OBJC_CLASS_$_NSUserDefaults",
+          "origin": {
+            "key": "get_objc_classes",
+            "kind": "check"
+          },
           "source": "get_objc_classes"
         }
       ],
@@ -365,14 +513,26 @@
       "evidence": [
         {
           "detail": "procedure_count=6063、string_count=4347，段布局为常规 __TEXT/__text/__objc_*；image_base=0x100000000",
+          "origin": {
+            "key": "binary_overview",
+            "kind": "check"
+          },
           "source": "binary_overview"
         },
         {
           "detail": "file_entropy=6.0388，仅 1 段 high(7.2+) 区间，位于 0x1040384 附近",
+          "origin": {
+            "key": "inspect_byte_entropy",
+            "kind": "check"
+          },
           "source": "inspect_byte_entropy"
         },
         {
           "detail": "示例：0x10001f43c AppDelegate::boot、0x10001b78c UserPreferences::shared 等带名方法",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures AppDelegate"
         }
       ],

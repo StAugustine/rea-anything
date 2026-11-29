@@ -7,14 +7,26 @@
       "evidence": [
         {
           "detail": "format=pe, architecture=x86_64, bytes=985088",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening / normalized_result.artifact"
         },
         {
           "detail": "export_directory=null，exports=[]，因此不是 DLL",
+          "origin": {
+            "key": "inspect_native_exports",
+            "kind": "check"
+          },
           "source": "inspect_native_exports"
         },
         {
           "detail": "GetConsoleMode, SetConsoleMode, WriteConsoleW, GetStdHandle：典型的控制台程序接口",
+          "origin": {
+            "key": "inspect_pe_imports",
+            "kind": "check"
+          },
           "source": "inspect_pe_imports / KERNEL32.dll"
         }
       ],
@@ -29,10 +41,18 @@
       "evidence": [
         {
           "detail": "IMAGE_DIRECTORY_ENTRY_SECURITY address/size 均为零；证书表 absent，entries=[]",
+          "origin": {
+            "key": "inspect_pe_certificates",
+            "kind": "check"
+          },
           "source": "inspect_pe_certificates / coverage"
         },
         {
           "detail": "authenticode_present = disabled（offset 296, 8 字节全零）",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening / images[0].rows"
         }
       ],
@@ -47,10 +67,18 @@
       "evidence": [
         {
           "detail": "DllCharacteristics: dynamic_base=0x40, high_entropy_va=0x20, nx_compat=0x100 均已设置；force_integrity=0x80 与 guard_cf=0x4000 未设置",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening / images[0].rows (offset 222)"
         },
         {
           "detail": "无 load config 目录，GuardFlags 无法读取",
+          "origin": {
+            "key": "inspect_pe_load_config",
+            "kind": "check"
+          },
           "source": "inspect_pe_load_config / load_config=null"
         }
       ],
@@ -65,6 +93,10 @@
       "evidence": [
         {
           "detail": "资源树只有 type=24(RT_MANIFEST) name=1 language=0，payload 1167 字节，sha256 a73f26a8...，无图标组",
+          "origin": {
+            "key": "inspect_pe_resources",
+            "kind": "check"
+          },
           "source": "inspect_pe_resources / resources[0]"
         }
       ],
@@ -79,10 +111,18 @@
       "evidence": [
         {
           "detail": "0x14008a098 处的字符串：\"jq - commandline JSON processor [version %s]\\n\\nUsage:\\t%s [options] <jq filter> [file...]\"",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'usage' @ 0x14008a098"
         },
         {
           "detail": "0x14008a048：\"or see the jq manpage, or online docs at https://jqlang.github.io/jq\"",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'http' @ 0x14008a048"
         }
       ],
@@ -97,10 +137,18 @@
       "evidence": [
         {
           "detail": "14 个导入 DLL，全部为 KERNEL32.dll、SHLWAPI.dll 与 api-ms-win-crt-*；包含 _set_app_type、_configure_narrow_argv、_initterm、__C_specific_handler",
+          "origin": {
+            "key": "inspect_pe_imports",
+            "kind": "check"
+          },
           "source": "inspect_pe_imports / imports[]"
         },
         {
           "detail": "UTF-16 字符串 \"jq->curr_frame\"、\"jq->stk_top == frame_current(jq)->retdata\" 配合导入的 _wassert，说明用 MSVC 风格 assert 编译",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'jq-' @ 0x14008b47c 等"
         }
       ],
@@ -115,10 +163,18 @@
       "evidence": [
         {
           "detail": "0x14008b06b \"jq-%s\\n\"；断言串 \"!jq->halted\"、\"jq->stk_top == 0\"、\"jq->fork_top == 0\" 对应 jq 的 jq_state 字节码虚拟机",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'jq-' 命中 0x14008b06b..0x14008bc9a"
         },
         {
           "detail": "0x14008a098 打印 \"jq - commandline JSON processor [version %s]\" 与过滤器/输入文件语法",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'usage'"
         }
       ],
@@ -133,6 +189,10 @@
       "evidence": [
         {
           "detail": "\"jq-%s\\n\" 与紧邻的版本常量 \"1.7.1\"，拼成 jq 的版本输出行",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings '1.7' @ 0x14008a08f"
         }
       ],
@@ -147,10 +207,18 @@
       "evidence": [
         {
           "detail": "完整导入表只有 KERNEL32、SHLWAPI 与 api-ms-win-crt-*（14 个 DLL、210 个函数），无 ws2_32/wininet/winhttp/urlmon，也无 socket 相关导入",
+          "origin": {
+            "key": "inspect_pe_imports",
+            "kind": "check"
+          },
           "source": "inspect_pe_imports / coverage: complete, examined_dlls=14"
         },
         {
           "detail": "字符串中唯一的 URL 是 jq 说明文字里的 https://jqlang.github.io/jq，不是请求目标",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'http' @ 0x14008a048"
         }
       ],
@@ -165,10 +233,18 @@
       "evidence": [
         {
           "detail": "帮助文本列出 \"-f, --from-file file  load filter from the file\"、\"-L directory  search modules from the directory\"、\"--slurpfile name file\"、\"--rawfile name file\"，位置参数为 \"[file...]\"",
+          "origin": {
+            "key": "FUN_140001670",
+            "kind": "function"
+          },
           "source": "FUN_140001670 pseudocode / 0x14008a098 帮助串"
         },
         {
           "detail": "导入 _wfopen、_open、fgets、fread、getc 用于读文件；无 advapi32 导入、无 HKEY 字符串，因此不写注册表",
+          "origin": {
+            "key": "inspect_pe_imports",
+            "kind": "check"
+          },
           "source": "inspect_pe_imports；search_strings 'HKEY' = 0 行"
         }
       ],
@@ -183,10 +259,18 @@
       "evidence": [
         {
           "detail": "0x1400e3a90 \"../mingw-w64/mingw-w64-libraries/winpthreads/src/rwlock.c\"（US-ASCII）",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'src/'"
         },
         {
           "detail": "导入 api-ms-win-crt-runtime-l1-1-0.dll 的 _beginthreadex、_set_app_type，以及 __C_specific_handler；断言串为 UTF-16 并调用 _wassert",
+          "origin": {
+            "key": "inspect_pe_imports",
+            "kind": "check"
+          },
           "source": "inspect_pe_imports；search_strings 'jq-'"
         }
       ],
@@ -201,10 +285,18 @@
       "evidence": [
         {
           "detail": "TLS 目录 rva 932832，callbacks 三个：0x14007c710(.text)、0x14007c6e0(.text)、0x140077850(.text)",
+          "origin": {
+            "key": "inspect_pe_load_config",
+            "kind": "check"
+          },
           "source": "inspect_pe_load_config / tls.callbacks"
         },
         {
           "detail": "entry 函数体仅调用 FUN_140001180 并返回；FUN_140001180 为启动例程，最终进入 FUN_1400020e0",
+          "origin": {
+            "key": "procedure_pseudo_code",
+            "kind": "check"
+          },
           "source": "procedure_pseudo_code 'entry'"
         }
       ],
@@ -219,10 +311,18 @@
       "evidence": [
         {
           "detail": "导入表完整（examined_dlls=14，complete）：没有 CreateProcess*、WinExec、ShellExecute，也没有 advapi32 的 RegSetValue/CreateService 或 taskschd",
+          "origin": {
+            "key": "inspect_pe_imports",
+            "kind": "check"
+          },
           "source": "inspect_pe_imports / coverage"
         },
         {
           "detail": "无 Startup 目录、Run 键或服务相关字符串；帮助文本只有 jq 过滤器选项",
+          "origin": {
+            "key": "FUN_140001670",
+            "kind": "function"
+          },
           "source": "FUN_140001670 帮助串；search_strings 'HKEY' = 0"
         }
       ],
@@ -237,10 +337,18 @@
       "evidence": [
         {
           "detail": "导入表无 bcrypt/bcryptprimitives/crypt32/ncrypt 及 advapi32 的 Crypt* 函数；唯一的随机接口是 api-ms-win-crt-utility 的 rand/rand_s",
+          "origin": {
+            "key": "inspect_pe_imports",
+            "kind": "check"
+          },
           "source": "inspect_pe_imports / imports[12]"
         },
         {
           "detail": "字符串中无 AES/RSA/SHA/密钥相关标识；数学导入（pow/sin/log 等）服务于 jq 的数学内建函数",
+          "origin": {
+            "key": "inspect_pe_imports",
+            "kind": "check"
+          },
           "source": "inspect_pe_imports / imports[6]"
         }
       ],
@@ -255,6 +363,10 @@
       "evidence": [
         {
           "detail": "0x14001dbc0 调用 MultiByteToWideChar(0xfde9=CP_UTF8,...) 后用 _get_osfhandle(_fileno(f)) 取句柄并 WriteConsoleW；非控制台分支走 fwrite",
+          "origin": {
+            "key": "0x14001dbc0",
+            "kind": "function"
+          },
           "source": "procedure_pseudo_code 0x14001dbc0"
         }
       ],
@@ -269,14 +381,26 @@
       "evidence": [
         {
           "detail": "KERNEL32 导入 OpenProcess、SuspendThread、ResumeThread、GetThreadContext、SetThreadContext、TerminateProcess、DuplicateHandle、GetProcessAffinityMask",
+          "origin": {
+            "key": "inspect_pe_imports",
+            "kind": "check"
+          },
           "source": "inspect_pe_imports / imports[0]"
         },
         {
           "detail": "只读数据中的 \"../mingw-w64/mingw-w64-libraries/winpthreads/src/rwlock.c\"（0x1400e3a90）表明静态链接了 winpthreads",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'src/'"
         },
         {
           "detail": "main 通过 SetConsoleMode 调整控制台模式（0x1400020e0 是 SetConsoleMode 的调用者）",
+          "origin": {
+            "key": "0x1400020e0",
+            "kind": "function"
+          },
           "source": "procedure_callers SetConsoleMode → 0x1400020e0"
         }
       ],
@@ -291,14 +415,26 @@
       "evidence": [
         {
           "detail": "帮助文本列出 --stream/--seq/-e --exit-status/-s --slurp/-n、--arg/--argjson、-C/-M 颜色选项等完整选项集",
+          "origin": {
+            "key": "FUN_140001670",
+            "kind": "function"
+          },
           "source": "FUN_140001670 pseudocode"
         },
         {
           "detail": "0x14008b161 \"JQ_COLORS\"、0x14008b16b \"Failed to set $JQ_COLORS\"，均在 FUN_1400020e0 内被引用（0x1400027a5 等）",
+          "origin": {
+            "key": "trace_feature",
+            "kind": "check"
+          },
           "source": "trace_feature 'JQ_COLORS'"
         },
         {
           "detail": "0x14008b1ac \"JQ_LIBRARY_PATH\"、0x14008b1d6 \"JQ_ORIGIN\"、0x14008b220 \"JQ_BUILD_CONFIGURATION\"；FUN_1400020e0 有 65 个被调用函数和 84 个引用字符串",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'JQ_'"
         }
       ],
@@ -313,10 +449,18 @@
       "evidence": [
         {
           "detail": "二进制中保留 UTF-16 断言文本，含源码路径：src/execute.c、src/exec_stack.h、src/jv_aux.c、src/jv_parse.c、src/jv_print.c、src/unicode.c、src/linker.c、src/locfile.c、src/parser.y、src/builtin.c、src/compile.c、src/lexer.l、src/jq_test.c",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings 'src/' 共 15 行"
         },
         {
           "detail": "无调试目录（Debug directory 为零），Ghidra 也只识别出 entry 一个具名函数，其余为 FUN_*",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening / debug_record_present=disabled；search_procedures 'entry'"
         }
       ],

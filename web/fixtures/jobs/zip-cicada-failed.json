@@ -8,6 +8,10 @@
       "evidence": [
         {
           "detail": "CFBundleIdentifier: com.wquguru.cicada; CFBundleShortVersionString: 1.10.1; MinimumOSVersion: 14.4",
+          "origin": {
+            "key": "Cicada.app/Contents/Info.plist",
+            "kind": "file"
+          },
           "source": "Cicada.app/Contents/Info.plist"
         }
       ],
@@ -22,6 +26,10 @@
       "evidence": [
         {
           "detail": "NSAudioCaptureUsageDescription, NSDesktopFolderUsageDescription, NSDocumentsFolderUsageDescription, NSDownloadsFolderUsageDescription, NSLocalNetworkUsageDescription, NSMicrophoneUsageDescription, NSNetworkVolumesUsageDescription, NSRemovableVolumesUsageDescription, NSSpeechRecognitionUsageDescription",
+          "origin": {
+            "key": "Cicada.app/Contents/Info.plist",
+            "kind": "file"
+          },
           "source": "Cicada.app/Contents/Info.plist"
         }
       ],
@@ -36,6 +44,10 @@
       "evidence": [
         {
           "detail": "LC_CODE_SIGNATURE 中的 entitlements：",
+          "origin": {
+            "key": "Cicada.app/Contents/MacOS/Cicada",
+            "kind": "file"
+          },
           "source": "Cicada.app/Contents/MacOS/Cicada"
         }
       ],
@@ -50,6 +62,10 @@
       "evidence": [
         {
           "detail": "得分 127：type macho；+25 size；+25 named after its app bundle；-3 nested in folders",
+          "origin": {
+            "key": "Cicada.app/Contents/MacOS/Cicada",
+            "kind": "file"
+          },
           "source": "Cicada.app/Contents/MacOS/Cicada"
         }
       ],
@@ -64,10 +80,18 @@
       "evidence": [
         {
           "detail": "format mach-o, architecture arm64, bits 64, machine 16777228 (CPU_TYPE_ARM64)；arm64e 状态为 disabled，文件偏移 8 处的 CPU subtype 写的是 arm64。",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening images[0]"
         },
         {
           "detail": "bytes 19767968, sha256 0234dd37812b064e4672fe4b83d6bd2e29a9caeea33bb62fb79f5677a682fbcd。",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening artifact"
         }
       ],
@@ -82,6 +106,10 @@
       "evidence": [
         {
           "detail": "pie=enabled（offset 24, bytes 4, MN_PIE is set）、allow_stack_execution=disabled、no_heap_execution=disabled（该标志位为 clear）、restrict_segment=disabled、encrypted=disabled（无 LC_ENCRYPTION_INFO）。",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening rows"
         }
       ],
@@ -96,10 +124,18 @@
       "evidence": [
         {
           "detail": "build_info: null；limitations 写明 \"No recognized Go build-info record was found\"，且缺失元数据不证明不是 Go。",
+          "origin": {
+            "key": "inspect_go_binary",
+            "kind": "check"
+          },
           "source": "inspect_go_binary summary"
         },
         {
           "detail": "auditable_metadata: null、rustc_commit: null；\"No .dep-v0 section was found\"、\"No /rustc/<40-hex>/ path was found in read-only data\"。",
+          "origin": {
+            "key": "inspect_rust_binary",
+            "kind": "check"
+          },
           "source": "inspect_rust_binary summary"
         }
       ],
@@ -114,10 +150,18 @@
       "evidence": [
         {
           "detail": "file_entropy 6.4079、block_count 4827（block 4096）、run_count 7；top_runs[0] offset 19709952 length 58016 classification high；其余为 low 段（6219840…6971392 一带，最大 16384）。",
+          "origin": {
+            "key": "inspect_byte_entropy",
+            "kind": "check"
+          },
           "source": "inspect_byte_entropy summary"
         },
         {
           "detail": "熵无法区分压缩与加密，此判断仅为字节分布观察。",
+          "origin": {
+            "key": "inspect_byte_entropy",
+            "kind": "check"
+          },
           "source": "inspect_byte_entropy limitations"
         }
       ],
@@ -132,10 +176,18 @@
       "evidence": [
         {
           "detail": "file_entropy 6.4079，远低于 7.2 高熵阈值；4827 个 4096 字节块中仅 7 段高低熵游程，无连续随机大段。",
+          "origin": {
+            "key": "inspect_byte_entropy",
+            "kind": "check"
+          },
           "source": "inspect_byte_entropy summary"
         },
         {
           "detail": "encrypted=disabled：\"No LC_ENCRYPTION_INFO command is present.\"",
+          "origin": {
+            "key": "inspect_binary_hardening",
+            "kind": "check"
+          },
           "source": "inspect_binary_hardening rows"
         }
       ],
@@ -150,10 +202,18 @@
       "evidence": [
         {
           "detail": "本地类（地址 0x10068d460 起）：_OBJC_CLASS_$__TtC6Cicada7AppMenu、_TtC6Cicada11AppDelegate、_TtC6Cicada11MainToolbar、_TtC6Cicada21NotesWindowController、_TtC6Cicada12OverlayPanel、_TtC6Cicada11OverlayView、_TtC6Cicada12SpeechWriter；__TtC6Cicada 是 Swift mangling 前缀，模块名 Cicada。",
+          "origin": {
+            "key": "get_objc_classes",
+            "kind": "check"
+          },
           "source": "get_objc_classes"
         },
         {
           "detail": "file_type execute (code 2)、platform 1、install_name null、rpaths 含 @loader_path 与 /usr/lib/swift。</p>",
+          "origin": {
+            "key": "trace_dylib_resolution",
+            "kind": "check"
+          },
           "source": "trace_dylib_resolution images[0]"
         }
       ],
@@ -168,6 +228,10 @@
       "evidence": [
         {
           "detail": "__swift5_typeref 0x100542740-0x10061627c、__swift5_fieldmd、__swift5_reflstr、__swift5_types、__swift5_proto、__objc_methlist、__objc_stubs 均存在；procedure_count 22217，string_count 65935。",
+          "origin": {
+            "key": "binary_overview",
+            "kind": "check"
+          },
           "source": "binary_overview segments"
         }
       ],
@@ -182,10 +246,18 @@
       "evidence": [
         {
           "detail": "所有候选路径均为 /usr/lib/... 或 /System/Library/Frameworks/...，outcome 为 outside-target，无 @rpath 第三方路径、无 bundle 内 dylib；Translation 与 libswiftMetal 等为 LC_LOAD_WEAK_DYLIB。",
+          "origin": {
+            "key": "trace_dylib_resolution",
+            "kind": "check"
+          },
           "source": "trace_dylib_resolution edges"
         },
         {
           "detail": "findings 为空数组，未报告 unresolved 的必需加载。",
+          "origin": {
+            "key": "trace_dylib_resolution",
+            "kind": "check"
+          },
           "source": "trace_dylib_resolution findings"
         }
       ],
@@ -200,10 +272,18 @@
       "evidence": [
         {
           "detail": "0x100624800 https://api.ant-ling.com/v1/；0x100624820 https://chat.ant-ling.com/platform/api；0x100624870 https://api.openai.com/v1/；0x1006248c0 https://zenmux.ai/api/v1/；0x1006249b0 https://openrouter.ai/api/v1/；0x100625250 http://[redacted:private-address]/v1。",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"://\" normalized_result"
         },
         {
           "detail": "0x100624fd0 \"…/audio/transcriptions…Qwen3-ASR、Whisper…\"；0x100625190 \"…/audio/speech…\"；0x100625030 qwen3-asr；0x1006251d0 qwen3-tts；0x100625320 qwen3:14b。",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"://\" raw_result"
         }
       ],
@@ -218,10 +298,18 @@
       "evidence": [
         {
           "detail": "0x100625b30 与 0x10062cd50 https://cicada.indaloop.app；0x1006315f0 https://api.github.com/repos/wquguru/cicada/releases?per_page=20；0x100631640 https://github.com/wquguru/cicada。",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"://\" normalized_result"
         },
         {
           "detail": "0x1000aef44 闭包签名 _$s6Cicada11AppDelegateC29applicationDidFinishLaunching…ySb_AA13UpdateCheckerC0J0VSgSSSgtcfU6_ 说明启动流程中调用了 UpdateChecker。",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures \"AppDelegate\""
         }
       ],
@@ -236,6 +324,10 @@
       "evidence": [
         {
           "detail": "0x100628790 \"ai key: moved from the Keychain to the key file\"；0x100982757 _$s6Cicada5AIKeyO14LegacyKeychain33_...LLO5querySDySSypGvgZ 与 0x1009827b6 ...LLO4takeSSSgyFZ 表明 AIKey 内嵌 LegacyKeychain 类型。",
+          "origin": {
+            "key": "search_strings",
+            "kind": "check"
+          },
           "source": "search_strings \"Keychain\" normalized_result"
         }
       ],
@@ -250,10 +342,18 @@
       "evidence": [
         {
           "detail": "0x10132e901 mainAppService、0x10132e902 status、0x10132e903 registerAndReturnError:、0x10132e904 unregisterAndReturnError:、0x10132e905 openSystemSettingsLoginItems（thunk 指向 EXTERNAL）。",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures \"SMAppService\""
         },
         {
           "detail": "0x1000b94a0 _$s6Cicada11AppDelegateC19launchedAsLoginItem33_...LLSbvgZTf4d_n，属性名 launchedAsLoginItem。",
+          "origin": {
+            "key": "search_procedures",
+            "kind": "check"
+          },
           "source": "search_procedures \"AppDelegate\""
         }
       ],

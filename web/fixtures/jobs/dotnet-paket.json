@@ -7,14 +7,26 @@
       "evidence": [
         {
           "detail": "name=paket.bootstrapper, version=11.0.1.0, culture=null",
+          "origin": {
+            "key": "inspect_managed_artifact",
+            "kind": "check"
+          },
           "source": "inspect_managed_artifact summary.assembly"
         },
         {
           "detail": "name=paket.bootstrapper.exe, mvid=bc4534ac-4c76-4aa1-9475-84daf44fdaa9",
+          "origin": {
+            "key": "inspect_managed_artifact",
+            "kind": "check"
+          },
           "source": "inspect_managed_artifact summary.module"
         },
         {
           "detail": ".NETFramework,Version=v4.6.1；metadata version v4.0.30319",
+          "origin": {
+            "key": "inspect_managed_artifact",
+            "kind": "check"
+          },
           "source": "inspect_managed_artifact summary.target_frameworks"
         }
       ],
@@ -29,14 +41,26 @@
       "evidence": [
         {
           "detail": "kind=none, byte_length=0, token=null",
+          "origin": {
+            "key": "inspect_managed_artifact",
+            "kind": "check"
+          },
           "source": "inspect_managed_artifact summary.assembly.public_key"
         },
         {
           "detail": "strong_name_rva=0, strong_name_size=0",
+          "origin": {
+            "key": "inspect_managed_artifact",
+            "kind": "check"
+          },
           "source": "inspect_managed_artifact summary.pe.cli"
         },
         {
           "detail": "strong_name_signed=false, il_only=true, ready_to_run_signature=false",
+          "origin": {
+            "key": "inspect_managed_native_boundaries",
+            "kind": "check"
+          },
           "source": "inspect_managed_native_boundaries cli_native"
         }
       ],
@@ -51,10 +75,18 @@
       "evidence": [
         {
           "detail": "共 6 条 AssemblyRef 全部为 BCL：mscorlib/System/System.Xml.Linq/System.Configuration/System.Core/System.IO.Compression.FileSystem，均为 4.0.0.0",
+          "origin": {
+            "key": "inspect_managed_artifact",
+            "kind": "check"
+          },
           "source": "inspect_managed_artifact references"
         },
         {
           "detail": "resources_rva=0, resources_size=0（无嵌入式资源）",
+          "origin": {
+            "key": "inspect_managed_artifact",
+            "kind": "check"
+          },
           "source": "inspect_managed_artifact summary.pe.cli"
         }
       ],
@@ -69,14 +101,26 @@
       "evidence": [
         {
           "detail": "abstract (flags 1048705) 基类，19 个方法；CacheDownloadStrategy/GitHubDownloadStrategy/NugetDownloadStrategy/TemporarilyIgnoreUpdatesDownloadStrategy 继承它",
+          "origin": {
+            "key": "Paket.Bootstrapper.DownloadStrategies.DownloadStrategy",
+            "kind": "class"
+          },
           "source": "Paket.Bootstrapper.DownloadStrategies.DownloadStrategy"
         },
         {
           "detail": "接口类型，配合 WebRequestProxy、FileSystemProxy、EnvProxy、DefaultProxyProvider 实现",
+          "origin": {
+            "key": "Paket.Bootstrapper.HelperProxies.IWebRequestProxy",
+            "kind": "class"
+          },
           "source": "Paket.Bootstrapper.HelperProxies.IWebRequestProxy / IFileSystemProxy / IEnvProxy / IProxyProvider"
         },
         {
           "detail": "8 个方法；IHaveEffectiveStrategy 标记接口有 1 个方法",
+          "origin": {
+            "key": "Paket.Bootstrapper.DownloadStrategies.IDownloadStrategy",
+            "kind": "class"
+          },
           "source": "Paket.Bootstrapper.DownloadStrategies.IDownloadStrategy"
         }
       ],
@@ -91,18 +135,34 @@
       "evidence": [
         {
           "detail": "No hashFile file expected, bypassing check.",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70000413"
         },
         {
           "detail": "Paket hashFile file is corrupted",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x7000046b"
         },
         {
           "detail": "Expected hash  = {0}；paket.exe hash = {0} ({1})",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x700004b1 / 0x700004db"
         },
         {
           "detail": "类型存在，7 个方法，1 个字段",
+          "origin": {
+            "key": "Paket.Bootstrapper.PaketHashFile",
+            "kind": "class"
+          },
           "source": "Paket.Bootstrapper.PaketHashFile"
         }
       ],
@@ -117,10 +177,18 @@
       "evidence": [
         {
           "detail": "Switch.System.Net.DontEnableSystemDefaultTlsVersions",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70001195"
         },
         {
           "detail": "paket.bootstrapper.exe.config（同时出现配置文件名字面量）",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x700011ff"
         }
       ],
@@ -135,14 +203,26 @@
       "evidence": [
         {
           "detail": "System.Diagnostics.Process..ctor / get_StartInfo / Start / WaitForExit / get_ExitCode；ProcessStartInfo.set_FileName / set_Arguments / set_UseShellExecute / set_CreateNoWindow",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a00009c-0x0a0000a3"
         },
         {
           "detail": "类型名 PaketRunner，3 个方法，位于 Paket.Bootstrapper 命名空间",
+          "origin": {
+            "key": "Paket.Bootstrapper.PaketRunner",
+            "kind": "class"
+          },
           "source": "Paket.Bootstrapper.PaketRunner"
         },
         {
           "detail": "Running dotnet {0}；dotnet tool install paket --version {2} --tool-path \"{0}\" --configfile \"{1}\"",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70001e32 / 0x70001e66"
         }
       ],
@@ -157,18 +237,34 @@
       "evidence": [
         {
           "detail": "System.IO.File.WriteAllText(string,string)",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a0000dc"
         },
         {
           "detail": "System.IO.Path.GetTempFileName()",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a0000d9"
         },
         {
           "detail": "oldBootstrapper；newBootstrapper（自更新时的临时交换文件名）",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70002caf / 0x70002ccf"
         },
         {
           "detail": "paket-sha256.txt；另有 Paket.Bootstrapper.PaketHashFile 类型与 \"Writing hashFile file in cache.\"",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x700024c1"
         }
       ],
@@ -183,22 +279,42 @@
       "evidence": [
         {
           "detail": "System.Net.WebClient..ctor / DownloadString(string) / DownloadFile(string,string)",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a000105-0x0a000109"
         },
         {
           "detail": "System.Net.WebRequest.GetResponse()；另有 HttpWebResponse.get_StatusCode / get_StatusDescription",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a000107"
         },
         {
           "detail": "https://github.com/fsprojects/Paket/releases/download/{0}/paket.exe；.../paket.bootstrapper.exe；.../paket-sha256.txt",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70002948 / 0x70002bb6 / 0x70002d9f"
         },
         {
           "detail": "https://www.nuget.org/api/v2（NuGet v2 源）+ \"{0}/package-versions/{1}\"",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70003492"
         },
         {
           "detail": "'{0}' download failed... Trying fallback download from '{1}'.",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70001972"
         }
       ],
@@ -213,14 +329,26 @@
       "evidence": [
         {
           "detail": "--self 选项",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70000257"
         },
         {
           "detail": "Self update of bootstrapper was successful.；Self update failed. Resetting bootstrapper.",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70002cef / 0x70002d47"
         },
         {
           "detail": "类型含 SelfUpdate 相关逻辑（字符串 \"SelfUpdate\"），继承 DownloadStrategy",
+          "origin": {
+            "key": "Paket.Bootstrapper.DownloadStrategies.GitHubDownloadStrategy",
+            "kind": "class"
+          },
           "source": "Paket.Bootstrapper.DownloadStrategies.GitHubDownloadStrategy"
         }
       ],
@@ -235,18 +363,34 @@
       "evidence": [
         {
           "detail": "System.Security.Cryptography.SHA256.Create()",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a000044"
         },
         {
           "detail": "System.Security.Cryptography.HashAlgorithm.ComputeHash(u1[])",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a000047"
         },
         {
           "detail": "System.Byte.ToString(string) —— 配合 \"X2\" 字面量做十六进制输出",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a00012b"
         },
         {
           "detail": "https://github.com/fsprojects/Paket/releases/download/{0}/paket-sha256.txt（期望哈希的下载地址）",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70002d9f"
         }
       ],
@@ -261,18 +405,34 @@
       "evidence": [
         {
           "detail": "System.Reflection.Assembly.Load(u1[])",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a000056"
         },
         {
           "detail": "MemoryStream.ToArray()；Stream.CopyTo(Stream)",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a000055 / 0x0a000054"
         },
         {
           "detail": "Assembly.GetCustomAttributes(Type,bool)；AssemblyInformationalVersionAttribute.get_InformationalVersion",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a000058 / 0x0a00005a"
         },
         {
           "detail": "No assembly version found in {0}",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70000343"
         }
       ],
@@ -287,14 +447,26 @@
       "evidence": [
         {
           "detail": "Hash of downloaded paket.exe is invalid, retrying once",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70002a07"
         },
         {
           "detail": "Hash of downloaded paket.exe still invalid (Using the file anyway)",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70002a75"
         },
         {
           "detail": "paket.exe was corrupted after download by {0}: Invalid hash（缓存策略下同一条路径的另一分支）",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70002256"
         }
       ],
@@ -309,18 +481,34 @@
       "evidence": [
         {
           "detail": "call System.AppContext.SetSwitch",
+          "origin": {
+            "key": "Paket.Bootstrapper.Program.Main",
+            "kind": "class"
+          },
           "source": "call_edges Paket.Bootstrapper.Program.Main @il 12"
         },
         {
           "detail": "ConfigurationManager.get_AppSettings；ConfigurationManager.OpenExeConfiguration；Environment.GetEnvironmentVariables",
+          "origin": {
+            "key": "Paket.Bootstrapper.Program.Main",
+            "kind": "class"
+          },
           "source": "call_edges Paket.Bootstrapper.Program.Main @il 50 / 95 / 206"
         },
         {
           "detail": "Process..ctor → get_StartInfo → set_FileName → set_Arguments → set_UseShellExecute → Start → WaitForExit → get_ExitCode",
+          "origin": {
+            "key": "Paket.Bootstrapper.PaketRunner.Run",
+            "kind": "class"
+          },
           "source": "call_edges Paket.Bootstrapper.PaketRunner.Run @il 16-70"
         },
         {
           "detail": "IL 偏移 0 处方法体，token 0x0600005e，即 CLI 入口点 0x0600005e",
+          "origin": {
+            "key": "Paket.Bootstrapper.Program.Main",
+            "kind": "class"
+          },
           "source": "Paket.Bootstrapper.Program.Main"
         }
       ],
@@ -335,10 +523,18 @@
       "evidence": [
         {
           "detail": "module_ref_count=0, pinvoke_import_count=0, native_implementation_count=0, ready_to_run=false, mixed_mode_or_native_header=false",
+          "origin": {
+            "key": "inspect_managed_native_boundaries",
+            "kind": "check"
+          },
           "source": "inspect_managed_native_boundaries summary"
         },
         {
           "detail": "il_only=true, requires_32bit=false, native_entry_point=false",
+          "origin": {
+            "key": "inspect_managed_native_boundaries",
+            "kind": "check"
+          },
           "source": "inspect_managed_native_boundaries cli_native"
         }
       ],
@@ -353,10 +549,18 @@
       "evidence": [
         {
           "detail": "无 ServiceInstaller / schtasks / Run 键 / Registry 相关字面量；只有 --as-tool 安装为 dotnet 工具的参数",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 全 194 行"
         },
         {
           "detail": "无 System.ServiceProcess、Microsoft.Win32.Registry、TaskScheduler 类引用",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 全 310 行"
         }
       ],
@@ -371,10 +575,18 @@
       "evidence": [
         {
           "detail": "ConfigurationManager.get_AppSettings 与 OpenExeConfiguration，是唯一的配置读取入口",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 0x0a0000a8 / 0x0a0000aa"
         },
         {
           "detail": "无 Microsoft.Win32.* 类型引用",
+          "origin": {
+            "key": "member_refs",
+            "kind": "check"
+          },
           "source": "member_refs 全 310 行"
         }
       ],
@@ -389,14 +601,26 @@
       "evidence": [
         {
           "detail": "call System.Environment.GetEnvironmentVariables()",
+          "origin": {
+            "key": "Program.Main",
+            "kind": "class"
+          },
           "source": "call_edges Program.Main @il 206 / 257"
         },
         {
           "detail": "PAKET_VERSION；PAKET.VERSION",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x700001cb / 0x700001e7"
         },
         {
           "detail": "PAKET_BOOTSTRAPPER_TRACE；NO_PROXY；{0}_PROXY",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 0x70000017 / 0x70001ef3 / 0x70001f05"
         }
       ],
@@ -411,14 +635,26 @@
       "evidence": [
         {
           "detail": "TypeDef 58、MethodDef 371；resources_rva=0, resources_size=0（无嵌入式资源载荷）",
+          "origin": {
+            "key": "inspect_managed_artifact",
+            "kind": "check"
+          },
           "source": "inspect_managed_artifact summary.metadata / pe.cli"
         },
         {
           "detail": "类型名为 Paket.Bootstrapper.*、DownloadStrategies.*、HelperProxies.* 等有意义命名；闭包类型均为编译器生成",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "types 集合"
         },
         {
           "detail": "字符串为可读英文日志与 URL，未见集中式解码方法或加密常量",
+          "origin": {
+            "key": "user_strings",
+            "kind": "check"
+          },
           "source": "user_strings 全 194 行"
         }
       ],

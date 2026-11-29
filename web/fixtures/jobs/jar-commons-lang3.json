@@ -7,10 +7,18 @@
       "evidence": [
         {
           "detail": "403 个类；0 个内嵌的 jar",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "zip directory"
         },
         {
           "detail": "Implementation-Title: Apache Commons Lang; Implementation-Version: 3.14.0; Implementation-Vendor: The Apache Software Foundation; Bundle-SymbolicName: org.apache.commons.lang3; Automatic-Module-Name: org.apache.commons.lang3; Multi-Release: true",
+          "origin": {
+            "key": "META-INF/MANIFEST.MF",
+            "kind": "file"
+          },
           "source": "META-INF/MANIFEST.MF"
         }
       ],
@@ -25,10 +33,18 @@
       "evidence": [
         {
           "detail": "字段表列出 JAVA_HOME=\"java.home\"、OS_NAME=\"os.name\"、USER_NAME=\"user.name\" 等 44 个字符串常量",
+          "origin": {
+            "key": "org.apache.commons.lang3.SystemProperties",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.SystemProperties"
         },
         {
           "detail": "方法列表包含 getProperty(String)、getProperty(String, Supplier<String>)、getInt(String, IntSupplier) 等取值接口",
+          "origin": {
+            "key": "org.apache.commons.lang3.SystemProperties",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.SystemProperties#getProperty(java.lang.String)"
         }
       ],
@@ -43,6 +59,10 @@
       "evidence": [
         {
           "detail": "方法体直接 new ObjectInputStream(inputStream) 后调用 readObject()，未设置对象过滤或类白名单，异常仅包装为 SerializationException",
+          "origin": {
+            "key": "org.apache.commons.lang3.SerializationUtils",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.SerializationUtils#deserialize(java.io.InputStream)"
         }
       ],
@@ -57,6 +77,10 @@
       "evidence": [
         {
           "detail": "类中定义 invokeMethod 六个重载、invokeExactMethod、invokeStaticMethod、getAccessibleMethod、getMatchingMethod 等，围绕 java.lang.reflect.Method 工作",
+          "origin": {
+            "key": "org.apache.commons.lang3.reflect.MethodUtils",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.reflect.MethodUtils"
         }
       ],
@@ -71,6 +95,10 @@
       "evidence": [
         {
           "detail": "方法 getSystemURLs()、getThreadURLs() 返回 java.net.URL[]，getURLs(ClassLoader) 读取类加载器搜索路径",
+          "origin": {
+            "key": "org.apache.commons.lang3.ClassLoaderUtils",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.ClassLoaderUtils"
         }
       ],
@@ -85,10 +113,18 @@
       "evidence": [
         {
           "detail": "random() 返回 java.util.concurrent.ThreadLocalRandom，另有 random(..., java.util.Random) 重载，全部方法参数中未出现 SecureRandom",
+          "origin": {
+            "key": "org.apache.commons.lang3.RandomStringUtils",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.RandomStringUtils"
         },
         {
           "detail": "random(int) 仅转调 random(count, false, false)，最终落在 Random 实现上",
+          "origin": {
+            "key": "org.apache.commons.lang3.RandomStringUtils",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.RandomStringUtils#random(int)"
         }
       ],
@@ -103,6 +139,10 @@
       "evidence": [
         {
           "detail": "四个 getClass 重载接受 ClassLoader 与类名字符串，另有 getClass(String, boolean) 与 convertClassNamesToClasses(List)",
+          "origin": {
+            "key": "org.apache.commons.lang3.ClassUtils",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.ClassUtils"
         }
       ],
@@ -117,10 +157,18 @@
       "evidence": [
         {
           "detail": "完整 246 个类清单中没有任何 Http、Socket、URLConnection 相关类；查询 Http 无匹配，查询 Process 只命中原语查询用的 arch.Processor",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "org.apache.commons.lang3 完整类清单"
         },
         {
           "detail": "唯一与 java.net 相关的是 getURLs/getSystemURLs/getThreadURLs，返回类加载器搜索路径而非打开连接",
+          "origin": {
+            "key": "org.apache.commons.lang3.ClassLoaderUtils",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.ClassLoaderUtils"
         }
       ],
@@ -135,6 +183,10 @@
       "evidence": [
         {
           "detail": "方法列表包含 removeFinalModifier(Field) / removeFinalModifier(Field, boolean)，以及 readField/writeField/writeStaticField 带 boolean 重载（强制可访问标志）",
+          "origin": {
+            "key": "org.apache.commons.lang3.reflect.FieldUtils",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.reflect.FieldUtils"
         }
       ],
@@ -149,6 +201,10 @@
       "evidence": [
         {
           "detail": "方法 replace(Object)、replaceIn(StringBuilder) 与 replaceSystemProperties(Object) 存在，变量解析走 StrLookup",
+          "origin": {
+            "key": "org.apache.commons.lang3.text.StrSubstitutor",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.text.StrSubstitutor"
         }
       ],
@@ -163,6 +219,10 @@
       "evidence": [
         {
           "detail": "对 deserialize(InputStream) 的引用追踪只返回 1 个使用节点，即同类的 deserialize(byte[]) 转调，没有其他内部调用者",
+          "origin": {
+            "key": "org.apache.commons.lang3.SerializationUtils",
+            "kind": "class"
+          },
           "source": "org.apache.commons.lang3.SerializationUtils#deserialize(java.io.InputStream)"
         }
       ],

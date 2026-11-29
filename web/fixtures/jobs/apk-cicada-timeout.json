@@ -8,10 +8,18 @@
       "evidence": [
         {
           "detail": "package com.wquguru.cicada, versionName 1.10.1, versionCode 11001, minSdk 29, targetSdk 36",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         },
         {
           "detail": "864 个顶层类，自有代码位于 cicada 与 com.wquguru.cicada 两个包",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "jadx class inventory"
         }
       ],
@@ -26,6 +34,10 @@
       "evidence": [
         {
           "detail": "RECORD_AUDIO, FOREGROUND_SERVICE_MICROPHONE, FOREGROUND_SERVICE_MEDIA_PROJECTION, SYSTEM_ALERT_WINDOW, RECEIVE_BOOT_COMPLETED, INTERNET",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml uses-permission"
         }
       ],
@@ -40,10 +52,18 @@
       "evidence": [
         {
           "detail": "exported=true，intent-filter action SEND，mimeType audio/* 与 video/*",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml activity com.wquguru.cicada.ImportActivity"
         },
         {
           "detail": "exported=true，MAIN/LAUNCHER",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml activity com.wquguru.cicada.MainActivity"
         }
       ],
@@ -58,10 +78,18 @@
       "evidence": [
         {
           "detail": "LING base https://api.ant-ling.com/v1/ site https://chat.ant-ling.com/platform/api；OPENROUTER https://openrouter.ai/api/v1/；ZENMUX https://zenmux.ai/api/v1/",
+          "origin": {
+            "key": "cicada.Providers",
+            "kind": "class"
+          },
           "source": "cicada.Providers.<clinit>"
         },
         {
           "detail": "Provider 持有 id/name/base/site 与 text/hear/voice 模型列表，CUSTOM 名为「其他（兼容 OpenAI）」",
+          "origin": {
+            "key": "cicada.Provider",
+            "kind": "class"
+          },
           "source": "cicada.Provider"
         }
       ],
@@ -76,10 +104,18 @@
       "evidence": [
         {
           "detail": "Paths.root = getFilesDir()；Paths.log = new File(getCacheDir(), \"cicada-debug.log\")；setSettings(AppSettings.load())",
+          "origin": {
+            "key": "com.wquguru.cicada.CicadaApp",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.CicadaApp.onCreate"
         },
         {
           "detail": "toJson()/load() 保存 aiProvider、aiModels、aiHearModels、aiCustomBase、exportFolder、silenceMinutes 等字段",
+          "origin": {
+            "key": "cicada.AppSettings",
+            "kind": "class"
+          },
           "source": "cicada.AppSettings"
         }
       ],
@@ -94,10 +130,18 @@
       "evidence": [
         {
           "detail": "ALIAS = \"cicada-ling-key\"；protect() 使用 Cipher.getInstance(\"AES/GCM/NoPadding\")，输出 iv + doFinal(data)",
+          "origin": {
+            "key": "com.wquguru.cicada.KeystoreProtector",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.KeystoreProtector"
         },
         {
           "detail": "AIKey(protector, file, service) 负责 read/save/remove，缓存于 HashMap",
+          "origin": {
+            "key": "cicada.AIKey",
+            "kind": "class"
+          },
           "source": "cicada.AIKey"
         }
       ],
@@ -112,10 +156,18 @@
       "evidence": [
         {
           "detail": "MediaProjectionManager.getMediaProjection(code, data) 构造 PlaybackSource；否则 new MicSource(applicationContext)；startForeground(1, notification, type)",
+          "origin": {
+            "key": "com.wquguru.cicada.ListenService",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.ListenService.onStartCommand"
         },
         {
           "detail": "ACTION_STOP = com.wquguru.cicada.STOP, ACTION_KEEP = com.wquguru.cicada.KEEP, CHANNEL = listening, ID = 1",
+          "origin": {
+            "key": "cicada.ListenClient/ListenService",
+            "kind": "file"
+          },
           "source": "cicada.ListenClient/ListenService 字段"
         }
       ],
@@ -130,14 +182,26 @@
       "evidence": [
         {
           "detail": "class defined, total references = 0, coverage complete",
+          "origin": {
+            "key": "trace_android_references",
+            "kind": "check"
+          },
           "source": "trace_android_references(com.wquguru.cicada.DebugReceiver)"
         },
         {
           "detail": "onReceive + run(app, cmd) 与 run$open(Class) 等调试命令处理分支",
+          "origin": {
+            "key": "com.wquguru.cicada.DebugReceiver",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.DebugReceiver"
         },
         {
           "detail": "组件列表中没有 receiver 声明",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -152,10 +216,18 @@
       "evidence": [
         {
           "detail": "FEED = https://api.github.com/repos/wquguru/cicada/releases?per_page=20，STALE = 3600000",
+          "origin": {
+            "key": "cicada.UpdateChecker",
+            "kind": "class"
+          },
           "source": "cicada.UpdateChecker.FEED"
         },
         {
           "detail": "setUpdates(new AppUpdates(this)); getUpdates().start()",
+          "origin": {
+            "key": "com.wquguru.cicada.CicadaApp",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.CicadaApp.onCreate"
         }
       ],
@@ -170,14 +242,26 @@
       "evidence": [
         {
           "detail": "3 个 ABI 的 lib/lib*/libcicada-voice.so，export_count=2，jni_on_load=false；匹配 Java_com_wquguru_cicada_NativeVoiceprints_nativeLoad/nativeEmbed",
+          "origin": {
+            "key": "inspect_android_jni_bindings",
+            "kind": "check"
+          },
           "source": "inspect_android_jni_bindings"
         },
         {
           "detail": "nativeLoad(Ljava/lang/String;)J 与 nativeEmbed(J[SI[F)I 声明",
+          "origin": {
+            "key": "com.wquguru.cicada.NativeVoiceprints",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.NativeVoiceprints"
         },
         {
           "detail": "getListen().setSpeakers(new SpeakerTagger(NativeVoiceprints.INSTANCE.create(cicadaApp)))",
+          "origin": {
+            "key": "com.wquguru.cicada.CicadaApp",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.CicadaApp.onCreate"
         }
       ],
@@ -192,18 +276,34 @@
       "evidence": [
         {
           "detail": "默认 base = \"https://cicada.indaloop.app\"",
+          "origin": {
+            "key": "cicada.ShareClient",
+            "kind": "class"
+          },
           "source": "cicada.ShareClient.<init>(synthetic default)"
         },
         {
           "detail": "signed(\"POST\", \"/api/v1/shares\", Json.write(map), Idempotency-Key)；doc/scope/days/password(salt,iter,hash) 一并上传",
+          "origin": {
+            "key": "cicada.ShareClient",
+            "kind": "class"
+          },
           "source": "cicada.ShareClient.share"
         },
         {
           "detail": "本类签名请求依赖 Ed25519.sign/verify 的原生 Java 实现",
+          "origin": {
+            "key": "cicada.ShareClient",
+            "kind": "class"
+          },
           "source": "cicada.ShareClient.signed / cicada.Ed25519"
         },
         {
           "detail": "口令用随机 salt + ITERATIONS 次哈希生成 verifier",
+          "origin": {
+            "key": "cicada.SharePassword",
+            "kind": "class"
+          },
           "source": "cicada.SharePassword"
         }
       ],
@@ -218,10 +318,18 @@
       "evidence": [
         {
           "detail": "buildBubble/buildSubtitles/buildNotes、WindowManager.LayoutParams params、DragFrame、show()/hide()/rebuild()",
+          "origin": {
+            "key": "com.wquguru.cicada.Overlay",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.Overlay"
         },
         {
           "detail": "setOverlay(new Overlay(this))；getCanOverlay() 由 SYSTEM_ALERT_WINDOW 决定",
+          "origin": {
+            "key": "com.wquguru.cicada.CicadaApp",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.CicadaApp.onCreate"
         }
       ],
@@ -236,10 +344,18 @@
       "evidence": [
         {
           "detail": "new URL(url).openConnection() 强转 HttpURLConnection；setConnectTimeout(Math.min(timeoutMs,10000))；未设置 SSLContext/自定义证书校验",
+          "origin": {
+            "key": "cicada.UrlTransport",
+            "kind": "class"
+          },
           "source": "cicada.UrlTransport.send"
         },
         {
           "detail": "四个 base 均为 https:// 开头",
+          "origin": {
+            "key": "cicada.Providers",
+            "kind": "class"
+          },
           "source": "cicada.Providers.<clinit>"
         }
       ],
@@ -254,10 +370,18 @@
       "evidence": [
         {
           "detail": "make(AudioFormat, int): AudioRecord、watch(AudioRecord)/unwatch()、字段 AudioManager.AudioRecordingCallback callback",
+          "origin": {
+            "key": "com.wquguru.cicada.MicSource",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.MicSource"
         },
         {
           "detail": "权限列表中无 READ_CONTACTS / ACCESS_FINE_LOCATION / READ_PHONE_STATE / READ_SMS",
+          "origin": {
+            "key": "AndroidManifest.xml",
+            "kind": "file"
+          },
           "source": "AndroidManifest.xml"
         }
       ],
@@ -272,10 +396,18 @@
       "evidence": [
         {
           "detail": "类清单仅含 cicada.*、com.wquguru.cicada.*、kotlin.*、org.jetbrains.annotations.*；无 com.google/firebase/umeng 等",
+          "origin": {
+            "key": "search_android_classes",
+            "kind": "check"
+          },
           "source": "search_android_classes(query=\"\")"
         },
         {
           "detail": "未初始化任何第三方 SDK",
+          "origin": {
+            "key": "com.wquguru.cicada.CicadaApp",
+            "kind": "class"
+          },
           "source": "com.wquguru.cicada.CicadaApp.onCreate"
         }
       ],

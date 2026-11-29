@@ -7,6 +7,10 @@
       "evidence": [
         {
           "detail": "自有文件 7 个；node_modules 文件 0 个；归档外文件 0 个",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "asar header"
         }
       ],
@@ -21,10 +25,18 @@
       "evidence": [
         {
           "detail": "分析摘要统计 relevant_files=7、parsed_javascript_files=5、text_bytes_read=2385；electron-main 节点的 key 为 electron-main:package-entrypoint:main.js。",
+          "origin": {
+            "key": "package.json",
+            "kind": "file"
+          },
           "source": "package.json"
         },
         {
           "detail": "模块清单里只有这五个 source-module 节点，另有 index.html 一个 artifact 节点。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js / preload.js / renderer.js / src/config.js / src/sync.js"
         }
       ],
@@ -39,10 +51,18 @@
       "evidence": [
         {
           "detail": "electron-renderer 节点为 electron-renderer:filesystem-expression:[\"main.js\",\"index.html\"]，说明窗口内容是本地文件而非远程网址；摘要中 browser_windows=1。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js:6"
         },
         {
           "detail": "electron-preload 节点为 electron-preload:filesystem-expression:preload.js，第 5 行第 14-188 列设置预加载脚本。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js:5"
         }
       ],
@@ -57,10 +77,18 @@
       "evidence": [
         {
           "detail": "context-bridge-api 节点 key 为 main:notes:2:0-5:2；摘要统计 context_bridge_apis=1、exposed_api_members=2。",
+          "origin": {
+            "key": "preload.js",
+            "kind": "file"
+          },
           "source": "preload.js:2-5"
         },
         {
           "detail": "两个 ipc-channel 观测在第 3 行第 19-58 列、第 4 行第 27-69 列，均位于同一露出对象内。",
+          "origin": {
+            "key": "preload.js",
+            "kind": "file"
+          },
           "source": "preload.js:3,4"
         }
       ],
@@ -75,14 +103,26 @@
       "evidence": [
         {
           "detail": "ipc-handler 节点 key 为 main:handle:notes:sync:10:29-10:64。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js:10"
         },
         {
           "detail": "ipc-handler 节点 key 为 main:handle:crash:report:11:31-11:70。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js:11"
         },
         {
           "detail": "literal_channels=2、main_handlers=2、renderer_transmissions=2、paired_renderer_transmissions=2、renderer_listeners=0、unpaired_literal_renderer_transmissions=0，且 sender_validation_observations=0。",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "分析摘要 ipc 计数"
         }
       ],
@@ -97,10 +137,18 @@
       "evidence": [
         {
           "detail": "browser-window 节点 jag_node_bd04... 的 properties.web_preferences 为 contextIsolation=true、nodeIntegration=false、preload=\"preload.js\"、sandbox=true（均为 literal）。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js:5:14-5:188"
         },
         {
           "detail": "同一窗口渲染的是 electron-renderer:filesystem-expression:[\"main.js\",\"index.html\"]，即本地 index.html。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js:6"
         }
       ],
@@ -115,14 +163,26 @@
       "evidence": [
         {
           "detail": "endpoint 节点 032e4f55... key 为 [\"literal\",\"partial\",...,\"config.syncEndpoint\"]，位于 src/sync.js 第 3 行。",
+          "origin": {
+            "key": "src/sync.js",
+            "kind": "file"
+          },
           "source": "src/sync.js:3"
         },
         {
           "detail": "endpoint 节点 44190c1b... key 为 config.publicSite + \"/api/crash\"，位于 src/sync.js 第 7 行。",
+          "origin": {
+            "key": "src/sync.js",
+            "kind": "file"
+          },
           "source": "src/sync.js:7"
         },
         {
           "detail": "trace_javascript_semantics 对 publicSite 的 backward-provenance 返回 value_status=unknown、presence=unknown-coverage，接收者 config 未解析为保留容器。",
+          "origin": {
+            "key": "src/sync.js",
+            "kind": "file"
+          },
           "source": "src/sync.js:7 property read /publicSite"
         }
       ],
@@ -137,14 +197,26 @@
       "evidence": [
         {
           "detail": "main.js:10 的 ipc-handler key 为 main:handle:notes:sync；src/sync.js 第 3 行的请求目标是 config.syncEndpoint。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js:10 / src/sync.js:3"
         },
         {
           "detail": "main.js:11 的 ipc-handler key 为 main:handle:crash:report；src/sync.js 第 7 行向 config.publicSite + \"/api/crash\" 发送。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js:11 / src/sync.js:7"
         },
         {
           "detail": "模块导出节点显示 src/sync.js 有 default 导出（第 9 行），供主进程调用。",
+          "origin": {
+            "key": "src/sync.js",
+            "kind": "file"
+          },
           "source": "src/sync.js:9"
         }
       ],
@@ -159,10 +231,18 @@
       "evidence": [
         {
           "detail": "context-bridge-api 节点 key 为 main:notes:2:0-5:2，位于 preload.js 第 2-5 行，即 exposeInMainWorld 的对象字面量。",
+          "origin": {
+            "key": "preload.js",
+            "kind": "file"
+          },
           "source": "preload.js:2-5"
         },
         {
           "detail": "三个 electron-call-path-step 表达式位于 preload.js 第 2-5 行、第 3 行第 8-58 列、第 4 行第 15-69 列，说明两个成员各自包了一层 ipcRenderer.invoke。",
+          "origin": {
+            "key": "preload.js",
+            "kind": "file"
+          },
           "source": "preload.js:3,4"
         }
       ],
@@ -177,10 +257,18 @@
       "evidence": [
         {
           "detail": "semantic families 里 configuration 与 resource-lifecycle 均为 retained_relations=0、unknown_count=0；42 条 facts 中没有 safeStorage、localStorage、fs.writeFile 一类节点。",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "分析摘要 semantic.families"
         },
         {
           "detail": "main.js 只引用了 electron 与 path 两个模块（unresolved-semantic-module external:path），path 用于拼接 preload.js 路径。",
+          "origin": {
+            "key": "main.js",
+            "kind": "file"
+          },
           "source": "main.js:1-2"
         }
       ],
@@ -195,14 +283,26 @@
       "evidence": [
         {
           "detail": "child-process 族 retained_relations=0、unknown_count=0，未发现 node:child_process 的创建。",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "语义族 child-process"
         },
         {
           "detail": "摘要 Electron 事实：protocol_registrations=0、native_addon_bindings=0、utility_processes=0、v8_cached_data_compilations=0。",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "分析摘要 electron"
         },
         {
           "detail": "42 条 facts 中没有 autoUpdater 或 setLoginItemSettings 相关节点，模块清单只有五个自有文件。",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "javascript-facts 列表"
         }
       ],
@@ -217,6 +317,10 @@
       "evidence": [
         {
           "detail": "摘要 ipc 计数 sender_validation_observations=0，同时 main_handlers=2、paired_renderer_transmissions=2。",
+          "origin": {
+            "key": "其他",
+            "kind": "other"
+          },
           "source": "分析摘要 electron.ipc"
         }
       ],

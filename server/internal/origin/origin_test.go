@@ -100,7 +100,8 @@ func TestNormalizeMatchesTheBreakdownInTheDesignDocument(t *testing.T) {
 		var job struct {
 			Findings []struct {
 				Evidence []struct {
-					Source string `json:"source"`
+					Source string  `json:"source"`
+					Origin *Origin `json:"origin"`
 				} `json:"evidence"`
 			} `json:"findings"`
 		}
@@ -112,6 +113,9 @@ func TestNormalizeMatchesTheBreakdownInTheDesignDocument(t *testing.T) {
 		for _, finding := range job.Findings {
 			for _, evidence := range finding.Evidence {
 				found := Normalize(evidence.Source)
+				if evidence.Origin == nil || *evidence.Origin != found {
+					t.Errorf("%s: the fixture stores %+v for %q, the rules give %+v; run go run ./cmd/fixtureorigins ../web/fixtures/jobs", name, evidence.Origin, evidence.Source, found)
+				}
 				got.evidence++
 				seen[found] = true
 				switch found.Kind {
