@@ -1,4 +1,5 @@
 import { isCategory, isNotable, trioOf, type Trio } from "./clusters";
+import { originLabel, originTitle } from "./origin-names";
 import type { Category, Finding, OriginKind } from "./types";
 
 export interface Box {
@@ -158,12 +159,6 @@ function originsOf(finding: Finding): { id: string; kind: OriginKind; key: strin
   return found;
 }
 
-function shortName(kind: OriginKind, key: string): string {
-  if (kind === "class") return key.split(/[.$]|::/).filter((part) => part !== "").at(-1) ?? key;
-  if (kind === "file") return key.split("/").filter((part) => part !== "").at(-1) ?? key;
-  return key;
-}
-
 function slotAngle(slot: number): number {
   return (-Math.PI / 2 + (slot * 2 * Math.PI) / originSlots + 2 * Math.PI) % (2 * Math.PI);
 }
@@ -300,7 +295,7 @@ export function layoutEvidence(findings: readonly Finding[], options: EvidenceOp
 
   const origins: PlacedOrigin[] = [];
   const place = (id: string, kind: OriginKind, key: string, count: number, slot: number) => {
-    const label = shortName(kind, key);
+    const label = originLabel({ kind, key });
     const width = Math.min(originMaxWidth, measure(label, originFont) + originPadding);
     const theta = slotAngle(slot);
     const x = slot === otherSlot ? 0 : Math.cos(theta) * originRadiusX;
@@ -312,7 +307,7 @@ export function layoutEvidence(findings: readonly Finding[], options: EvidenceOp
       kind,
       key,
       label,
-      title: key,
+      title: originTitle({ kind, key }),
       slot,
       count,
       x: round(x + cx),
