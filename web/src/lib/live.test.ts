@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLive, countGroups, matchesFilter, parseEvent, type LiveState, aheadOf, expectedOf } from "./live";
+import { applyLive, parseEvent, type LiveState, aheadOf, expectedOf } from "./live";
 import type { Finding } from "./types";
 
 function finding(seq: number, category: Finding["category"]): Finding {
@@ -40,15 +40,6 @@ describe("parseEvent", () => {
     expect(parseEvent("status", '{"status":5}')).toBeUndefined();
     expect(parseEvent("finding", '{"seq":"1","label":"x"}')).toBeUndefined();
     expect(parseEvent("finding", "null")).toBeUndefined();
-  });
-});
-
-describe("groups", () => {
-  it("counts findings per map group and filters them", () => {
-    const list = [finding(1, "identity"), finding(2, "network"), finding(3, "third_party"), finding(4, "permission"), finding(5, "risk")];
-    expect(countGroups(list)).toEqual({ own: 1, third: 2, perm: 1, risk: 1 });
-    expect(list.filter((item) => matchesFilter(item, "third")).map((item) => item.seq)).toEqual([2, 3]);
-    expect(list.filter((item) => matchesFilter(item, "all"))).toHaveLength(5);
   });
 });
 

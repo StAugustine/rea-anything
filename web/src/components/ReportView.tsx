@@ -201,7 +201,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             <dd>{counts.own}</dd>
           </div>
           <div className={styles.stat}>
-            <dt>连出去的：网络、第三方与系统</dt>
+            <dt>连出去的：网络与第三方</dt>
             <dd>{counts.out}</dd>
           </div>
           <div className={styles.stat}>

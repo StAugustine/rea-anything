@@ -281,8 +281,8 @@
 }
 
 .buttonDanger {
-  background: var(--danger);
-  border: 1px solid var(--danger);
+  background: var(--state-none);
+  border: 1px solid var(--state-none);
   color: var(--bg);
 }
 

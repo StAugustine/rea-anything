@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultMaxUploadBytes, fetchIntake } from "./api";
 import { acceptedText, platformOf } from "./format";
-import { groupOfCategory } from "./map";
+import { isNotable, trioOf } from "./clusters";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -41,9 +41,9 @@ describe("native programs on the map", () => {
   });
 
   it("puts signatures beside permissions and system interfaces beside third parties", () => {
-    expect(groupOfCategory("signature")).toBe("perm");
-    expect(groupOfCategory("system_api")).toBe("third");
-    expect(groupOfCategory("packer")).toBe("risk");
-    expect(groupOfCategory("persistence")).toBe("own");
+    expect(trioOf("signature")).toBe("perm");
+    expect(trioOf("system_api")).toBe("own");
+    expect(isNotable("packer")).toBe(true);
+    expect(trioOf("persistence")).toBe("own");
   });
 });

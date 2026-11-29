@@ -44,20 +44,6 @@
   --danger-soft: #ff8a7a;
   --danger-line: #3a1a16;
   --danger-bg: #140b0a;
-  --paper: var(--bg);
-  --ink: var(--text);
-  --ink-2: var(--text-2);
-  --ink-3: var(--text-3);
-  --muted: var(--text-note);
-  --warn: var(--state-early);
-  --warn-deep: var(--state-early);
-  --danger: var(--state-none);
-  --neutral: var(--group-perm);
-  --card: var(--panel-2);
-  --card-border: var(--border-2);
-  --node-border: var(--border-3);
-  --line: var(--text-off);
-  --segment: var(--raised-1);
   --notice: rgba(245, 184, 61, 0.12);
   --font-sans: var(--font-inter), var(--font-noto), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", Menlo, monospace;
@@ -75,8 +61,8 @@ body {
   position: relative;
   min-height: 100vh;
   margin: 0;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }

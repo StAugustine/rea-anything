@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchMine } from "@/lib/api";
 import { compareLink } from "@/lib/compare";
-import { formatDate, platformOf } from "@/lib/format";
+import { formatDate, initialOf, platformOf } from "@/lib/format";
 import { stateCard, type StateCard } from "@/lib/state-card";
 import { isTerminal, type Listing } from "@/lib/types";
 import { DeleteJob } from "./DeleteJob";
+import { OrbitMap } from "./OrbitMap";
 import styles from "./pages.module.css";
 
 function cardOf(item: Listing): StateCard {
@@ -63,6 +64,9 @@ export function MineList() {
       {items?.map((item) => ({ item, card: cardOf(item) })).map(({ item, card }) => (
         <div key={item.id} className={styles.rowWrap}>
           <Link href={isTerminal(item.status) ? `/jobs/${item.id}/report` : `/jobs/${item.id}`} className={styles.row}>
+            <span className={styles.rowThumb} aria-hidden="true">
+              <OrbitMap items={item.categories.map((category) => ({ category }))} initial={initialOf(item.app_name ?? "?")} label="" whole />
+            </span>
             <span className={styles.rowText}>
               <span className={styles.rowName}>{item.app_name ?? "还没有名字"}</span>
               <span className={styles.rowLine}>{item.status === "completed" && !item.taken_down && item.headline ? item.headline : card.title}</span>

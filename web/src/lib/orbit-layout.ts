@@ -218,3 +218,17 @@ export function layoutOrbit(items: readonly OrbitItem[], options: OrbitOptions =
     nodes,
   };
 }
+
+export function orbitBounds(layout: OrbitLayout, margin: number): Box {
+  const boxes: Box[] = [
+    layout.center,
+    ...layout.hubs.map((hub) => ({ x: hub.x - 40, y: hub.y - 28, width: 80, height: 40 })),
+    ...layout.nodes.map((node) => ({ x: node.x - 16, y: node.y - 16, width: 32, height: 32 })),
+    ...layout.nodes.flatMap((node) => (node.box ? [node.box] : [])),
+  ];
+  const left = Math.max(0, Math.min(...boxes.map((box) => box.x)) - margin);
+  const top = Math.max(0, Math.min(...boxes.map((box) => box.y)) - margin);
+  const right = Math.min(layout.width, Math.max(...boxes.map((box) => box.x + box.width)) + margin);
+  const bottom = Math.min(layout.height, Math.max(...boxes.map((box) => box.y + box.height)) + margin);
+  return { x: round(left), y: round(top), width: round(right - left), height: round(bottom - top) };
+}

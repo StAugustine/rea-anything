@@ -13,7 +13,7 @@
 .divider {
   width: 1px;
   height: 24px;
-  background: var(--node-border);
+  background: var(--border-3);
 }
 
 .identityName {
@@ -26,7 +26,7 @@
 
 .identityMeta {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--text-note);
 }
 
 .pill {
@@ -35,16 +35,16 @@
   gap: 8px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: var(--card);
-  color: var(--ink);
+  background: var(--panel-2);
+  color: var(--text);
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
 }
 
 .pillDone {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--text);
+  color: var(--bg);
 }
 
 .pillDot {
@@ -100,8 +100,8 @@
 .card {
   padding: 24px;
   border-radius: 24px;
-  background: var(--card);
-  border: 1px solid var(--card-border);
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -134,7 +134,7 @@
 
 .kind {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-note);
   font-family: var(--font-mono);
 }
 
@@ -175,7 +175,7 @@
   margin: 0;
   font-size: 16px;
   line-height: 1.65;
-  color: var(--ink-2);
+  color: var(--text-2);
   overflow-wrap: anywhere;
 }
 
@@ -191,18 +191,18 @@
 
 .evidenceLabel {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--text-note);
 }
 
 .evidence {
   display: block;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--paper);
+  background: var(--bg);
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.5;
-  color: var(--ink-2);
+  color: var(--text-2);
   overflow-wrap: anywhere;
 }
 
@@ -215,7 +215,7 @@
   display: block;
   margin-top: 4px;
   font-family: var(--font-sans);
-  color: var(--muted);
+  color: var(--text-note);
 }
 
 .cardDark .evidenceDetail {
@@ -224,7 +224,7 @@
 
 .confidence {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--text-note);
 }
 
 .feedTitle {
@@ -241,9 +241,9 @@
   min-height: 44px;
   border-radius: 14px;
   border: 0;
-  background: var(--paper);
+  background: var(--bg);
   cursor: pointer;
-  color: var(--ink);
+  color: var(--text);
 }
 
 .feedDot {
@@ -270,7 +270,7 @@
 .feedShort {
   font-size: 13px;
   line-height: 1.5;
-  color: var(--ink-3);
+  color: var(--text-3);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -279,7 +279,7 @@
 
 .hint {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--text-note);
 }
 
 .darkText {
@@ -309,8 +309,8 @@
   height: 48px;
   border-radius: 50%;
   border: 0;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--text);
+  color: var(--bg);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -349,7 +349,7 @@
 
 .counter {
   font-size: 14px;
-  color: var(--muted);
+  color: var(--text-note);
   font-variant-numeric: tabular-nums;
   min-width: 72px;
   text-align: right;

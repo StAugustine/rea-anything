@@ -1,4 +1,3 @@
-import { groupOfCategory, type Group } from "./map";
 import { laterStage } from "./stage";
 import type { ActivityEvent, AheadTask, ExpectedRange, Finding, Job, JobStatus, StatusEvent } from "./types";
 
@@ -118,25 +117,4 @@ export function parseEvent(kind: "status" | "finding" | "activity", raw: string)
   } catch {
     return undefined;
   }
-}
-
-export interface GroupCounts {
-  own: number;
-  third: number;
-  perm: number;
-  risk: number;
-}
-
-export function countGroups(findings: readonly Finding[]): GroupCounts {
-  const counts: GroupCounts = { own: 0, third: 0, perm: 0, risk: 0 };
-  for (const item of findings) {
-    counts[groupOfCategory(item.category)] += 1;
-  }
-  return counts;
-}
-
-export type Filter = "all" | Group;
-
-export function matchesFilter(finding: Finding, filter: Filter): boolean {
-  return filter === "all" || groupOfCategory(finding.category) === filter;
 }

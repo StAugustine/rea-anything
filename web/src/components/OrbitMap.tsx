@@ -1,5 +1,5 @@
 import { estimateWidth } from "@/lib/evidence-layout";
-import { layoutOrbit, type OrbitItem } from "@/lib/orbit-layout";
+import { layoutOrbit, orbitBounds, type OrbitItem } from "@/lib/orbit-layout";
 import styles from "./orbit.module.css";
 
 interface Props {
@@ -8,9 +8,11 @@ interface Props {
   label: string;
   labels?: boolean;
   selectedSeq?: number | undefined;
+  whole?: boolean;
 }
 
 const margin = 12;
+const wholeInset = 240;
 const labelFont = 12.5;
 
 function fitted(text: string, width: number): string {
@@ -20,20 +22,11 @@ function fitted(text: string, width: number): string {
   return `${runes.join("")}…`;
 }
 
-export function OrbitMap({ items, initial, label, labels, selectedSeq }: Props) {
+export function OrbitMap({ items, initial, label, labels, selectedSeq, whole }: Props) {
   const layout = layoutOrbit(items, { labels: labels === true });
-  const boxes = [
-    layout.center,
-    ...layout.hubs.map((hub) => ({ x: hub.x - 40, y: hub.y - 28, width: 80, height: 40 })),
-    ...layout.nodes.map((node) => ({ x: node.x - 16, y: node.y - 16, width: 32, height: 32 })),
-    ...layout.nodes.flatMap((node) => (node.box ? [node.box] : [])),
-  ];
-  const left = Math.max(0, Math.min(...boxes.map((box) => box.x)) - margin);
-  const top = Math.max(0, Math.min(...boxes.map((box) => box.y)) - margin);
-  const right = Math.min(layout.width, Math.max(...boxes.map((box) => box.x + box.width)) + margin);
-  const bottom = Math.min(layout.height, Math.max(...boxes.map((box) => box.y + box.height)) + margin);
+  const view = whole ? { x: wholeInset, y: wholeInset * 0.4, width: layout.width - wholeInset * 2, height: layout.height - wholeInset * 0.8 } : orbitBounds(layout, margin);
   return (
-    <svg className={styles.orbit} viewBox={`${left} ${top} ${right - left} ${bottom - top}`} role="img" aria-label={label} data-map="static">
+    <svg className={styles.orbit} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} role="img" aria-label={label} data-map="static">
       <ellipse className={styles.ring} cx={layout.width / 2} cy={layout.height / 2} rx={layout.hubRing.rx} ry={layout.hubRing.ry} />
       {layout.hubs.map((hub) => (
         <path key={hub.category} className={`${styles.spoke} ${styles[`line_${hub.trio}`]}`} d={hub.path} />
@@ -54,7 +47,7 @@ export function OrbitMap({ items, initial, label, labels, selectedSeq }: Props) 
       {layout.nodes
         .filter((node) => node.seq !== undefined && node.seq === selectedSeq)
         .map((node) => (
-          <circle key={node.index} className={styles.halo} cx={node.x} cy={node.y} r={15} />
+          <circle key={node.index} className={styles.halo} cx={node.x} cy={node.y} r={11} />
         ))}
       {layout.nodes.map((node) => (
         <g key={node.index} data-map-node="shown">

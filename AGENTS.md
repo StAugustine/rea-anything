@@ -91,7 +91,7 @@
 ├── tools/derive/       # Go 小工具：由已有样本可复现地生成派生样本（目前只有把 APK 包成 XAPK）；`samples.lock` 里地址写成 `derived:<配方>`
 ├── web/fixtures/         # 界面夹具：`jobs/` 是真实运行导出的任务详情（已脱敏）与 `synthesize.ts` 由它们算出的 `synth-*` 变体（5 / 40 / 60 条发现、每种结束状态）；`serve.ts` 是只读的假 api，回放任务、列表、排队、格式清单与一段按脚本推进的 SSE（任务 `live`），并给 `live` 与个别运行中的夹具推 `activity` 事件。界面任务不调模型时用；来历与重新生成的办法见其中的 README
 ├── tools/export-fixture.sh  # 导出夹具：在数据库快照上起一个真实的 api，把指定任务的属主视角详情写到 `web/fixtures/jobs/`；原库不动
-├── tools/shots.sh        # 界面验收：起夹具服务与 web，用固定版本的 Playwright（只装 Chromium 无头外壳，装在 `.tools/playwright`）按「页面 × 夹具 × 1440 与 390」截图到被忽略的 `.shots/current/`，同时逐页断言：无横向滚动、地图节点不重叠不压中心、Tab 能走到每个节点、文字对比度、减少动效时静止；结果在 `report.json`。不并入 `tools/check.sh`
+├── tools/shots.sh        # 界面验收：起夹具服务与 web，用固定版本的 Playwright（只装 Chromium 无头外壳，装在 `.tools/playwright`）按「页面 × 夹具 × 1440 与 390」截图到被忽略的 `.shots/current/`，另渲染几张分享卡到 `share/` 并核对尺寸；同时逐页断言：无横向滚动、地图节点不重叠不压中心、Tab 能走到每个节点、文字对比度、减少动效时静止；结果在 `report.json`。不并入 `tools/check.sh`
 ├── tools/shots/          # 上面脚本的 Playwright 驱动与断言；依赖单独锁版本，不进 web 的依赖。地图组件靠 `data-map`、`data-map-center`、`data-map-node` 三个属性被断言认出，换地图实现时要保留
 ├── tools/backup.sh      # 备份：在 api 镜像里跑 `server backup`，对数据库做在线快照并加密，写到 `$REA_DATA_DIR/backups/`；密钥来自 `REA_BACKUP_KEY`
 ├── tools/restore.sh     # 恢复：要求整套服务已停，把现有的库挪到一边，解密、做完整性检查后放到位；失败时把原库放回

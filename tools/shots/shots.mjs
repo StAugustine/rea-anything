@@ -200,6 +200,36 @@ try {
   await browser.close();
 }
 
+const shareCards = ["apk-level", "synth-findings-60", "macho-jq"];
+const shareSize = { width: 1200, height: 630 };
+
+async function captureShareCard(name) {
+  const job = fixtures.find((fixture) => fixture.name === name)?.job;
+  const file = join("share", `${name}.png`);
+  const path = `/jobs/${job?.id}/report/opengraph-image`;
+  const errors = [];
+  let status = 0;
+  try {
+    const response = await fetch(webBase + path);
+    status = response.status;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const kind = response.headers.get("content-type") ?? "";
+    if (!kind.startsWith("image/png")) errors.push(`content type is ${kind}`);
+    const width = bytes.length > 24 ? bytes.readUInt32BE(16) : 0;
+    const height = bytes.length > 24 ? bytes.readUInt32BE(20) : 0;
+    if (width !== shareSize.width || height !== shareSize.height) errors.push(`image is ${width}x${height}`);
+    writeFileSync(join(outDir, file), bytes);
+  } catch (error) {
+    errors.push(String(error));
+  }
+  results.push({ page: `share--${name}`, viewport: "card", path, status, file, ok: status === 200 && errors.length === 0, errors, assertions: {} });
+}
+
+mkdirSync(join(outDir, "share"), { recursive: true });
+for (const name of shareCards.filter((card) => !only || only.test(`share--${card}`))) {
+  await captureShareCard(name);
+}
+
 const assertionNames = ["scroll", "overlap", "keyboard", "contrast", "motion"];
 const summary = Object.fromEntries(
   assertionNames.map((name) => {

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import styles from "@/app/home.module.css";
 import { initialOf, platformOf } from "@/lib/format";
 import type { Listing } from "@/lib/types";
-import { MiniMap } from "./MiniMap";
+import { OrbitMap } from "./OrbitMap";
 
 export function MapGrid({ items, children }: { items: readonly Listing[]; children?: ReactNode }) {
   return (
@@ -12,7 +12,9 @@ export function MapGrid({ items, children }: { items: readonly Listing[]; childr
         const name = item.app_name ?? "未命名应用";
         return (
           <Link key={item.id} href={`/jobs/${item.id}/report`} className={styles.card}>
-            <MiniMap categories={item.categories} initial={initialOf(name)} />
+            <span className={styles.thumb} aria-hidden="true">
+              <OrbitMap items={item.categories.map((category) => ({ category }))} initial={initialOf(name)} label="" whole />
+            </span>
             <span className={styles.cardBody}>
               <span className={styles.cardHead}>
                 <span className={styles.cardName}>{name}</span>

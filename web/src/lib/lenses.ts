@@ -14,7 +14,7 @@ export interface LensView {
 
 function overall(findings: readonly Finding[], overview: Overview | undefined, name: string): LensView {
   const counts = countTrios(findings);
-  const parts = [`${findings.length} 个节点里，${counts.own} 个是它自己的代码与数据`, `${counts.out} 个连向第三方或系统`, `${counts.perm} 项权限与签名`];
+  const parts = [`${findings.length} 个节点里，${counts.own} 个是它自己的代码与数据`, `${counts.out} 个连向网络或第三方`, `${counts.perm} 项权限与签名`];
   if (counts.notable > 0) parts.push(`其中 ${counts.notable} 处值得注意`);
   return {
     id: "all",
