@@ -639,7 +639,7 @@ func (e *extractor) sevenZipArchive(file *os.File) error {
 			}
 			before := e.manifest.TotalBytes
 			if err := e.file(entry.name, io.LimitReader(reader, int64(min(length, 1<<62)))); err != nil {
-				return err
+				return damaged(err, ErrBadSevenZip)
 			}
 			if uint64(e.manifest.TotalBytes-before) != length {
 				return fmt.Errorf("%w: %q is shorter than the archive states", ErrBadSevenZip, entry.name)

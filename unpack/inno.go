@@ -266,7 +266,7 @@ func innoParse(first, second []byte, most int) (innoSetup, error) {
 		cursor.skip(setup.counts[i], shape[0], shape[1], shape[2])
 	}
 	taken := map[int]bool{}
-	named := map[string]bool{}
+	named := map[string]int{}
 	for i := 0; i < files && cursor.err == nil; i++ {
 		cursor.take(cursor.length())
 		destination := cursor.text()
@@ -292,14 +292,12 @@ func innoParse(first, second []byte, most int) (innoSetup, error) {
 			setup.copies++
 			continue
 		}
-		for other := 2; named[strings.ToLower(name)]; other++ {
-			if other > most {
-				return setup, fmt.Errorf("%w: more than %d", ErrTooManyFiles, most)
-			}
-			name = fmt.Sprintf("$alternative%d/%s", other, innoPath(destination))
+		folded := strings.ToLower(name)
+		named[folded]++
+		if named[folded] > 1 {
+			name = fmt.Sprintf("$alternative%d/%s", named[folded], name)
 			setup.variants++
 		}
-		named[strings.ToLower(name)] = true
 		taken[location] = true
 		entry := second[location*innoLocationBytes:]
 		if binary.LittleEndian.Uint32(entry) != 0 || binary.LittleEndian.Uint32(entry[4:]) != 0 {
@@ -463,7 +461,7 @@ func (e *extractor) innoFiles(file io.ReaderAt, size, base int64, setup innoSetu
 		digest := sha256.New()
 		before := e.manifest.TotalBytes
 		if err := e.file(member.name, io.TeeReader(content, digest)); err != nil {
-			return err
+			return damaged(err, ErrBadInno)
 		}
 		if e.manifest.TotalBytes-before != member.size || !bytes.Equal(digest.Sum(nil), member.sum[:]) {
 			return fmt.Errorf("%w: %q does not match the checksum the installer records for it", ErrBadInno, member.name)
@@ -487,7 +485,13 @@ func (e *extractor) innoInstaller(file *os.File, data, files int64) error {
 		return fmt.Errorf("%w: a program that mentions inno setup but carries no setup data", ErrUnsupported)
 	}
 	if id != innoSupportedID {
-		return fmt.Errorf("%w: this installer was made with %s; only the 7.1.1 layout is read here", ErrUnsupported, strings.TrimPrefix(id, "Inno Setup Setup Data "))
+		version := strings.Map(func(letter rune) rune {
+			if (letter >= '0' && letter <= '9') || letter == '.' {
+				return letter
+			}
+			return -1
+		}, strings.TrimPrefix(id, innoIDPrefix))
+		return fmt.Errorf("%w: this installer was made with inno setup %s; only the 7.1.1 layout is read here", ErrUnsupported, version)
 	}
 	if head[innoIDBytes+4] != 0 {
 		return fmt.Errorf("%w: the inno setup installer is encrypted", ErrUnsupported)

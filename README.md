@@ -14,14 +14,14 @@
 | --- | --- |
 | Android | APK，以及拆分包 XAPK、APKS |
 | iOS | IPA（App Store 下载的加密主程序只读得到声明与权限，读不到代码） |
-| Windows | PE（EXE、DLL）；.NET 程序与单文件发布的 .NET 程序目前只读元数据 |
-| macOS | Mach-O、pkg 安装包、zip 里的 `.app` |
+| Windows | PE（EXE、DLL）；.NET 程序与单文件发布的 .NET 程序目前只读元数据；安装包 MSI、NSIS、Inno Setup（仅 7.1.1 做的）：取出里面的文件，分析主程序，不执行安装脚本 |
+| macOS | Mach-O、pkg 安装包、dmg 磁盘映像（HFS+ 与 APFS，加密的除外）、zip 里的 `.app` |
 | Linux | ELF、deb、rpm、AppImage |
 | Java | jar、war |
 | Electron | 打包好的应用与 asar 归档 |
-| 压缩包 | zip、tar、tar.gz、tar.xz：解开后挑出里面的主程序来分析 |
+| 压缩包 | zip、tar、tar.gz、tar.xz、7z（带密码的除外）：解开后挑出里面的主程序来分析 |
 
-认得出但不分析的：AAB、NSIS 与 Inno Setup 安装程序、MSI、7z、dmg。上传它们会得到一句说明和该怎么办。
+认得出但不分析的：AAB。上传它会得到一句说明和该怎么办。
 
 ## 合规边界
 

@@ -343,9 +343,9 @@
 验收：两项各有结论；做了的有测试与一次真实分析。
 
 ## M32 总验收
-- [ ] `/formats` 页、`README.md` 的格式表、`AGENTS.md` 与实际行为一致（由测试对照）
+- [x] `/formats` 页、`README.md` 的格式表、`AGENTS.md` 与实际行为一致（由测试对照）
 - [ ] `tools/e2e-formats.sh` 对新增的每种格式跑通（看预算，跑不完的列出来）
-- [ ] 不带上下文的子代理通读新增的解包代码做一次安全评审，结论附在 `docs/progress.md`
+- [x] 不带上下文的子代理通读新增的解包代码做一次安全评审，结论附在 `docs/progress.md`
 
 验收：`tools/check.sh`、`tools/shots.sh`、`tools/e2e.sh` 全部通过。
 

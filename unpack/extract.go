@@ -432,16 +432,8 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	case read == sniffBytes && string(magic[:4]) == "\x7fELF" && string(magic[8:11]) == "AI\x02":
 		e.manifest.Layers = append(e.manifest.Layers, FormatAppImage)
 		err = e.appImage(file)
-	case read >= 2 && string(magic[:2]) == "MZ" && bundleHeaderOffset(file, fileSize(file)) > 0:
-		e.manifest.Layers = append(e.manifest.Layers, FormatNetBundle)
-		err = e.netBundle(file, bundleHeaderOffset(file, fileSize(file)))
-	case read >= 2 && string(magic[:2]) == "MZ" && nsisOffset(file, fileSize(file)) >= 0:
-		e.manifest.Layers = append(e.manifest.Layers, FormatNSIS)
-		err = e.nsisInstaller(file, nsisOffset(file, fileSize(file)))
-	case read >= 2 && string(magic[:2]) == "MZ" && innoFound(file):
-		e.manifest.Layers = append(e.manifest.Layers, FormatInno)
-		data, files, _ := innoTable(file, fileSize(file))
-		err = e.innoInstaller(file, data, files)
+	case read >= 2 && string(magic[:2]) == "MZ":
+		err = e.windowsProgram(file)
 	case read >= len(xarMagic) && string(magic[:len(xarMagic)]) == xarMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatPKG)
 		err = e.xarArchive(file)
@@ -478,7 +470,19 @@ func fileSize(file *os.File) int64 {
 	return info.Size()
 }
 
-func innoFound(file *os.File) bool {
-	_, _, found := innoTable(file, fileSize(file))
-	return found
+func (e *extractor) windowsProgram(file *os.File) error {
+	size := fileSize(file)
+	if offset := bundleHeaderOffset(file, size); offset > 0 {
+		e.manifest.Layers = append(e.manifest.Layers, FormatNetBundle)
+		return e.netBundle(file, offset)
+	}
+	if data, files, found := innoTable(file, size); found {
+		e.manifest.Layers = append(e.manifest.Layers, FormatInno)
+		return e.innoInstaller(file, data, files)
+	}
+	if offset := nsisOffset(file, size); offset >= 0 {
+		e.manifest.Layers = append(e.manifest.Layers, FormatNSIS)
+		return e.nsisInstaller(file, offset)
+	}
+	return fmt.Errorf("%w: a windows program that is not an installer this reader knows", ErrUnsupported)
 }

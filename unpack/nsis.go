@@ -208,7 +208,7 @@ func nsisParse(header []byte, most int) (nsisHeader, error) {
 	folder := ""
 	listed := map[string]bool{}
 	taken := map[uint32]bool{}
-	named := map[string]bool{}
+	named := map[string]int{}
 	for index := range count {
 		entry := header[entries+index*nsisEntryBytes:]
 		first, second, third := binary.LittleEndian.Uint32(entry[4:]), binary.LittleEndian.Uint32(entry[8:]), binary.LittleEndian.Uint32(entry[12:])
@@ -243,17 +243,12 @@ func nsisParse(header []byte, most int) (nsisHeader, error) {
 			}
 			name = path.Clean(name)
 			taken[third] = true
-			plain := name
-			for other := 2; named[strings.ToLower(name)]; other++ {
-				if other > most {
-					return parsed, fmt.Errorf("%w: more than %d", ErrTooManyFiles, most)
-				}
-				name = "$alternative" + strconv.Itoa(other) + "/" + plain
-			}
-			if name != plain {
+			folded := strings.ToLower(name)
+			named[folded]++
+			if named[folded] > 1 {
+				name = "$alternative" + strconv.Itoa(named[folded]) + "/" + name
 				parsed.alternates++
 			}
-			named[strings.ToLower(name)] = true
 			parsed.files = append(parsed.files, nsisFile{name: name, offset: third})
 			if len(parsed.files) > most {
 				return parsed, fmt.Errorf("%w: more than %d", ErrTooManyFiles, most)
@@ -320,7 +315,7 @@ func (e *extractor) nsisSolid(stream io.Reader, stated uint32) (nsisHeader, erro
 		size := int64(binary.LittleEndian.Uint32(lead) &^ nsisPacked)
 		before := e.manifest.TotalBytes
 		if err := e.file(file.name, io.LimitReader(reader, size)); err != nil {
-			return none, err
+			return none, damaged(err, ErrBadNSIS)
 		}
 		if e.manifest.TotalBytes-before != size {
 			return none, fmt.Errorf("%w: %q is shorter than the installer states", ErrBadNSIS, file.name)
@@ -376,7 +371,7 @@ func (e *extractor) nsisSeparate(file io.ReaderAt, start, end int64, stated uint
 			return none, err
 		}
 		if err := e.file(item.name, content); err != nil {
-			return none, err
+			return none, damaged(err, ErrBadNSIS)
 		}
 	}
 	return parsed, nil

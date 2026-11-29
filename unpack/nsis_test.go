@@ -7,10 +7,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"github.com/ulikunitz/xz/lzma"
@@ -258,5 +260,24 @@ func TestRealNSISInstallerYieldsItsProgram(t *testing.T) {
 	same, err := os.ReadFile(filepath.Join(other, "notepad++.exe"))
 	if err != nil || sha256.Sum256(same) != sha256.Sum256(program) {
 		t.Fatalf("the installer and the portable archive of one release hold the same program: %v %s", err, fmt.Sprintf("%x", sha256.Sum256(program))[:12])
+	}
+}
+
+func TestManyFilesUnderOneNameAreNumberedWithoutSlowingDown(t *testing.T) {
+	script := &builtScript{solid: true}
+	name := script.text("$\\" + strings.Repeat("n", 300) + ".dll")
+	for i := range 15000 {
+		script.entry(nsisExtractFile, 0, name, uint32(8*i))
+	}
+	started := time.Now()
+	parsed, err := nsisParse(script.header(), 20000)
+	if err != nil || len(parsed.files) != 15000 || parsed.alternates != 14999 || !strings.HasPrefix(parsed.files[14999].name, "$alternative15000/") {
+		t.Fatalf("%d files, %d alternates, %v", len(parsed.files), parsed.alternates, err)
+	}
+	if spent := time.Since(started); spent > 5*time.Second {
+		t.Fatalf("numbering alternates took %s; it must not grow with the square of their count", spent)
+	}
+	if failureCode(ErrImageCompression) != "unsupported" || failureCode(damaged(io.ErrUnexpectedEOF, ErrBadSevenZip)) != "unsafe" || failureCode(damaged(ErrTotalTooBig, ErrBadNSIS)) != "too_large" {
+		t.Fatal("a compression this reader lacks is unsupported; a stream that breaks while being read is a damaged archive; a limit stays a limit")
 	}
 }

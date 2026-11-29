@@ -368,3 +368,26 @@ func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestReadmeNamesEveryFormatWhereItsSupportPutsIt(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	analysed, declined, found := strings.Cut(string(raw), "认得出但不分析的")
+	if !found {
+		t.Fatal("the README no longer has its line of recognised-only formats")
+	}
+	declined, _, _ = strings.Cut(declined, "\n")
+	words := map[string]string{"dmg": "dmg", "msi": "MSI", "7z": "7z", "nsis": "NSIS", "inno": "Inno Setup", "aab": "AAB", "pkg": "pkg", "appimage": "AppImage", "ipa": "IPA", "xapk": "XAPK"}
+	accepted := filekind.NewSet(filekind.All()...)
+	for kind, word := range words {
+		supported := Support(kind, accepted) != SupportUnsupported
+		if supported && (!strings.Contains(analysed, word) || strings.Contains(declined, word)) {
+			t.Errorf("%s can be analysed but the README does not list %q among the formats it analyses", kind, word)
+		}
+		if !supported && !strings.Contains(declined, word) {
+			t.Errorf("%s is only recognised but the README does not say so", kind)
+		}
+	}
+}

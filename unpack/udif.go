@@ -56,6 +56,7 @@ type udifPartition struct {
 	Name   string
 	chunks []udifChunk
 	size   int64
+	stored int64
 	source io.ReaderAt
 	cached int
 	buffer []byte
@@ -113,6 +114,9 @@ func readChunkTable(name string, table []byte, dataFork, forkBytes int64, source
 			return nil, fmt.Errorf("%w: chunks of %q are not contiguous", ErrBadDiskImage, name)
 		}
 		partition.size += chunk.length
+		if kind != udifChunkZero && kind != udifChunkIgnore {
+			partition.stored += chunk.length
+		}
 		if partition.size > udifMaxImageBytes {
 			return nil, fmt.Errorf("%w: %q is larger than this reader accepts", ErrBadDiskImage, name)
 		}
@@ -194,7 +198,7 @@ func (p *udifPartition) unpackLZFSE(chunk udifChunk) ([]byte, error) {
 
 func (p *udifPartition) account(chunk udifChunk) error {
 	p.worked += chunk.length + chunk.stored
-	if p.worked > udifRereadFactor*p.size+udifRereadAllowance {
+	if p.worked > udifRereadFactor*p.stored+udifRereadAllowance {
 		return fmt.Errorf("%w: the image is laid out so that the same chunks must be unpacked over and over", ErrBadDiskImage)
 	}
 	return nil
