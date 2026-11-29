@@ -24,13 +24,6 @@ describe("unsupportedText", () => {
     expect(text).toContain("重新打包成 zip 或 tar.gz");
   });
 
-  it("tells the uploader what to upload instead of a disk image", () => {
-    const text = unsupportedText("dmg", ["macho", "zip", "pkg"]);
-    expect(text).toContain("macOS 磁盘映像（DMG）");
-    expect(text).toContain("把里面的 .app 压成 zip 上传");
-    expect(text).toContain("macOS 安装包（PKG）");
-  });
-
   it("explains that an installer has to be unpacked before its program can be analyzed", () => {
     for (const kind of ["nsis", "inno"]) {
       const text = unsupportedText(kind, ["pe", "zip"]);

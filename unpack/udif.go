@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"io"
 	"sort"
-
-	"github.com/ulikunitz/xz"
 )
 
 const (
@@ -24,8 +22,11 @@ const (
 	udifMaxPlistBytes   = plistMaxBytes
 	udifMaxPartitions   = 64
 	udifMaxChunks       = 1 << 20
-	udifMaxChunkBytes   = 32 << 20
-	udifMaxImageBytes   = 16 << 30
+	udifMaxChunkBytes   = 8 << 20
+	udifMaxImageBytes   = 4 << 30
+	udifRereadFactor    = 3
+	udifRereadAllowance = 64 << 20
+	udifXZHeadBytes     = 128
 	udifChunkZero       = 0x00000000
 	udifChunkRaw        = 0x00000001
 	udifChunkIgnore     = 0x00000002
@@ -58,6 +59,7 @@ type udifPartition struct {
 	source io.ReaderAt
 	cached int
 	buffer []byte
+	worked int64
 }
 
 type udifImage struct {
@@ -182,7 +184,11 @@ func (p *udifPartition) unpack(chunk udifChunk) ([]byte, error) {
 	case udifChunkBzip2:
 		plainReader = bzip2.NewReader(stored)
 	case udifChunkLZMA:
-		reader, err := xz.ReaderConfig{SingleStream: true}.NewReader(stored)
+		head := make([]byte, min(chunk.stored, udifXZHeadBytes))
+		if _, err := p.source.ReadAt(head, chunk.offset); err != nil {
+			return nil, errors.Join(ErrBadDiskImage, err)
+		}
+		reader, err := xzReader(stored, head)
 		if err != nil {
 			return nil, errors.Join(ErrBadDiskImage, err)
 		}
@@ -193,6 +199,10 @@ func (p *udifPartition) unpack(chunk udifChunk) ([]byte, error) {
 		return nil, fmt.Errorf("%w: ADC", ErrImageCompression)
 	default:
 		return nil, fmt.Errorf("%w: chunk type %#x", ErrImageCompression, chunk.kind)
+	}
+	p.worked += chunk.length
+	if p.worked > udifRereadFactor*p.size+udifRereadAllowance {
+		return nil, fmt.Errorf("%w: the image is laid out so that the same chunks must be unpacked over and over", ErrBadDiskImage)
 	}
 	out := make([]byte, chunk.length)
 	if _, err := io.ReadFull(plainReader, out); err != nil {

@@ -151,8 +151,8 @@ func TestTakedownCommand(t *testing.T) {
 func TestAPIRefusesToAcceptKindsWithoutAProfile(t *testing.T) {
 	var stderr bytes.Buffer
 	path := filepath.Join(t.TempDir(), "app.db")
-	err := dispatch(context.Background(), []string{"api", "-db", path, "-addr", "127.0.0.1:0", "-accept", "apk,dmg"}, &stderr)
-	if err == nil || !strings.Contains(err.Error(), "dmg") || !strings.Contains(err.Error(), "apk") {
+	err := dispatch(context.Background(), []string{"api", "-db", path, "-addr", "127.0.0.1:0", "-accept", "apk,msi"}, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "msi") || !strings.Contains(err.Error(), "apk") {
 		t.Fatalf("%v", err)
 	}
 	if err := dispatch(context.Background(), []string{"api", "-db", path, "-addr", "127.0.0.1:0", "-accept", "exe"}, &stderr); err == nil {

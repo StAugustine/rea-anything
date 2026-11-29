@@ -52,7 +52,6 @@ const unsupportedAdvice: Record<string, string> = {
   nsis: "这里拆不开这种安装程序，分析它本身只能看到安装器的外壳；请先在自己的电脑上安装（或用解压工具打开它），把装出来的主程序 exe 单独上传，或者把安装目录打成 zip 上传",
   inno: "这里拆不开这种安装程序，分析它本身只能看到安装器的外壳；请先在自己的电脑上安装（或用解压工具打开它），把装出来的主程序 exe 单独上传，或者把安装目录打成 zip 上传",
   msi: "这里拆不开 MSI 安装包；请先安装（或用 msiexec /a 解出文件），把里面的主程序 exe 单独上传，或者把解出的目录打成 zip 上传",
-  dmg: "这里读不了磁盘映像里的文件系统；请在 Mac 上打开它，把里面的 .app 压成 zip 上传，或者上传厂商提供的 pkg 安装包",
   aab: "AAB 是提交给应用商店的发布格式，里面不是可以直接安装的 APK；请上传由它生成的 APK，或者 XAPK、APKS 拆分包",
 };
 
@@ -146,6 +145,7 @@ const analysisNotes: Record<string, string> = {
   deb: installerPackage,
   rpm: installerPackage,
   pkg: `${installerPackage}；只读出签名证书上的名字，不验证签名`,
+  dmg: "读出磁盘映像里的文件，再分析其中 .app 的主程序；目前只读得了 HFS+ 文件系统与 zlib、bzip2、lzma 压缩的映像，用 APFS 或 lzfse 的读不了",
   netbundle: "从打包的文件里取出应用自己的主程序集，只读它的元数据（类型、引用、调用关系、字符串）；随包的运行时与框架库、其余自有程序集不看，方法体不会反编译成 C#",
   dotnet: "只读元数据：类型、引用的程序集、调用关系、字符串、本地接口声明；方法体不会反编译成 C#",
 };

@@ -20,7 +20,8 @@
     "war",
     "xapk",
     "xz",
-    "zip"
+    "zip",
+    "dmg"
   ],
   "links": true,
   "max_upload_bytes": 524288000,

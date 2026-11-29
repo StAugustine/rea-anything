@@ -330,7 +330,7 @@ func (p *xmlPlist) value(start xml.StartElement, depth int) (any, error) {
 	case "data":
 		raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(text), ""))
 		if err != nil {
-			return nil, fmt.Errorf("%w: bad data", ErrBadPlist)
+			return nil, nil
 		}
 		return raw, nil
 	case "integer":

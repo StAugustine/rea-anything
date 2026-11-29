@@ -98,7 +98,7 @@
     },
     {
       "kind": "dmg",
-      "support": "unsupported"
+      "support": "full"
     },
     {
       "kind": "pkg",

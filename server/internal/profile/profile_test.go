@@ -118,13 +118,13 @@ func TestCommandAndCoverage(t *testing.T) {
 	if p.Directory() != "/etc/runner/profiles/apk" {
 		t.Fatalf("%q", p.Directory())
 	}
-	if _, ok := For("dmg"); ok {
-		t.Fatal("dmg has a profile before it was added on purpose")
+	if _, ok := For("msi"); ok {
+		t.Fatal("msi has a profile before it was added on purpose")
 	}
 	if missing := Covers(filekind.NewSet(filekind.APK)); len(missing) != 0 {
 		t.Fatalf("%v", missing)
 	}
-	if missing := Covers(filekind.NewSet(filekind.APK, filekind.MSI, filekind.DMG)); strings.Join(missing, ",") != "dmg,msi" {
+	if missing := Covers(filekind.NewSet(filekind.APK, filekind.MSI, filekind.SevenZip)); strings.Join(missing, ",") != "7z,msi" {
 		t.Fatalf("%v", missing)
 	}
 }
@@ -229,7 +229,7 @@ func TestProgramsFoundInsideArchivesReuseTheirOwnProfile(t *testing.T) {
 	if !ok || !strings.Contains(fromRelease.Task, "/tmp/prepared/sample.apk") || !strings.Contains(strings.Join(fromRelease.Command(), " "), "-prepare /tmp/prepared -expect jar") {
 		t.Errorf("a jar taken out of an archive must get the name the class tools require: %+v", fromRelease)
 	}
-	for _, kind := range []string{"war", "zip", "dmg", ""} {
+	for _, kind := range []string{"war", "zip", "dmg", "msi", ""} {
 		if _, ok := InsideArchive(kind); ok {
 			t.Errorf("%s inside an archive was accepted before it was added on purpose", kind)
 		}
@@ -305,9 +305,9 @@ func TestSupportLevelsOfTheDefaultDeploymentAreTheOnesWePublish(t *testing.T) {
 	published := map[string]string{
 		"apk": SupportFull, "xapk": SupportFull, "apks": SupportFull, "ipa": SupportFull, "jar": SupportFull, "war": SupportFull,
 		"electron": SupportFull, "asar": SupportFull, "zip": SupportFull, "tar": SupportFull, "gzip": SupportFull, "xz": SupportFull,
-		"elf": SupportFull, "appimage": SupportFull, "deb": SupportFull, "rpm": SupportFull, "pe": SupportFull, "macho": SupportFull, "pkg": SupportFull,
+		"elf": SupportFull, "appimage": SupportFull, "deb": SupportFull, "rpm": SupportFull, "pe": SupportFull, "macho": SupportFull, "pkg": SupportFull, "dmg": SupportFull,
 		"dotnet": SupportMetadata, "netbundle": SupportMetadata,
-		"aab": SupportUnsupported, "7z": SupportUnsupported, "dmg": SupportUnsupported, "msi": SupportUnsupported, "nsis": SupportUnsupported, "inno": SupportUnsupported,
+		"aab": SupportUnsupported, "7z": SupportUnsupported, "msi": SupportUnsupported, "nsis": SupportUnsupported, "inno": SupportUnsupported,
 	}
 	for _, kind := range filekind.All() {
 		want, listed := published[string(kind)]
@@ -322,7 +322,7 @@ func TestSupportLevelsOfTheDefaultDeploymentAreTheOnesWePublish(t *testing.T) {
 	if len(published) != len(filekind.All()) {
 		t.Errorf("%d levels published for %d known kinds", len(published), len(filekind.All()))
 	}
-	if Support("apk", filekind.NewSet(filekind.ELF)) != SupportUnsupported || Support("dmg", filekind.NewSet(filekind.DMG)) != SupportUnsupported {
+	if Support("apk", filekind.NewSet(filekind.ELF)) != SupportUnsupported || Support("msi", filekind.NewSet(filekind.MSI)) != SupportUnsupported {
 		t.Error("a kind that is not accepted, or accepted without a profile, is unsupported")
 	}
 }

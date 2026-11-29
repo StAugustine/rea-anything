@@ -41,7 +41,7 @@ services:
       - -db=/data/app.db
       - -uploads=/data/uploads
       - -trusted-proxies=${REA_EDGE_ADDRESS:-172.30.250.10}
-      - -accept=${REA_ACCEPT:-apk,elf,pe,macho,zip,gzip,tar,xz,deb,rpm,appimage,xapk,apks,electron,asar,jar,war,dotnet,ipa,pkg,netbundle}
+      - -accept=${REA_ACCEPT:-apk,elf,pe,macho,zip,gzip,tar,xz,deb,rpm,appimage,xapk,apks,electron,asar,jar,war,dotnet,ipa,pkg,netbundle,dmg}
       - -ip-hourly=${REA_IP_HOURLY:-10}
       - -max-upload-bytes=${REA_MAX_UPLOAD_BYTES:-524288000}
       - -min-free-bytes=${REA_MIN_FREE_BYTES:-2147483648}

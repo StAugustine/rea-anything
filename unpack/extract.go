@@ -437,6 +437,9 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	case read >= len(xarMagic) && string(magic[:len(xarMagic)]) == xarMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatPKG)
 		err = e.xarArchive(file)
+	case looksLikeUDIF(file, fileSize(file)):
+		e.manifest.Layers = append(e.manifest.Layers, FormatDMG)
+		err = e.dmgArchive(file)
 	case read >= len(rpmMagic) && string(magic[:len(rpmMagic)]) == rpmMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatRPM)
 		err = e.rpmArchive(file)

@@ -511,7 +511,7 @@ func TestKindWithoutAProfileFailsBeforeSpendingAnything(t *testing.T) {
 	h := newHarness(t, box)
 	ctx := context.Background()
 	now := time.Now()
-	upload := store.Upload{ID: "native", Owner: "o", SHA256: "n", Filename: "tool", Kind: "dmg", Size: 3, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	upload := store.Upload{ID: "native", Owner: "o", SHA256: "n", Filename: "tool", Kind: "msi", Size: 3, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
 	if err := h.worker.Store.CreateUpload(ctx, upload); err != nil {
 		t.Fatal(err)
 	}
@@ -659,10 +659,11 @@ func TestArchiveProblemsEndTheJobBeforeAnyModelSpend(t *testing.T) {
 		"source code":           {[]string{`{"error":"12 source files","code":"source_code"}`}, 1, "the archive holds source code, not a compiled program; this service analyzes compiled programs"},
 		"too large":             {[]string{`{"error":"bomb","code":"too_large"}`}, 1, "the archive unpacks to more than the allowed size"},
 		"unsafe":                {[]string{`{"error":"../x","code":"unsafe"}`}, 1, "the archive could not be unpacked safely"},
+		"unreadable":            {[]string{`{"error":"apfs","code":"unsupported"}`}, 1, "the archive uses a format or compression that cannot be read yet"},
 		"unknown code":          {[]string{`{"error":"x","code":"something_new"}`}, 1, "the archive could not be unpacked safely"},
 		"crashed":               {[]string{"panic: boom"}, 2, "the archive could not be unpacked safely"},
 		"no output":             {nil, 0, "the archive could not be unpacked safely"},
-		"kind without profile":  {[]string{`{"choice":{"primary":{"kind":"dmg","size":10}}}`}, 0, "the main program in the archive is a dmg file, which cannot be analyzed yet"},
+		"kind without profile":  {[]string{`{"choice":{"primary":{"kind":"msi","size":10}}}`}, 0, "the main program in the archive is a msi file, which cannot be analyzed yet"},
 		"war inside not yet":    {[]string{`{"choice":{"primary":{"kind":"war","size":11}}}`}, 0, "the main program in the archive is a war file, which cannot be analyzed yet"},
 		"kind the server never": {[]string{`{"choice":{"primary":{"kind":"<script>alert(1)</script>","size":10}}}`}, 0, "the archive contains no program that can be analyzed"},
 	}

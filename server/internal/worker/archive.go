@@ -24,6 +24,7 @@ const (
 	noProgramInArchive = "the archive contains no program that can be analyzed"
 	archiveTooLarge    = "the archive unpacks to more than the allowed size"
 	archiveUnsafe      = "the archive could not be unpacked safely"
+	archiveUnreadable  = "the archive uses a format or compression that cannot be read yet"
 	sourceInArchive    = "the archive holds source code, not a compiled program; this service analyzes compiled programs"
 )
 
@@ -63,6 +64,8 @@ func archiveFailure(code string) string {
 		return sourceInArchive
 	case "too_large":
 		return archiveTooLarge
+	case "unsupported":
+		return archiveUnreadable
 	}
 	return archiveUnsafe
 }
