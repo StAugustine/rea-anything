@@ -120,6 +120,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
 	mux.HandleFunc("POST /api/jobs/{id}/visibility", a.setVisibility)
 	mux.HandleFunc("GET /api/public", a.listPublic)
+	mux.HandleFunc("GET /api/public/facets", a.publicFacets)
 	mux.HandleFunc("GET /api/apps", a.listApps)
 	mux.HandleFunc("GET /api/apps/{id}", a.getApp)
 	mux.HandleFunc("GET /api/mine", a.listMine)

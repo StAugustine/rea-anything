@@ -37,7 +37,19 @@ type listingView struct {
 	Error      string     `json:"error,omitempty"`
 	TakenDown  bool       `json:"taken_down,omitempty"`
 	Limited    bool       `json:"limited,omitempty"`
+	Origins    int        `json:"origins"`
+	Inferred   int        `json:"inferred"`
+	AppID      string     `json:"app_id,omitempty"`
+	Version    string     `json:"version,omitempty"`
 }
+
+type facetsView struct {
+	Total int            `json:"total"`
+	Kinds map[string]int `json:"kinds"`
+	Has   map[string]int `json:"has"`
+}
+
+const invalidSearch = "the search is not valid: q and origin are at most 64 characters, kind lists known file kinds, has lists known conditions, after is a cursor from an earlier page"
 
 type listView struct {
 	Jobs []listingView `json:"jobs"`
@@ -63,6 +75,7 @@ func toListing(item store.Listing, mine bool) listingView {
 		ID: item.Job.ID, Status: item.Job.Status, Visibility: item.Job.Visibility,
 		AppName: overview.AppName, Headline: overview.Headline, Kind: item.Kind, Size: item.Size,
 		Categories: categories, CreatedAt: item.Job.CreatedAt, FinishedAt: item.Job.FinishedAt,
+		Origins: item.Origins, Inferred: item.Inferred, AppID: item.AppID, Version: item.Version,
 	}
 	if mine {
 		view.Error, view.TakenDown, view.Limited = item.Job.Error, item.Job.TakenDown, len(overview.Limitations) > 0
@@ -99,9 +112,22 @@ const (
 
 func publicFilter(r *http.Request) (store.PublicFilter, bool) {
 	values := r.URL.Query()
-	filter := store.PublicFilter{Query: strings.TrimSpace(values.Get("q"))}
-	if utf8.RuneCountInString(filter.Query) > maxQueryRunes || strings.ContainsFunc(filter.Query, unicode.IsControl) {
-		return store.PublicFilter{}, false
+	filter := store.PublicFilter{Query: strings.TrimSpace(values.Get("q")), Origin: strings.TrimSpace(values.Get("origin"))}
+	for _, text := range []string{filter.Query, filter.Origin} {
+		if utf8.RuneCountInString(text) > maxQueryRunes || strings.ContainsFunc(text, unicode.IsControl) {
+			return store.PublicFilter{}, false
+		}
+	}
+	if has := values.Get("has"); has != "" {
+		filter.Has = strings.Split(has, ",")
+		if len(filter.Has) > len(store.HasNames) {
+			return store.PublicFilter{}, false
+		}
+		for _, name := range filter.Has {
+			if !store.KnownHas(name) {
+				return store.PublicFilter{}, false
+			}
+		}
 	}
 	if kinds := values.Get("kind"); kinds != "" {
 		filter.Kinds = strings.Split(kinds, ",")
@@ -128,7 +154,7 @@ func publicFilter(r *http.Request) (store.PublicFilter, bool) {
 func (a *API) listPublic(w http.ResponseWriter, r *http.Request) {
 	filter, ok := publicFilter(r)
 	if !ok {
-		a.fail(w, http.StatusBadRequest, "the search is not valid: q is at most 64 characters, kind lists known file kinds, after is a cursor from an earlier page")
+		a.fail(w, http.StatusBadRequest, invalidSearch)
 		return
 	}
 	limit := listLimit(r)
@@ -150,6 +176,21 @@ func (a *API) listPublic(w http.ResponseWriter, r *http.Request) {
 		views = append(views, toListing(item, false))
 	}
 	a.respond(w, http.StatusOK, listView{Jobs: views, Next: next})
+}
+
+func (a *API) publicFacets(w http.ResponseWriter, r *http.Request) {
+	filter, ok := publicFilter(r)
+	if !ok {
+		a.fail(w, http.StatusBadRequest, invalidSearch)
+		return
+	}
+	facets, err := a.Store.PublicFacets(r.Context(), filter)
+	if err != nil {
+		a.Log.Printf("public facets: %v", err)
+		a.fail(w, http.StatusInternalServerError, "jobs could not be counted")
+		return
+	}
+	a.respond(w, http.StatusOK, facetsView{Total: facets.Total, Kinds: facets.Kinds, Has: facets.Has})
 }
 
 var jobIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
