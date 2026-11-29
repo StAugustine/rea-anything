@@ -1,6 +1,8 @@
 .header {
+  position: relative;
+  max-width: 1344px;
   margin: 0 auto;
-  padding: 16px 24px;
+  padding: 22px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -14,10 +16,11 @@
   gap: 6px;
   color: var(--ink);
   text-decoration: none;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.02em;
   min-height: 44px;
+  min-width: 44px;
 }
 
 .logo:hover {
@@ -25,8 +28,9 @@
 }
 
 .logoDot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
   border-radius: 50%;
   background: var(--accent);
 }
@@ -39,14 +43,95 @@
 }
 
 .navLink {
-  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-note);
   text-decoration: none;
   font-size: 15px;
-  padding: 12px 14px;
+  padding: 0 14px;
 }
 
-.navLink:hover {
-  color: var(--ink);
+.navLink:hover,
+.navLink[aria-current="page"] {
+  color: var(--text);
+}
+
+.navLink[aria-current="page"] {
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.menu {
+  position: relative;
+}
+
+.menuButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--text-faint);
+  color: var(--text-3);
+  cursor: pointer;
+  list-style: none;
+}
+
+.menuButton::-webkit-details-marker {
+  display: none;
+}
+
+.menuButton:hover,
+.menu[open] .menuButton {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.menuList {
+  position: absolute;
+  right: 0;
+  top: 52px;
+  z-index: 10;
+  min-width: 184px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--border-3);
+  background: var(--raised-1);
+  box-shadow: 0 14px 32px var(--shadow);
+}
+
+@media (max-width: 600px) {
+  .menu {
+    position: static;
+  }
+
+  .menuList {
+    left: 24px;
+    right: 24px;
+    top: auto;
+    margin-top: 8px;
+  }
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--text-2);
+  text-decoration: none;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.menuItem:hover {
+  background: var(--raised-3);
+  color: var(--text);
 }
 
 .footer {

@@ -51,6 +51,8 @@ function planPages(fixtures) {
     { name: "compare", path: `/compare?a=${byName.get("apk-level-m4").id}&b=${byName.get("apk-level").id}` },
     { name: "report--anonymous", path: `/jobs/${byName.get("apk-level").id}/report`, anonymous: true },
     { name: "missing", path: `/jobs/${"0".repeat(32)}`, expect: 404 },
+    { name: "job--menu", path: `/jobs/${byName.get("synth-public").id}`, click: 'summary[aria-label="更多"]' },
+    { name: "report--menu", path: `/jobs/${byName.get("synth-public").id}/report`, anonymous: true, click: 'summary[aria-label="更多"]' },
   ];
   for (const { name, job } of fixtures) {
     pages.push({ name: `job--${name}`, path: `/jobs/${job.id}` });
@@ -79,9 +81,18 @@ async function capture(context, viewport, entry, results) {
   try {
     const response = await page.goto(webBase + entry.path, { waitUntil: "load", timeout: 30000 });
     await settle(page);
+    if (entry.click) {
+      await page.click(entry.click);
+      await page.waitForTimeout(settleMs);
+    }
     await page.screenshot({ path: join(outDir, file), fullPage: true });
     const status = response ? response.status() : 0;
     const assertions = await assertPage(page);
+    if (entry.click) {
+      await page.focus(entry.click);
+      await page.keyboard.press("Escape");
+      if ((await page.locator("details[open]").count()) > 0) errors.push("the opened menu did not close on Escape");
+    }
     results.push({ page: entry.name, viewport: viewport.name, path: entry.path, status, file, ok: status === (entry.expect ?? 200) && errors.length === 0, errors, assertions });
   } catch (error) {
     results.push({ page: entry.name, viewport: viewport.name, path: entry.path, status: 0, file, ok: false, errors: [...errors, String(error)], assertions: {} });

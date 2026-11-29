@@ -12,7 +12,7 @@ import { AppMap } from "./AppMap";
 import { FindingDetail } from "./FindingDetail";
 import { RetryJob } from "./RetryJob";
 import styles from "./job.module.css";
-import { Header, siteStyles } from "./Site";
+import { Header, WorkspaceMenu, siteStyles } from "./Site";
 
 const replayStepMs = 700;
 const feedSize = 4;
@@ -88,7 +88,7 @@ function pillOf(live: LiveState, paused: boolean): { text: string; done: boolean
   return { text: "提前结束", done: true, tone: live.status === "failed" ? "none" : "early" };
 }
 
-export function LiveJob({ initial }: { initial: Job }) {
+export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: string | undefined }) {
   const { job, live } = useLiveJob(initial);
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<number>();
@@ -151,7 +151,7 @@ export function LiveJob({ initial }: { initial: Job }) {
 
   return (
     <div className={styles.page}>
-      <Header width={1320}>
+      <Header>
         <span className={styles.divider} aria-hidden="true" />
         <span className={styles.identity}>
           <span className={styles.identityName}>{fileLabel}</span>
@@ -163,6 +163,7 @@ export function LiveJob({ initial }: { initial: Job }) {
           <span className={styles.pillDot} style={{ background: `var(--state-${pill.tone})` }} aria-hidden="true" />
           {pill.text}
         </span>
+        <WorkspaceMenu reportHref={job.visibility === "public" ? reportHref : undefined} />
       </Header>
 
       <div className={styles.bar}>

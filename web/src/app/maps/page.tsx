@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MapGrid } from "@/components/MapGrid";
-import { Footer, Header, siteStyles } from "@/components/Site";
+import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
 import { apiQuery, maxSearchLength, pageLink, platformGroups, readMapSearch } from "@/lib/formats";
 import { searchPublic } from "@/lib/server-api";
 import styles from "../home.module.css";
@@ -17,11 +17,8 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
   const filtered = search.q !== "" || search.platform !== "";
   return (
     <div className={styles.page}>
-      <Header width={1240}>
-        <nav className={siteStyles.nav} aria-label="主导航">
-          <Link className={siteStyles.navLink} href="/">上传</Link>
-          <Link className={siteStyles.navLink} href="/mine">我的地图</Link>
-        </nav>
+      <Header>
+        <SiteNav current="maps" />
       </Header>
       <section className={styles.section}>
         <div className={styles.sectionHead}>
@@ -58,7 +55,7 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
           {next ? <Link href={pageLink(search, next)}>更早的 →</Link> : null}
         </div>
       </section>
-      <Footer width={1240}>
+      <Footer width={1344}>
         <span className={siteStyles.footerText}>rea anything · 仅供学习与安全研究参考</span>
         <Link href="/terms">使用条款</Link>
       </Footer>

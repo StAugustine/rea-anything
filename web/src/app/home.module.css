@@ -3,7 +3,7 @@
 }
 
 .hero {
-  max-width: 1240px;
+  max-width: 1344px;
   margin: 0 auto;
   padding: 40px 24px 0;
   display: flex;
@@ -189,7 +189,7 @@
 }
 
 .section {
-  max-width: 1240px;
+  max-width: 1344px;
   margin: 0 auto;
   padding: 120px 24px 0;
 }

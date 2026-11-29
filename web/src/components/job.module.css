@@ -55,7 +55,7 @@
 }
 
 .bar {
-  max-width: 1320px;
+  max-width: 1344px;
   margin: 0 auto;
   padding: 8px 24px 0;
   display: flex;
@@ -75,7 +75,7 @@
 }
 
 .main {
-  max-width: 1320px;
+  max-width: 1344px;
   margin: 0 auto;
   padding: 20px 24px 0;
   display: flex;
@@ -291,7 +291,7 @@
 }
 
 .timeline {
-  max-width: 1320px;
+  max-width: 1344px;
   margin: 0 auto;
   padding: 20px 24px 64px;
   display: flex;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Footer, Header, siteStyles } from "@/components/Site";
+import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
 import styles from "@/components/report.module.css";
 
 export const metadata: Metadata = { title: "使用条款" };
@@ -7,7 +7,9 @@ export const metadata: Metadata = { title: "使用条款" };
 export default function TermsPage() {
   return (
     <div>
-      <Header width={760} />
+      <Header>
+        <SiteNav />
+      </Header>
       <main className={styles.prose}>
         <h1>使用条款（草案）</h1>
         <p>这是上线前的草案，正式文本以后续公布的版本为准。</p>

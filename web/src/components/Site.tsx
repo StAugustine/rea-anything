@@ -11,12 +11,32 @@ export function Logo() {
   );
 }
 
-export function Header({ width, children }: { width: number; children?: ReactNode }) {
+export function Header({ children }: { children?: ReactNode }) {
   return (
-    <header className={styles.header} style={{ maxWidth: width }}>
+    <header className={styles.header}>
       <Logo />
       {children}
     </header>
+  );
+}
+
+const navItems = [
+  { key: "maps", href: "/maps", label: "公开地图" },
+  { key: "how", href: "/#how", label: "怎么运作" },
+  { key: "mine", href: "/mine", label: "我的地图" },
+] as const;
+
+export type NavKey = (typeof navItems)[number]["key"];
+
+export function SiteNav({ current }: { current?: NavKey | undefined }) {
+  return (
+    <nav className={styles.nav} aria-label="主导航">
+      {navItems.map((item) => (
+        <Link key={item.key} className={styles.navLink} href={item.href} aria-current={item.key === current ? "page" : undefined}>
+          {item.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -28,4 +48,5 @@ export function Footer({ width, children }: { width: number; children: ReactNode
   );
 }
 
+export { WorkspaceMenu } from "./WorkspaceMenu";
 export { styles as siteStyles };

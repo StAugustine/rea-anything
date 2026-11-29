@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { DemoMap } from "@/components/DemoMap";
 import { MapGrid } from "@/components/MapGrid";
-import { Footer, Header, siteStyles } from "@/components/Site";
+import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
 import { Uploader } from "@/components/Uploader";
 import { loadPublic } from "@/lib/server-api";
 import styles from "./home.module.css";
@@ -15,12 +15,8 @@ export default async function Home() {
   const sample = gallery[0];
   return (
     <div className={styles.page}>
-      <Header width={1240}>
-        <nav className={siteStyles.nav} aria-label="主导航">
-          <a className={siteStyles.navLink} href="#maps">公开地图</a>
-          <a className={siteStyles.navLink} href="#how">怎么运作</a>
-          <Link className={siteStyles.navLink} href="/mine">我的地图</Link>
-        </nav>
+      <Header>
+        <SiteNav />
       </Header>
 
       <section className={styles.hero}>
@@ -77,7 +73,7 @@ export default async function Home() {
         )}
       </section>
 
-      <Footer width={1240}>
+      <Footer width={1344}>
         <span className={siteStyles.footerText}>rea anything · 只读不运行 · 原始文件 6 小时后删除 · 结果默认私有 · 仅供学习与安全研究参考</span>
         <Link href="/terms">使用条款</Link>
       </Footer>

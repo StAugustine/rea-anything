@@ -6,7 +6,7 @@
 }
 
 .head {
-  max-width: 1320px;
+  max-width: 1344px;
   margin: 0 auto;
   padding: 32px 24px 0;
   display: flex;
@@ -102,7 +102,7 @@
 }
 
 .lensNav {
-  max-width: 1320px;
+  max-width: 1344px;
   margin: 0 auto;
   padding: 24px 24px 0;
 }
@@ -141,7 +141,7 @@
 }
 
 .expert {
-  max-width: 1320px;
+  max-width: 1344px;
   margin: 0 auto;
   padding: 32px 24px 0;
 }

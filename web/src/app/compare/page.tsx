@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Footer, Header, siteStyles } from "@/components/Site";
+import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
 import styles from "@/components/report.module.css";
 import { compareJobs, sameFile, type CategoryChange } from "@/lib/compare";
 import { categoryName, formatDate } from "@/lib/format";
@@ -55,7 +55,9 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   const result = compareJobs(first, second);
   return (
     <div>
-      <Header width={760} />
+      <Header>
+        <SiteNav />
+      </Header>
       <main className={styles.prose}>
         <h1>两次分析的对比</h1>
         <p>

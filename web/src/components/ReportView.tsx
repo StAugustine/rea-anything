@@ -13,7 +13,7 @@ import { DeleteJob } from "./DeleteJob";
 import { FindingDetail } from "./FindingDetail";
 import jobStyles from "./job.module.css";
 import styles from "./report.module.css";
-import { Footer, Header, siteStyles } from "./Site";
+import { Footer, Header, WorkspaceMenu, siteStyles } from "./Site";
 
 function visibilityNote(job: Job): string {
   if (job.taken_down) return "已被下架，不能再公开";
@@ -89,7 +89,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
 
   return (
     <div className={jobStyles.page}>
-      <Header width={1320}>
+      <Header>
         <div className={styles.tools}>
           {job.mine ? (
             <div role="group" aria-label="谁能看到" className={siteStyles.segmented}>
@@ -110,6 +110,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
           <button type="button" className={siteStyles.buttonQuiet} onClick={() => save("json")}>
             下载 JSON
           </button>
+          <WorkspaceMenu reportHref={job.visibility === "public" ? reportHref : undefined} />
           {job.mine ? <DeleteJob jobId={job.id} name={name} onDeleted={() => router.replace("/mine")} /> : null}
         </div>
       </Header>
@@ -210,7 +211,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
         </section>
       ) : null}
 
-      <Footer width={1320}>
+      <Footer width={1344}>
         <span className={siteStyles.footerText}>由 rea 与 DeepSeek V4.1 Flash 自动生成，可能有误，仅供学习与安全研究参考。原始文件不公开。</span>
       </Footer>
     </div>

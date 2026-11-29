@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Footer, Header, siteStyles } from "@/components/Site";
+import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
 import styles from "@/components/report.module.css";
 import { formatBytes, kindName, supportLabel, supportNote, type Support } from "@/lib/format";
 import type { FormatSupport } from "@/lib/formats";
@@ -47,7 +47,9 @@ export default async function FormatsPage() {
   const { formats, maxUploadBytes } = await loadFormats();
   return (
     <div>
-      <Header width={760} />
+      <Header>
+        <SiteNav />
+      </Header>
       <main className={styles.prose}>
         <h1>支持的格式</h1>
         <p>
