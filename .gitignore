@@ -14,3 +14,10 @@ samples/
 .DS_Store
 .tools/
 .shots/
+
+/unpack/unpack
+/server/server
+/edge/edge
+/egress-proxy/egress-proxy
+/mcp-gate/mcp-gate
+/mcp-findings/mcp-findings
