@@ -133,5 +133,8 @@ describe("state cards", () => {
   it("puts the takedown above everything else", () => {
     expect(stateCard({ status: "failed", findings: 0, error: "the analysis sandbox failed", takenDown: true }).key).toBe("taken_down");
     expect(stateCard({ status: "completed", findings: 19, takenDown: true }).actions).toEqual(["takedown"]);
+    for (const error of ["today's platform budget is used up; try again tomorrow", "the platform budget is exhausted", "the supplied model key is no longer available"]) {
+      expect(stateCard({ status: error.includes("key") ? "failed" : "budget_exceeded", findings: 0, error }).actions, error).toEqual(["retry_key", "upload"]);
+    }
   });
 });

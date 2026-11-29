@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { CardAction, StateCard as Card } from "@/lib/state-card";
 import { RetryJob } from "./RetryJob";
+import { RetryWithKey } from "./RetryWithKey";
 import styles from "./workbench.module.css";
 
 function CopyLink() {
@@ -38,6 +39,8 @@ function Action({ action, card, jobId, mine }: { action: CardAction; card: Card;
       );
     case "retry":
       return mine ? <RetryJob jobId={jobId} /> : null;
+    case "retry_key":
+      return mine ? <RetryWithKey jobId={jobId} /> : null;
     case "upload":
       return (
         <Link href="/#upload" className={styles.outlineLink}>
@@ -62,7 +65,7 @@ function Action({ action, card, jobId, mine }: { action: CardAction; card: Card;
 }
 
 export function StateCard({ card, jobId, mine }: { card: Card; jobId: string; mine: boolean }) {
-  const actions = card.actions.filter((action) => mine || action !== "retry");
+  const actions = card.actions.filter((action) => mine || (action !== "retry" && action !== "retry_key"));
   return (
     <section className={`${styles.stateCard} ${styles[`state_${card.tone}`]}`} aria-label="状态">
       <div aria-live="polite" className={styles.stateWords}>

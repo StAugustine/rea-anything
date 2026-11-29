@@ -28,6 +28,13 @@ describe("unsupportedText", () => {
   it("retries a job and explains why a retry was refused", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => Response.json({ job_id: `${init?.method} ${input}` }, { status: 201 })));
     expect(await retryJob("a/b")).toBe("POST /api/jobs/a%2Fb/retry");
+    const sent: (HeadersInit | undefined)[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_input: string, init?: RequestInit) => {
+      sent.push(init?.headers);
+      return Response.json({ job_id: "next" }, { status: 201 });
+    }));
+    expect(await retryJob("j", "sk-some-user-key-000")).toBe("next");
+    expect(sent[0]).toEqual({ "X-Model-Key": "sk-some-user-key-000" });
     expect(retryErrorText(new ApiError(410, "the original file has been deleted; upload it again"))).toContain("需要重新上传");
     expect(retryErrorText(new ApiError(429, "daily limit reached"))).toContain("额度用完了");
     expect(retryErrorText(new TypeError("offline"))).toContain("检查网络");

@@ -33,7 +33,7 @@ export type CardKey =
   | "failed_empty"
   | "taken_down";
 
-export type CardAction = "report" | "retry" | "upload" | "formats" | "takedown" | "copy";
+export type CardAction = "report" | "retry" | "retry_key" | "upload" | "formats" | "takedown" | "copy";
 
 export interface StateCard {
   key: CardKey;
@@ -66,10 +66,10 @@ export interface CardInput {
 const midRunErrors = ["the analysis sandbox failed", "the analysis stopped because of an internal error", "the worker was stopped during the analysis", "worker restarted while the job was running"];
 
 function refusal(error: string): { key: CardKey; title: string; body: string; actions: CardAction[] } | undefined {
-  if (error.startsWith("today's platform budget is used up")) return { key: "budget_daily", title: "今天的免费额度用完了，这次没有开始。", body: "明天会重置。也可以回首页用自己的密钥重新上传，不占平台额度。", actions: ["upload"] };
-  if (error === "the platform budget is exhausted") return { key: "budget_platform", title: "平台额度已经用尽，这次没有开始。", body: "可以回首页用自己的密钥重新上传。", actions: ["upload"] };
+  if (error.startsWith("today's platform budget is used up")) return { key: "budget_daily", title: "今天的免费额度用完了，这次没有开始。", body: "明天会重置。也可以现在用自己的密钥再试一次，不占平台额度。", actions: ["retry_key", "upload"] };
+  if (error === "the platform budget is exhausted") return { key: "budget_platform", title: "平台额度已经用尽，这次没有开始。", body: "可以用自己的密钥再试一次。", actions: ["retry_key", "upload"] };
   if (error.startsWith("model pricing could not be confirmed") || error.startsWith("spend tracking is unavailable")) return { key: "pricing", title: "没能确认模型的价格，为了不乱花钱没有开始。", body: "多半是暂时的，过一会儿再试。", actions: ["retry"] };
-  if (error === "the supplied model key is no longer available") return { key: "key_gone", title: "你填的密钥已经不在了，这次没有开始。", body: "密钥只暂存到任务开始那一刻，不落盘。回首页重新上传并填一次密钥，或者改用平台额度。", actions: ["upload"] };
+  if (error === "the supplied model key is no longer available") return { key: "key_gone", title: "你填的密钥已经不在了，这次没有开始。", body: "密钥只暂存到任务开始那一刻，不落盘。在这里再填一次密钥重试，或者回首页改用平台额度。", actions: ["retry_key", "upload"] };
   if (error === "the uploaded file is no longer available") return { key: "file_gone", title: "原始文件已经到期删除，没法分析。", body: "原始文件只保留很短的时间。需要的话重新上传一次。", actions: ["upload"] };
   if (error === "the archive contains no program that can be analyzed") return { key: "no_program", title: "这个压缩包里没有可以分析的程序。", body: "里面没有认得出的可执行文件、安装包或程序集。文件没有交给模型，没有产生花费。", actions: ["upload", "formats"] };
   if (error.startsWith("the archive holds source code")) return { key: "source_code", title: "这个包里是源代码，不是编译后的程序。", body: "这里分析的是编译好的程序。源代码直接读就可以，不需要逆向。", actions: ["upload", "formats"] };
