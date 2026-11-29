@@ -62,7 +62,7 @@
     },
     {
       "kind": "nsis",
-      "support": "unsupported"
+      "support": "full"
     },
     {
       "kind": "inno",

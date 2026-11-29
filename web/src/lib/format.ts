@@ -48,7 +48,6 @@ export function kindName(kind: string): string {
 }
 
 const unsupportedAdvice: Record<string, string> = {
-  nsis: "这里拆不开这种安装程序，分析它本身只能看到安装器的外壳；请先在自己的电脑上安装（或用解压工具打开它），把装出来的主程序 exe 单独上传，或者把安装目录打成 zip 上传",
   inno: "这里拆不开这种安装程序，分析它本身只能看到安装器的外壳；请先在自己的电脑上安装（或用解压工具打开它），把装出来的主程序 exe 单独上传，或者把安装目录打成 zip 上传",
   aab: "AAB 是提交给应用商店的发布格式，里面不是可以直接安装的 APK；请上传由它生成的 APK，或者 XAPK、APKS 拆分包",
 };
@@ -144,6 +143,7 @@ const analysisNotes: Record<string, string> = {
   deb: installerPackage,
   rpm: installerPackage,
   pkg: `${installerPackage}；只读出签名证书上的名字，不验证签名`,
+  nsis: "读出安装脚本里登记的要释放的文件与目标目录，取出文件，再分析其中的主程序；不执行安装脚本，也不解读注册表、快捷方式等其它指令；用 bzip2 压缩的读不了",
   msi: "读出安装库里的产品信息、自定义动作与文件清单，解开内嵌的压缩柜，再分析其中的主程序；文件放在安装包之外的读不了，签名只看有没有、不验证",
   dmg: "读出磁盘映像里的文件，再分析其中 .app 的主程序；加密的映像读不了",
   netbundle: "从打包的文件里取出应用自己的主程序集，只读它的元数据（类型、引用、调用关系、字符串）；随包的运行时与框架库、其余自有程序集不看，方法体不会反编译成 C#",

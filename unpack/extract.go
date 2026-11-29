@@ -435,6 +435,9 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	case read >= 2 && string(magic[:2]) == "MZ" && bundleHeaderOffset(file, fileSize(file)) > 0:
 		e.manifest.Layers = append(e.manifest.Layers, FormatNetBundle)
 		err = e.netBundle(file, bundleHeaderOffset(file, fileSize(file)))
+	case read >= 2 && string(magic[:2]) == "MZ" && nsisOffset(file, fileSize(file)) >= 0:
+		e.manifest.Layers = append(e.manifest.Layers, FormatNSIS)
+		err = e.nsisInstaller(file, nsisOffset(file, fileSize(file)))
 	case read >= len(xarMagic) && string(magic[:len(xarMagic)]) == xarMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatPKG)
 		err = e.xarArchive(file)

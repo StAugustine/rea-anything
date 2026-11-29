@@ -19,7 +19,7 @@ describe("unsupportedText", () => {
   });
 
   it("explains that an installer has to be unpacked before its program can be analyzed", () => {
-    for (const kind of ["nsis", "inno"]) {
+    for (const kind of ["inno"]) {
       const text = unsupportedText(kind, ["pe", "zip"]);
       expect(text).toContain("Windows 安装程序");
       expect(text).toContain("只能看到安装器的外壳");

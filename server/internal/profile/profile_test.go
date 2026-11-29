@@ -118,13 +118,13 @@ func TestCommandAndCoverage(t *testing.T) {
 	if p.Directory() != "/etc/runner/profiles/apk" {
 		t.Fatalf("%q", p.Directory())
 	}
-	if _, ok := For("nsis"); ok {
-		t.Fatal("nsis has a profile before it was added on purpose")
+	if _, ok := For("inno"); ok {
+		t.Fatal("inno has a profile before it was added on purpose")
 	}
 	if missing := Covers(filekind.NewSet(filekind.APK)); len(missing) != 0 {
 		t.Fatalf("%v", missing)
 	}
-	if missing := Covers(filekind.NewSet(filekind.APK, filekind.NSIS, filekind.Inno)); strings.Join(missing, ",") != "inno,nsis" {
+	if missing := Covers(filekind.NewSet(filekind.APK, filekind.AAB, filekind.Inno)); strings.Join(missing, ",") != "aab,inno" {
 		t.Fatalf("%v", missing)
 	}
 }
@@ -305,9 +305,9 @@ func TestSupportLevelsOfTheDefaultDeploymentAreTheOnesWePublish(t *testing.T) {
 	published := map[string]string{
 		"apk": SupportFull, "xapk": SupportFull, "apks": SupportFull, "ipa": SupportFull, "jar": SupportFull, "war": SupportFull,
 		"electron": SupportFull, "asar": SupportFull, "zip": SupportFull, "tar": SupportFull, "gzip": SupportFull, "xz": SupportFull,
-		"elf": SupportFull, "appimage": SupportFull, "deb": SupportFull, "rpm": SupportFull, "pe": SupportFull, "macho": SupportFull, "pkg": SupportFull, "dmg": SupportFull, "msi": SupportFull, "7z": SupportFull,
+		"elf": SupportFull, "appimage": SupportFull, "deb": SupportFull, "rpm": SupportFull, "pe": SupportFull, "macho": SupportFull, "pkg": SupportFull, "dmg": SupportFull, "msi": SupportFull, "7z": SupportFull, "nsis": SupportFull,
 		"dotnet": SupportMetadata, "netbundle": SupportMetadata,
-		"aab": SupportUnsupported, "nsis": SupportUnsupported, "inno": SupportUnsupported,
+		"aab": SupportUnsupported, "inno": SupportUnsupported,
 	}
 	for _, kind := range filekind.All() {
 		want, listed := published[string(kind)]
@@ -322,7 +322,7 @@ func TestSupportLevelsOfTheDefaultDeploymentAreTheOnesWePublish(t *testing.T) {
 	if len(published) != len(filekind.All()) {
 		t.Errorf("%d levels published for %d known kinds", len(published), len(filekind.All()))
 	}
-	if Support("apk", filekind.NewSet(filekind.ELF)) != SupportUnsupported || Support("nsis", filekind.NewSet(filekind.NSIS)) != SupportUnsupported {
+	if Support("apk", filekind.NewSet(filekind.ELF)) != SupportUnsupported || Support("inno", filekind.NewSet(filekind.Inno)) != SupportUnsupported {
 		t.Error("a kind that is not accepted, or accepted without a profile, is unsupported")
 	}
 }
@@ -350,7 +350,7 @@ func TestNativeProfilesLetTheDecompilerUseTheTimeTheToolCallAllows(t *testing.T)
 }
 
 func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
-	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron", "ipa", "pkg", "netbundle", "dmg", "msi", "7z"} {
+	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron", "ipa", "pkg", "netbundle", "dmg", "msi", "7z", "nsis"} {
 		if !IsArchive(kind) {
 			t.Errorf("%s is not treated as an archive", kind)
 		}
@@ -358,7 +358,7 @@ func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
 			t.Errorf("%s has a profile of its own; archives are analyzed through what they contain", kind)
 		}
 	}
-	if IsArchive("elf") || IsArchive("aab") || IsArchive("nsis") {
+	if IsArchive("elf") || IsArchive("aab") || IsArchive("inno") {
 		t.Error("a kind is treated as an archive before unpacking it is supported")
 	}
 	if missing := Covers(filekind.NewSet(filekind.APK, filekind.ZIP, filekind.GZIP, filekind.TAR)); len(missing) != 0 {

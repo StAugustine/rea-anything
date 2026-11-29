@@ -23,7 +23,8 @@
     "zip",
     "dmg",
     "msi",
-    "7z"
+    "7z",
+    "nsis"
   ],
   "links": true,
   "max_upload_bytes": 524288000,
