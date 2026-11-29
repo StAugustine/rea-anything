@@ -200,7 +200,7 @@
 
 验收：`tools/check.sh` 通过；`tools/e2e.sh` 与 `tools/e2e-formats.sh` 全部通过；备份恢复演练通过。
 
-## M16 设计 v2：验收地基（尽量不调模型）
+## M16 设计 v2：验收地基（尽量不调模型） ✅ 已完成
 设计说明见 `docs/design.md`，画板在 `docs/design/v2/`。M16–M23 的界面任务都以它们为准；「设计稿与现状的出入」一节优先于画板。
 - [x] 夹具：把本地已有的完成任务（APK、asar、Mach-O）与 `docs/reports/m4-level-job.json` 整理成 `web/fixtures/` 下的任务 JSON；只含已脱敏的结果，过一遍 gitleaks
 - [x] 夹具补齐：ELF、PE、.NET、jar、IPA、deb 各跑一次真实分析并导出任务 JSON（`tools/e2e-formats.sh --only <kind>`，拆栈之前导出）；这一项合计不超过 $0.20，超了就停在已有的几种并记录
@@ -209,7 +209,7 @@
 - [x] `tools/shots.sh`：起夹具服务与 web，用固定版本的 Playwright（只装 Chromium）按「页面 × 夹具 × 1440 与 390」截图到被忽略的目录；不并入 `tools/check.sh`
 - [x] 同一脚本里的断言：无横向滚动；地图标签两两不重叠、不压中心；Tab 能走到每个节点且有可读名称；正文对比度不低于 4.5:1；`prefers-reduced-motion` 下相隔一秒的两张截图相同
 - [x] 给现有界面跑一遍，存一份基线，把现在就不满足的断言列进 `docs/progress.md`
-- [ ] `AGENTS.md` 目录结构与 `docs/loop.md` 补上新工具
+- [x] `AGENTS.md` 目录结构与 `docs/loop.md` 补上新工具
 
 验收：`tools/check.sh` 通过；`tools/shots.sh` 对现有界面跑完并产出截图与断言报告（断言允许失败，但要有清单）。
 

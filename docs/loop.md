@@ -25,10 +25,13 @@ docker image inspect rea-runner >/dev/null || docker build -f runner/Dockerfile 
 
 ## 界面任务的额外步骤（M16 起，改到 `web/` 时）
 1. 动手前读 `docs/design.md` 里对应的一节和 `docs/design/v2/` 里对应的画板文件。「设计稿与现状的出入」优先于画板。
-2. 改完跑 `tools/shots.sh`（M16 建好之后）：断言必须通过；截图存在被忽略的目录里，不提交。
+2. 改完跑 `tools/shots.sh`（约三分钟，不调模型）：截图在被忽略的 `.shots/current/`，不提交；逐页的断言结果在其中的 `report.json`，摘要打在终端上。
+   - 设计 v2 做完之前它会以失败退出，因为旧界面有已知不过的断言。判断标准是与基线 `docs/reports/m16-shots-baseline.json` 比：本次任务负责消掉的那几条必须通过，其余不得比基线多出新的不过的页面；多出来的要么修掉，要么在 `docs/progress.md` 写明理由。到 M23 必须全部通过。
+   - 夹具在 `web/fixtures/`。改了真实夹具或 `synthesize.ts` 之后跑 `pnpm --dir web fixtures` 重新生成，否则测试会失败。需要新的页面或状态时，在 `tools/shots/shots.mjs` 的页面清单里加。
+   - 新的地图组件要带 `data-map`、`data-map-center`、`data-map-node` 三个属性，重叠与键盘两条断言靠它们认地图。
 3. 自己不给自己打分：起一个不带上下文的子代理，只给它画板文件、截图和 `docs/design.md` 的对应一节，让它列出差异。每条差异要么修掉，要么在 `docs/progress.md` 里记成「有意出入」并写明理由。
 4. 画板没被渲染检查过。画板本身有问题（重叠、对比度不够、数据是示意）时以可用为准，记为有意出入，不照着错的做。
-5. 界面任务不调模型，全部用 `web/fixtures/` 的夹具。只有 M16 的补夹具（合计不超过 $0.20）和 M23 的一次 `tools/e2e.sh` 可以花钱。
+5. 界面任务不调模型，全部用 `web/fixtures/` 的夹具。只有 M16 的补夹具（已做，花了 $0.1493）和 M23 的一次 `tools/e2e.sh` 可以花钱。
 
 ## 停止条件（出现任一就停止循环并通知用户）
 - `docs/plan.md` 里所有里程碑验收通过
