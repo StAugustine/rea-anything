@@ -5,9 +5,9 @@ import { apiQuery, appsQuery, conditions, facetQuery, isFiltered, mapsLink, page
 const published: Record<string, "full" | "metadata" | "unsupported"> = {
   apk: "full", xapk: "full", apks: "full", ipa: "full", jar: "full", war: "full", electron: "full", asar: "full",
   zip: "full", tar: "full", gzip: "full", xz: "full", elf: "full", appimage: "full", deb: "full", rpm: "full",
-  pe: "full", macho: "full", pkg: "full", dmg: "full", msi: "full",
+  pe: "full", macho: "full", pkg: "full", dmg: "full", msi: "full", "7z": "full",
   dotnet: "metadata", netbundle: "metadata",
-  aab: "unsupported", "7z": "unsupported", nsis: "unsupported", inno: "unsupported",
+  aab: "unsupported", nsis: "unsupported", inno: "unsupported",
 };
 
 describe("the formats page", () => {

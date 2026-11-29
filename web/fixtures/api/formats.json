@@ -94,7 +94,7 @@
     },
     {
       "kind": "7z",
-      "support": "unsupported"
+      "support": "full"
     },
     {
       "kind": "dmg",

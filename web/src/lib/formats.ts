@@ -38,7 +38,7 @@ export const platformGroups: readonly PlatformGroup[] = [
   { id: "linux", name: "Linux", kinds: ["elf", "appimage", "deb", "rpm"] },
   { id: "java", name: "Java", kinds: ["jar", "war"] },
   { id: "electron", name: "Electron", kinds: ["electron", "asar"] },
-  { id: "archive", name: "压缩包", kinds: ["zip", "tar", "gzip", "xz"] },
+  { id: "archive", name: "压缩包", kinds: ["zip", "tar", "gzip", "xz", "7z"] },
 ];
 
 export const maxSearchLength = 64;

@@ -124,7 +124,7 @@ func TestCommandAndCoverage(t *testing.T) {
 	if missing := Covers(filekind.NewSet(filekind.APK)); len(missing) != 0 {
 		t.Fatalf("%v", missing)
 	}
-	if missing := Covers(filekind.NewSet(filekind.APK, filekind.NSIS, filekind.SevenZip)); strings.Join(missing, ",") != "7z,nsis" {
+	if missing := Covers(filekind.NewSet(filekind.APK, filekind.NSIS, filekind.Inno)); strings.Join(missing, ",") != "inno,nsis" {
 		t.Fatalf("%v", missing)
 	}
 }
@@ -305,9 +305,9 @@ func TestSupportLevelsOfTheDefaultDeploymentAreTheOnesWePublish(t *testing.T) {
 	published := map[string]string{
 		"apk": SupportFull, "xapk": SupportFull, "apks": SupportFull, "ipa": SupportFull, "jar": SupportFull, "war": SupportFull,
 		"electron": SupportFull, "asar": SupportFull, "zip": SupportFull, "tar": SupportFull, "gzip": SupportFull, "xz": SupportFull,
-		"elf": SupportFull, "appimage": SupportFull, "deb": SupportFull, "rpm": SupportFull, "pe": SupportFull, "macho": SupportFull, "pkg": SupportFull, "dmg": SupportFull, "msi": SupportFull,
+		"elf": SupportFull, "appimage": SupportFull, "deb": SupportFull, "rpm": SupportFull, "pe": SupportFull, "macho": SupportFull, "pkg": SupportFull, "dmg": SupportFull, "msi": SupportFull, "7z": SupportFull,
 		"dotnet": SupportMetadata, "netbundle": SupportMetadata,
-		"aab": SupportUnsupported, "7z": SupportUnsupported, "nsis": SupportUnsupported, "inno": SupportUnsupported,
+		"aab": SupportUnsupported, "nsis": SupportUnsupported, "inno": SupportUnsupported,
 	}
 	for _, kind := range filekind.All() {
 		want, listed := published[string(kind)]
@@ -350,7 +350,7 @@ func TestNativeProfilesLetTheDecompilerUseTheTimeTheToolCallAllows(t *testing.T)
 }
 
 func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
-	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron", "ipa", "pkg", "netbundle"} {
+	for _, kind := range []string{"zip", "gzip", "tar", "xz", "deb", "rpm", "appimage", "xapk", "apks", "electron", "ipa", "pkg", "netbundle", "dmg", "msi", "7z"} {
 		if !IsArchive(kind) {
 			t.Errorf("%s is not treated as an archive", kind)
 		}
@@ -358,7 +358,7 @@ func TestArchivesAreCoveredWithoutAProfileOfTheirOwn(t *testing.T) {
 			t.Errorf("%s has a profile of its own; archives are analyzed through what they contain", kind)
 		}
 	}
-	if IsArchive("elf") || IsArchive("aab") || IsArchive("7z") {
+	if IsArchive("elf") || IsArchive("aab") || IsArchive("nsis") {
 		t.Error("a kind is treated as an archive before unpacking it is supported")
 	}
 	if missing := Covers(filekind.NewSet(filekind.APK, filekind.ZIP, filekind.GZIP, filekind.TAR)); len(missing) != 0 {

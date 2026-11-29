@@ -48,7 +48,6 @@ export function kindName(kind: string): string {
 }
 
 const unsupportedAdvice: Record<string, string> = {
-  "7z": "这里解不了 7z；请先在自己电脑上解压，把里面的程序单独上传，或者重新打包成 zip 或 tar.gz",
   nsis: "这里拆不开这种安装程序，分析它本身只能看到安装器的外壳；请先在自己的电脑上安装（或用解压工具打开它），把装出来的主程序 exe 单独上传，或者把安装目录打成 zip 上传",
   inno: "这里拆不开这种安装程序，分析它本身只能看到安装器的外壳；请先在自己的电脑上安装（或用解压工具打开它），把装出来的主程序 exe 单独上传，或者把安装目录打成 zip 上传",
   aab: "AAB 是提交给应用商店的发布格式，里面不是可以直接安装的 APK；请上传由它生成的 APK，或者 XAPK、APKS 拆分包",
@@ -134,6 +133,7 @@ const analysisNotes: Record<string, string> = {
   electron: "只分析应用自己的 JavaScript；node_modules 里的第三方模块只列清单",
   asar: "只分析应用自己的 JavaScript；node_modules 里的第三方模块只列清单",
   zip: afterUnpacking,
+  "7z": `${afterUnpacking}；带密码的和用了少见压缩方法的解不了`,
   tar: afterUnpacking,
   gzip: afterUnpacking,
   xz: afterUnpacking,

@@ -438,6 +438,9 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	case read >= len(xarMagic) && string(magic[:len(xarMagic)]) == xarMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatPKG)
 		err = e.xarArchive(file)
+	case read >= len(sevenZipMagic) && string(magic[:len(sevenZipMagic)]) == sevenZipMagic:
+		e.manifest.Layers = append(e.manifest.Layers, FormatSevenZip)
+		err = e.sevenZipArchive(file)
 	case read >= len(cfbMagic) && string(magic[:len(cfbMagic)]) == string(cfbMagic):
 		e.manifest.Layers = append(e.manifest.Layers, FormatMSI)
 		err = e.msiArchive(file)
