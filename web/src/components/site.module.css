@@ -14,7 +14,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--ink);
+  color: var(--text);
   text-decoration: none;
   font-size: 20px;
   font-weight: 700;
@@ -24,7 +24,7 @@
 }
 
 .logo:hover {
-  color: var(--ink);
+  color: var(--text);
 }
 
 .logoDot {
@@ -142,11 +142,11 @@
   flex-wrap: wrap;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--muted);
+  color: var(--text-note);
 }
 
 .footer a {
-  color: var(--muted);
+  color: var(--text-note);
 }
 
 .footerText {
@@ -157,7 +157,7 @@
   display: inline-flex;
   padding: 4px;
   gap: 4px;
-  background: var(--segment);
+  background: var(--raised-1);
   border-radius: 999px;
   flex-wrap: wrap;
   max-width: 100%;
@@ -172,7 +172,7 @@
   min-height: 44px;
   cursor: pointer;
   background: transparent;
-  color: var(--ink);
+  color: var(--text);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -187,8 +187,8 @@
 }
 
 .segmentDark[aria-selected="true"] {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--text);
+  color: var(--bg);
 }
 
 .segmentDot {
@@ -214,13 +214,13 @@
 }
 
 .buttonDark {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--text);
+  color: var(--bg);
 }
 
 .buttonDark:hover {
   background: var(--text-bright);
-  color: var(--paper);
+  color: var(--bg);
 }
 
 .buttonAccent {
@@ -253,7 +253,7 @@
 
 .deleteNote {
   font-size: 13px;
-  color: var(--warn-deep);
+  color: var(--state-early);
 }
 
 .buttonQuiet,
@@ -271,13 +271,13 @@
 
 .buttonQuiet {
   background: transparent;
-  border: 1px solid var(--card-border);
-  color: var(--ink-3);
+  border: 1px solid var(--border-2);
+  color: var(--text-3);
 }
 
 .buttonQuiet:hover {
-  border-color: var(--ink);
-  color: var(--ink);
+  border-color: var(--text);
+  color: var(--text);
 }
 
 .buttonDanger {

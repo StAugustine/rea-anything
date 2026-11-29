@@ -7,7 +7,7 @@ import { compareLink } from "@/lib/compare";
 import { formatDate, platformOf, stoppedReason } from "@/lib/format";
 import { isTerminal, type Listing } from "@/lib/types";
 import { DeleteJob } from "./DeleteJob";
-import styles from "./report.module.css";
+import styles from "./pages.module.css";
 
 function statusText(item: Listing): string {
   if (item.status === "queued") return "排队中";

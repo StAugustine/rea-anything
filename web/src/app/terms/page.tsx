@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Header, SiteNav } from "@/components/Site";
 import { SiteFooter } from "@/components/SiteFooter";
-import styles from "@/components/report.module.css";
+import styles from "@/components/pages.module.css";
 import { retentionText } from "@/lib/format";
 import { loadFormats } from "@/lib/server-api";
 

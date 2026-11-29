@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
-import styles from "@/components/report.module.css";
+import styles from "@/components/pages.module.css";
 import { compareJobs, sameFile, type CategoryChange } from "@/lib/compare";
 import { categoryName, formatDate } from "@/lib/format";
 import { loadJob } from "@/lib/server-api";
