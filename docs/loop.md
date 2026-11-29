@@ -28,6 +28,7 @@ docker image inspect rea-runner >/dev/null || docker build -f runner/Dockerfile 
 2. 改完跑 `tools/shots.sh`（约三分钟，不调模型）：截图在被忽略的 `.shots/current/`，不提交；逐页的断言结果在其中的 `report.json`，摘要打在终端上。
    - 设计 v2 做完之前它会以失败退出，因为旧界面有已知不过的断言。判断标准是与基线 `docs/reports/m16-shots-baseline.json` 比：本次任务负责消掉的那几条必须通过，其余不得比基线多出新的不过的页面；多出来的要么修掉，要么在 `docs/progress.md` 写明理由。到 M23 必须全部通过。
    - 只想跑几页时用 `SHOTS_ONLY=<正则> tools/shots.sh`（按页面名筛）；「静止」那条不过时，对比的两张图会留在截图目录里（`still--*-a.png` / `-b.png`），先量差在哪再猜原因。
+   - 整套服务运行时不要从宿主机直接打开 `data/app.db`（会让容器里的 api 报磁盘 I/O 错误），只走接口；要看库先停栈。
    - 夹具在 `web/fixtures/`。改了真实夹具或 `synthesize.ts` 之后跑 `pnpm --dir web fixtures` 重新生成，否则测试会失败。需要新的页面或状态时，在 `tools/shots/shots.mjs` 的页面清单里加。
    - 新的地图组件要带 `data-map`、`data-map-center`、`data-map-node` 三个属性，重叠与键盘两条断言靠它们认地图。
 3. 自己不给自己打分：起一个不带上下文的子代理，只给它画板文件、截图和 `docs/design.md` 的对应一节，让它列出差异。每条差异要么修掉，要么在 `docs/progress.md` 里记成「有意出入」并写明理由。

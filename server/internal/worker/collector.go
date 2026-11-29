@@ -98,16 +98,20 @@ func (c *collector) handle(line []byte) error {
 		c.identified = true
 		c.identity(event.Identity)
 	case "tool_call":
-		c.current = event.CallID
-		c.observe(event.Tool, event.Input, true)
+		if !strings.HasPrefix(event.CallID, preparePrefix) {
+			c.current = event.CallID
+			c.observe(event.Tool, event.Input, true)
+		}
 		ours := event.Tool == findingTool || event.Tool == overviewTool
 		if ours && event.CallID != "" && len(c.pending) < maxPendingCalls {
 			c.pending[event.CallID] = pendingCall{tool: event.Tool, input: event.Input}
 		}
 	case "tool_result":
-		c.calls++
-		if event.CallID == c.current {
-			c.observe(c.currentTool, c.currentInput, false)
+		if !strings.HasPrefix(event.CallID, preparePrefix) {
+			c.calls++
+			if event.CallID == c.current {
+				c.observe(c.currentTool, c.currentInput, false)
+			}
 		}
 		call, ok := c.pending[event.CallID]
 		if !ok {

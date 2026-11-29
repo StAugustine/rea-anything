@@ -983,3 +983,38 @@ type appidApp struct {
 	Signer     string
 	Identifier string
 }
+
+func TestPrepareStepFindingsAreNotCountedAsToolCalls(t *testing.T) {
+	box := &fakeSandbox{lines: []string{
+		prepareCall, prepareResult,
+		`{"type":"tool_call","callId":"prepare-selection","tool":"mcp__findings__emit_finding","input":` + goodInput + `}`,
+		`{"type":"tool_result","callId":"prepare-selection","status":"completed"}`,
+		reaCall("t1", "inspect_android_class", `{"class_name":"org.example.Main"}`),
+		stepEvent, finalEvent,
+	}}
+	h := newHarness(t, box)
+	ctx := context.Background()
+	var seen []store.Activity
+	h.worker.Now = func() time.Time {
+		if current, known, err := h.worker.Store.CurrentActivity(ctx, "j1"); err == nil && known {
+			seen = append(seen, current)
+		}
+		return time.Now()
+	}
+	job := h.runOne(t, "j1")
+	if job.Status != store.StatusCompleted {
+		t.Fatalf("%+v", job)
+	}
+	findings, err := h.worker.Store.Findings(ctx, "j1", 0)
+	if err != nil || len(findings) != 2 {
+		t.Fatalf("both prepare findings are still stored: %d %v", len(findings), err)
+	}
+	if len(seen) == 0 {
+		t.Fatal("the model's first call must show up as activity")
+	}
+	for _, activity := range seen {
+		if activity.Tool != "inspect_android_class" || activity.Calls != 0 || !activity.InFlight {
+			t.Fatalf("the first analysis call is in flight with no calls finished before it, whatever the prepare step reported: %+v", activity)
+		}
+	}
+}
