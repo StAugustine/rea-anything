@@ -1,6 +1,8 @@
 package appid
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +17,7 @@ const (
 	maxRawBytes  = 4 << 10
 	versionRunes = 64
 	buildRunes   = 32
+	idBytes      = 16
 )
 
 var ErrRejected = errors.New("identity rejected")
@@ -37,6 +40,7 @@ type reported struct {
 }
 
 type App struct {
+	ID         string `json:"id"`
 	Key        string `json:"-"`
 	Platform   string `json:"platform"`
 	Identifier string `json:"identifier"`
@@ -64,6 +68,11 @@ func KeyOf(app App, jobID string) string {
 		return app.Platform + ":" + app.Identifier + ":" + app.Signer
 	}
 	return "unverified:" + jobID
+}
+
+func IDOf(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:idBytes])
 }
 
 func Accept(raw json.RawMessage, jobID string) (App, error) {
@@ -98,5 +107,6 @@ func Accept(raw json.RawMessage, jobID string) (App, error) {
 		return App{}, fmt.Errorf("%w: platform %q", ErrRejected, said.Platform)
 	}
 	app.Key = KeyOf(app, jobID)
+	app.ID = IDOf(app.Key)
 	return app, nil
 }

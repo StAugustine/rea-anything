@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS job_activity (
 
 CREATE TABLE IF NOT EXISTS job_apps (
 	job_id TEXT PRIMARY KEY REFERENCES jobs (id),
+	app_id TEXT NOT NULL,
 	app_key TEXT NOT NULL,
 	platform TEXT NOT NULL,
 	identifier TEXT NOT NULL,
@@ -99,7 +100,7 @@ CREATE TABLE IF NOT EXISTS job_apps (
 	team TEXT NOT NULL DEFAULT '',
 	created_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS job_apps_key ON job_apps (app_key);
+CREATE INDEX IF NOT EXISTS job_apps_id ON job_apps (app_id);
 CREATE INDEX IF NOT EXISTS job_apps_identifier ON job_apps (platform, identifier);
 
 CREATE TABLE IF NOT EXISTS reports (

@@ -89,6 +89,7 @@ type jobView struct {
 	Redactions    int              `json:"redactions"`
 	Overview      json.RawMessage  `json:"overview,omitempty"`
 	Findings      []store.Finding  `json:"findings"`
+	App           *jobAppView      `json:"app,omitempty"`
 }
 
 type errorView struct {
@@ -119,6 +120,8 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
 	mux.HandleFunc("POST /api/jobs/{id}/visibility", a.setVisibility)
 	mux.HandleFunc("GET /api/public", a.listPublic)
+	mux.HandleFunc("GET /api/apps", a.listApps)
+	mux.HandleFunc("GET /api/apps/{id}", a.getApp)
 	mux.HandleFunc("GET /api/mine", a.listMine)
 	mux.HandleFunc("GET /api/queue", a.queueDepth)
 	mux.HandleFunc("GET /api/formats", a.listFormats)
@@ -395,7 +398,14 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		file.Filename, file.ExpiresAt, keySource = uploaded.Filename, &expires, job.KeySource
 	}
 	view := a.outlookOf(r.Context(), job, uploaded.Kind, uploaded.Size)
+	var app *jobAppView
+	if known, found, err := a.Store.JobApp(r.Context(), job.ID); err != nil {
+		a.Log.Printf("load job app: %v", err)
+	} else if found {
+		app = toJobApp(known)
+	}
 	a.respond(w, http.StatusOK, jobView{
+		App:      app,
 		Expected: view.Expected, Ahead: view.Ahead,
 		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,
 		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position, WaitSeconds: view.Wait,
