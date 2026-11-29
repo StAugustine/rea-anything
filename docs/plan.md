@@ -206,7 +206,7 @@
 - [x] 夹具补齐：ELF、PE、.NET、jar、IPA、deb 各跑一次真实分析并导出任务 JSON（`tools/e2e-formats.sh --only <kind>`，拆栈之前导出）；这一项合计不超过 $0.20，超了就停在已有的几种并记录
 - [x] 合成夹具：由真实夹具可复现地生成 5、40、60 条发现的变体与每一种结束状态，用来压布局和状态卡；生成方法写成脚本
 - [x] 夹具服务：一个只读的假 api，按文件回放任务详情、公开列表、我的列表、排队、格式清单，以及一段按脚本推送的 SSE
-- [ ] `tools/shots.sh`：起夹具服务与 web，用固定版本的 Playwright（只装 Chromium）按「页面 × 夹具 × 1440 与 390」截图到被忽略的目录；不并入 `tools/check.sh`
+- [x] `tools/shots.sh`：起夹具服务与 web，用固定版本的 Playwright（只装 Chromium）按「页面 × 夹具 × 1440 与 390」截图到被忽略的目录；不并入 `tools/check.sh`
 - [ ] 同一脚本里的断言：无横向滚动；地图标签两两不重叠、不压中心；Tab 能走到每个节点且有可读名称；正文对比度不低于 4.5:1；`prefers-reduced-motion` 下相隔一秒的两张截图相同
 - [ ] 给现有界面跑一遍，存一份基线，把现在就不满足的断言列进 `docs/progress.md`
 - [ ] `AGENTS.md` 目录结构与 `docs/loop.md` 补上新工具

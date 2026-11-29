@@ -109,6 +109,13 @@ describe("fixture api", () => {
     expect(((await (await fetch(`${emptyBase}/api/queue`)).json()) as { queued: number }).queued).toBe(0);
   });
 
+  it("switches to empty lists and back on request", async () => {
+    await fetch(`${base}/fixture/empty?on=1`, { method: "POST" });
+    expect(await (await fetch(`${base}/api/public`)).json()).toEqual({ jobs: [] });
+    await fetch(`${base}/fixture/empty?on=0`, { method: "POST" });
+    expect(((await (await fetch(`${base}/api/public`)).json()) as { jobs: Listing[] }).jobs.length).toBeGreaterThan(0);
+  });
+
   it("refuses every write", async () => {
     for (const [method, path] of [["POST", "/api/uploads"], ["DELETE", "/api/jobs/apk-level"], ["POST", "/api/jobs/apk-level/visibility"]] as const) {
       const response = await fetch(base + path, { method, headers: owner });

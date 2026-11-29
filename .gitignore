@@ -13,3 +13,4 @@ samples/
 *.dmg
 .DS_Store
 .tools/
+.shots/

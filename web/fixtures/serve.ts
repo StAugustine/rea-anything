@@ -154,6 +154,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
   const liveId = liveJobId();
   const frames = liveFrames(jobs.get(liveSource) ?? {}, liveId);
   let liveStartedAt: number | undefined;
+  let empty = options.empty === true;
 
   const liveFrameIndex = (): number => {
     if (liveStartedAt === undefined) return 0;
@@ -175,7 +176,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
   const listed = (request: IncomingMessage, url: URL, entries: Json[]): Json => {
     const requested = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
     const limit = Number.isFinite(requested) && requested > 0 ? Math.min(requested, maxListLimit) : defaultListLimit;
-    return { jobs: options.empty === true ? [] : entries.slice(0, limit) };
+    return { jobs: empty ? [] : entries.slice(0, limit) };
   };
 
   const publicList = (request: IncomingMessage, url: URL): Json => {
@@ -256,6 +257,11 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
       send(response, 200, { reset: true });
       return;
     }
+    if (request.method === "POST" && path === "/fixture/empty") {
+      empty = url.searchParams.get("on") === "1";
+      send(response, 200, { empty });
+      return;
+    }
     if (request.method !== "GET") {
       send(response, 405, { error: "the fixture service is read-only" });
       return;
@@ -268,7 +274,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     } else if (path === "/api/formats") {
       send(response, 200, formats);
     } else if (path === "/api/queue") {
-      send(response, 200, { ...intake, queued: options.empty === true ? 0 : liveQueue.length });
+      send(response, 200, { ...intake, queued: empty ? 0 : liveQueue.length });
     } else if (path === "/api/public") {
       send(response, 200, publicList(request, url));
     } else if (path === "/api/mine") {
