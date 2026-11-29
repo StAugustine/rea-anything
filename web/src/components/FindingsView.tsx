@@ -46,7 +46,7 @@ export function FindingsView(props: Props) {
         <EvidenceMap {...shared} name={props.name} initial={props.initial} phase={props.phase} ahead={props.ahead} settled={props.settled} legend={props.legend !== false} />
       </div>
       <div className={styles.narrow}>
-        <FindingTree {...shared} name={props.name} />
+        <FindingTree {...shared} name={props.name} collapsible={props.view !== "list" && narrow === true} following={props.phase === "running"} />
       </div>
     </div>
   );

@@ -88,6 +88,8 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const [view, setView] = useState<"map" | "list">("map");
   const [selection, setSelection] = useState<MapSelection>();
   const opener = useRef<Element | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
   const [now, setNow] = useState<number>();
 
@@ -109,11 +111,34 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     setSelection(next);
   }
 
-  function closeInspector() {
-    setSelection(undefined);
+  function returnFocus() {
     const back = opener.current;
     if (back instanceof HTMLElement && back.isConnected) back.focus();
+    else stage.current?.focus({ preventScroll: true });
   }
+
+  function closeInspector() {
+    setSelection(undefined);
+    returnFocus();
+  }
+
+  const selectionKey = selection === undefined ? "" : selection.kind === "finding" ? `f${selection.seq}` : `o${selection.id}`;
+  useEffect(() => {
+    if (selectionKey !== "") panel.current?.focus({ preventScroll: true });
+  }, [selectionKey]);
+
+  useEffect(() => {
+    if (selection === undefined) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      setSelection(undefined);
+      const back = opener.current;
+      if (back instanceof HTMLElement && back.isConnected) back.focus();
+      else stage.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selection]);
 
   if (live.status === "queued") return <QueuedJob job={job} live={live} />;
 
@@ -126,6 +151,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const until = finished ? Date.parse(job.finished_at ?? "") : now;
   const elapsed = until === undefined || Number.isNaN(until) ? "" : clockText(job.started_at, until);
   const originCount = citing.size;
+  const reading = readingText(live.status, live.activity, live.findings.at(-1));
   const lastAt = Date.parse(live.findings.at(-1)?.time ?? job.started_at ?? "");
   const quietSeconds = now === undefined || Number.isNaN(lastAt) ? 0 : Math.max(0, Math.floor((now - lastAt) / 1000));
   const card = stateCard({
@@ -237,7 +263,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           )}
         </nav>
 
-        <main className={styles.main}>
+        <main className={styles.main} ref={stage} tabIndex={-1}>
           <div className={styles.mainHead}>
             <div className={styles.narrate}>
               <span className={styles.eyebrowMono}>{eyebrowText(live.status, total, live.findings.at(-1))}</span>
@@ -272,7 +298,8 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           </div>
         </main>
 
-        <aside className={styles.inspector} aria-label="检查器">
+        <aside className={`${styles.inspector} ${selection ? styles.sheet : ""}`} aria-label="检查器" ref={panel} tabIndex={-1}>
+          {selection ? <span className={styles.sheetHandle} aria-hidden="true" /> : null}
           {selectedFinding ? (
             <FindingInspector key={selectedFinding.seq} finding={selectedFinding} citing={(id) => citing.get(id) ?? []} onOrigin={select} onClose={closeInspector} />
           ) : selection?.kind === "origin" ? (
@@ -301,6 +328,11 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
               )}
             </>
           )}
+          {selection ? (
+            <span className={styles.sheetFoot}>
+              花费 {spendText(live.spentUsd)} · {reading}
+            </span>
+          ) : null}
         </aside>
       </div>
 
@@ -315,7 +347,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           {statusName(live.status)}
         </span>
         <span className={styles.barRule} aria-hidden="true" />
-        <span className={styles.barReading}>{readingText(live.status, live.activity, live.findings.at(-1))}</span>
+        <span className={styles.barReading}>{reading}</span>
         <span className={styles.barFacts}>
           <span>{total} 个发现</span>
           <span>{live.steps} 步</span>

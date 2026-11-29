@@ -479,15 +479,34 @@
   cursor: pointer;
 }
 
+.treeRow {
+  scroll-margin-top: 12px;
+}
+
 .treeRow:hover,
 .treeRowActive {
   background: var(--raised-1);
-  border-color: var(--border-4);
   color: var(--text-bright);
 }
 
 .treeRowActive {
-  border-color: var(--text);
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+
+.treeRowDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  box-sizing: border-box;
+}
+
+.treeRowDot.dotInferred {
+  width: 9px;
+  height: 9px;
+  background: transparent;
+  border-style: dashed;
 }
 
 .treeLabel {
@@ -539,4 +558,90 @@
 .treeSourceActive {
   border-color: var(--text);
   color: var(--text-bright);
+}
+
+.treeClusterFold {
+  border: 1px solid var(--border-1);
+  border-radius: 14px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+
+.treeFoldHeading {
+  margin: 0;
+}
+
+.treeFold {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.treeFold[aria-expanded="true"] {
+  border-bottom: 1px solid var(--border-1);
+}
+
+.treeFoldName {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.treeFoldMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.treePips {
+  display: flex;
+  gap: 3px;
+}
+
+.treePip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.treePip.dotInferred {
+  width: 7px;
+  height: 7px;
+  background: transparent;
+  border-style: solid;
+  border-width: 1.5px;
+}
+
+.treeFolded {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.treeFolded .treeRoot {
+  display: none;
+}
+
+.fold_out {
+  border-color: var(--accent-line);
+}
+
+.treeClusterFold button:focus-visible {
+  outline-offset: -3px;
+}
+
+.treeClusterFold .treeRows {
+  margin: 6px 0 8px 14px;
 }

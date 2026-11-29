@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import { buildTree } from "@/lib/tree";
 import type { Finding } from "@/lib/types";
 import type { MapSelection } from "./EvidenceMap";
@@ -8,12 +11,41 @@ interface Props {
   name: string;
   label: string;
   muted?: ReadonlySet<number>;
+  collapsible?: boolean;
+  following?: boolean;
   selection: MapSelection | undefined;
   onSelect: (selection: MapSelection | undefined) => void;
 }
 
-export function FindingTree({ findings, name, label, muted, selection, onSelect }: Props) {
+const mostPips = 10;
+
+export function FindingTree({ findings, name, label, muted, collapsible, following, selection, onSelect }: Props) {
   const tree = buildTree(findings);
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<ReadonlySet<string>>();
+  const fallback = following ? findings.at(-1)?.category : tree.groups[0]?.clusters[0]?.category;
+  const selectedSeq = selection?.kind === "finding" ? selection.seq : undefined;
+  const selectedCategory = selectedSeq === undefined ? undefined : findings.find((finding) => finding.seq === selectedSeq)?.category;
+
+  const isOpen = (category: string) => (open === undefined ? category === fallback : open.has(category)) || category === selectedCategory;
+
+  useEffect(() => {
+    if (!collapsible || selectedSeq === undefined) return;
+    const row = box.current?.querySelector(`[data-seq="${selectedSeq}"]`);
+    if (row instanceof HTMLElement && row.offsetParent !== null) row.scrollIntoView({ block: "start" });
+  }, [collapsible, selectedSeq]);
+
+  function toggle(category: string) {
+    const wasOpen = isOpen(category);
+    if (wasOpen && category === selectedCategory) onSelect(undefined);
+    setOpen((current) => {
+      const next = new Set(current ?? (fallback ? [fallback] : []));
+      if (wasOpen) next.delete(category);
+      else next.add(category);
+      return next;
+    });
+  }
+
   if (tree.total === 0) return <p className={styles.treeEmpty}>还没有发现。</p>;
   const citing = new Map<string, number[]>();
   for (const group of tree.groups) {
@@ -24,7 +56,7 @@ export function FindingTree({ findings, name, label, muted, selection, onSelect 
     }
   }
   return (
-    <div className={styles.tree} role="group" aria-label={label} data-map="interactive">
+    <div className={`${styles.tree} ${collapsible ? styles.treeFolded : ""}`} role="group" aria-label={label} data-map="interactive" ref={box}>
       <p className={styles.treeRoot}>
         <span className={styles.treeRootName}>{name}</span>
         <span className={styles.treeCount}>
@@ -39,11 +71,31 @@ export function FindingTree({ findings, name, label, muted, selection, onSelect 
             <span className={styles.treeCount}>{group.count}</span>
           </h3>
           {group.clusters.map((cluster) => (
-            <div key={cluster.category} className={styles.treeCluster}>
-              <h4 className={styles.treeClusterName}>
-                {cluster.name}
-                <span className={styles.treeCount}>{cluster.count}</span>
-              </h4>
+            <div key={cluster.category} className={`${styles.treeCluster} ${collapsible ? `${styles.treeClusterFold} ${styles[`fold_${cluster.trio}`] ?? ""}` : ""}`}>
+              {collapsible ? (
+                <h4 className={styles.treeFoldHeading}>
+                  <button type="button" className={styles.treeFold} aria-expanded={isOpen(cluster.category)} onClick={() => toggle(cluster.category)}>
+                    <span className={styles.treeFoldName}>
+                      <span className={`${styles.dot} ${styles[`dot_${cluster.trio}`]}`} aria-hidden="true" />
+                      {cluster.name}
+                    </span>
+                    <span className={styles.treeFoldMeta}>
+                      <span className={styles.treeCount}>{cluster.count}</span>
+                      <span className={styles.treePips} aria-hidden="true">
+                        {cluster.findings.slice(0, mostPips).map((finding) => (
+                          <span key={finding.seq} className={`${styles.treePip} ${styles[`dot_${cluster.trio}`]} ${finding.observed ? "" : styles.dotInferred}`} />
+                        ))}
+                      </span>
+                    </span>
+                  </button>
+                </h4>
+              ) : (
+                <h4 className={styles.treeClusterName}>
+                  {cluster.name}
+                  <span className={styles.treeCount}>{cluster.count}</span>
+                </h4>
+              )}
+              {collapsible && !isOpen(cluster.category) ? null : (
               <ul className={styles.treeRows}>
                 {cluster.findings.map((finding) => {
                   const active = selection?.kind === "finding" && selection.seq === finding.seq;
@@ -55,9 +107,11 @@ export function FindingTree({ findings, name, label, muted, selection, onSelect 
                         aria-pressed={active}
                         data-map-node="shown"
                         data-map-kind="finding"
+                        data-seq={finding.seq}
                         onClick={() => onSelect(active ? undefined : { kind: "finding", seq: finding.seq })}
                       >
                         <span className={styles.treeLabel}>
+                          <span className={`${styles.treeRowDot} ${styles[`dot_${cluster.trio}`]} ${finding.observed ? "" : styles.dotInferred}`} aria-hidden="true" />
                           {finding.label}
                           {finding.observed ? null : <span className={styles.treeTag}>推断</span>}
                           {finding.notable ? <span className={`${styles.treeTag} ${styles.treeTagNotable}`}>值得注意</span> : null}
@@ -86,6 +140,7 @@ export function FindingTree({ findings, name, label, muted, selection, onSelect 
                   );
                 })}
               </ul>
+              )}
             </div>
           ))}
         </section>

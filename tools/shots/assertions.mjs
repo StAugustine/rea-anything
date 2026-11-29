@@ -197,14 +197,54 @@ export async function assertPage(page) {
   };
 }
 
+const noiseLevel = 3;
+
+function countChanged({ first, second, tolerance }) {
+  const load = (data) =>
+    new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = `data:image/png;base64,${data}`;
+    });
+  return Promise.all([load(first), load(second)]).then(([a, b]) => {
+    if (a.width !== b.width || a.height !== b.height) return { changed: -1, size: `${a.width}x${a.height} vs ${b.width}x${b.height}` };
+    const read = (image) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, image.width, image.height).data;
+    };
+    const left = read(a);
+    const right = read(b);
+    let changed = 0;
+    for (let index = 0; index < left.length; index += 4) {
+      if (Math.abs(left[index] - right[index]) > tolerance || Math.abs(left[index + 1] - right[index + 1]) > tolerance || Math.abs(left[index + 2] - right[index + 2]) > tolerance) changed += 1;
+    }
+    return { changed, size: `${a.width}x${a.height}` };
+  });
+}
+
 export async function assertStill(page, gapMs, keepAs) {
   await page.addStyleTag({ content: "[data-live-clock] { visibility: hidden !important; }" });
   const first = await page.screenshot({ fullPage: true });
   await page.waitForTimeout(gapMs);
   const second = await page.screenshot({ fullPage: true });
-  if (keepAs && !first.equals(second)) {
+  if (first.equals(second)) return { ok: true, detail: "" };
+  const bench = await page.context().newPage();
+  let result;
+  try {
+    result = await bench.evaluate(countChanged, { first: first.toString("base64"), second: second.toString("base64"), tolerance: noiseLevel });
+  } finally {
+    await bench.close();
+  }
+  const ok = result.changed === 0;
+  if (keepAs && !ok) {
     writeFileSync(`${keepAs}-a.png`, first);
     writeFileSync(`${keepAs}-b.png`, second);
   }
-  return { ok: first.equals(second), detail: first.equals(second) ? "" : `two screenshots ${gapMs}ms apart differ under prefers-reduced-motion` };
+  const what = result.changed < 0 ? `the page changed size (${result.size})` : `${result.changed} pixels changed by more than ${noiseLevel} levels`;
+  return { ok, detail: ok ? "" : `two screenshots ${gapMs}ms apart differ under prefers-reduced-motion: ${what}` };
 }

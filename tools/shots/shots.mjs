@@ -54,6 +54,7 @@ function planPages(fixtures) {
     { name: "job--finding-selected", path: `/jobs/${byName.get("apk-level").id}`, click: '[data-map-kind="finding"]', wide: true },
     { name: "job--origin-selected", path: `/jobs/${byName.get("ipa-ish").id}`, click: '[data-map-kind="origin"]', wide: true },
     { name: "report--origin-selected", path: `/jobs/${byName.get("macho-jq").id}/report`, click: '[data-map-kind="origin"]', wide: true },
+    { name: "job--sheet", path: `/jobs/${byName.get("apk-level").id}`, click: '[data-map-kind="finding"]', narrowOnly: true, sheet: true },
     { name: "job--menu", path: `/jobs/${byName.get("synth-public").id}`, click: 'summary[aria-label="更多"]' },
     { name: "report--menu", path: `/jobs/${byName.get("synth-public").id}/report`, anonymous: true, click: 'summary[aria-label="更多"]' },
   ];
@@ -76,6 +77,19 @@ async function settle(page) {
   await page.waitForTimeout(settleMs);
 }
 
+function checkSheet() {
+  const problems = [];
+  const sheet = document.querySelector('aside[aria-label="检查器"]');
+  const row = [...document.querySelectorAll('[data-map-kind="finding"][aria-pressed="true"]')].find((node) => node.getBoundingClientRect().height > 0);
+  if (!sheet || !row) return ["the sheet or the selected row is missing"];
+  const sheetBox = sheet.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  if (getComputedStyle(sheet).position !== "fixed") problems.push("the inspector is not a bottom sheet at this width");
+  if (rowBox.top < 0 || rowBox.bottom > sheetBox.top) problems.push(`the selected row (${Math.round(rowBox.top)}–${Math.round(rowBox.bottom)}) is not visible above the sheet (top ${Math.round(sheetBox.top)})`);
+  if (!sheet.contains(document.activeElement)) problems.push("focus did not move into the sheet");
+  return problems;
+}
+
 async function capture(context, viewport, entry, results) {
   const page = await context.newPage();
   const errors = [];
@@ -85,14 +99,15 @@ async function capture(context, viewport, entry, results) {
     const response = await page.goto(webBase + entry.path, { waitUntil: "load", timeout: 30000 });
     await settle(page);
     if (entry.click) {
-      await page.locator(entry.click).first().click();
+      await page.locator(`${entry.click}:visible`).first().click();
       await page.waitForTimeout(settleMs);
     }
+    if (entry.sheet) errors.push(...(await page.evaluate(checkSheet)));
     await page.screenshot({ path: join(outDir, file), fullPage: true });
     const status = response ? response.status() : 0;
     const assertions = await assertPage(page);
     if (entry.click) {
-      await page.locator(entry.click).first().focus();
+      await page.locator(`${entry.click}:visible`).first().focus();
       await page.keyboard.press("Escape");
       if ((await page.locator("details[open]").count()) > 0) errors.push("the opened menu did not close on Escape");
     }
@@ -139,7 +154,7 @@ try {
     const owner = await browser.newContext({ viewport: size, locale: "zh-CN", timezoneId: "UTC" });
     await owner.addCookies([{ name: "rea_owner", value: ownerToken, url: webBase }]);
     const anonymous = await browser.newContext({ viewport: size, locale: "zh-CN", timezoneId: "UTC" });
-    for (const entry of pages.filter((item) => item.empty !== true && (item.wide !== true || viewport.width >= 1000))) {
+    for (const entry of pages.filter((item) => item.empty !== true && (item.wide !== true || viewport.width >= 1000) && (item.narrowOnly !== true || viewport.width < 1000))) {
       await capture(entry.anonymous === true ? anonymous : owner, viewport, entry, results);
     }
     await post("/fixture/empty?on=1");
