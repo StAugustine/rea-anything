@@ -30,6 +30,7 @@ type Identity struct {
 	Build      string `json:"build"`
 	Signer     string `json:"signer"`
 	Verified   bool   `json:"verified"`
+	Team       string `json:"team,omitempty"`
 	Unverified string `json:"unverified,omitempty"`
 }
 

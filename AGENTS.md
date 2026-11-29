@@ -68,6 +68,7 @@
 │       ├── activity/ # 把 dsh 事件流里的一次工具调用变成可以推给浏览器的「正在做什么」：只给出配置白名单里的工具名，外加通过严格标识符校验且脱敏器不认的符号名；工具参数的其余部分一概不出这个包
 │       ├── origin/   # 把证据的 `source`（模型写的自由文本）按形状归一成出处：类、文件、函数、检查项、其他；纯函数，结果只当数据用，规则与样例在 `docs/design.md`「代码位置」
 │       ├── estimate/ # 耗时区间与排队估计：按「类型 + 大小档位」从历史取中位数与 P90（样本不足用初值），排队等待按前面各任务自己的类型分配到通道；纯函数，规则在 `docs/design.md`「等待体验」
+│       ├── appid/    # 应用身份：把准备步骤报来的身份当不可信数据校验，算出应用键；只有标识相同且签名密钥验证通过才是同一个应用，其余各自成键、不合并（规矩见 `docs/reports/m22-app-identity.md`）
 │       ├── finding/  # finding 校验（与 mcp-findings 同一套规则，服务端边界再校验一次）
 │       ├── httpapi/  # HTTP 接口与匿名属主令牌
 │       ├── redact/   # 结果脱敏
@@ -79,7 +80,7 @@
 ├── runner/           # 沙箱镜像：rea + Ghidra + JADX + dsh 运行环境；`profiles/<kind>/` 放每种类型的工具白名单与分析约定
 ├── mcp-findings/     # Go MCP server：emit_finding 工具
 ├── mcp-gate/         # Go MCP 白名单代理：只放行静态分析工具，其余 tools/call 在代理处拒绝；`-path-root` 把工具调用里的路径参数限制在样本目录之内；`-require 工具.参数=值` 拒绝不带这个取值的调用，`-max-limit N` 拒绝任何大于 N 的 `limit` 参数（.NET 的元数据工具默认返回几兆到十几兆的完整结果，只能让模型走摘要加分页）
-├── unpack/           # Go 准备工具，在沙箱内、模型之前运行：`-thin` 从多架构 Mach-O 取一个架构并把选择作为发现报出；`-app` 读 asar 归档，只把应用自己的代码解到 `/tmp/prepared/app`，`node_modules` 不解出、只把模块清单作为发现报出（整包交给 rea 会超出它单次会话能保留的结果上限）；`-jar` 读 jar / war 的清单与类目录并作为发现报出，再把归档原样放成 `/tmp/prepared/sample.apk`（rea 的类工具按扩展名认文件，起这个名字只是为了让 JADX 读 Java 类；内嵌的库 jar 不打开）；解包 zip、tar、gzip、xz、zstd、cpio（新旧两种头），以及 deb、rpm、AppImage 与 macOS 的 pkg（xar 容器，自己写的只读实现）（AppImage 里的 SquashFS 用自己写的只读实现，没有引入第三方库；xz 用 `github.com/ulikunitz/xz`、zstd 用 `github.com/klauspost/compress`，都是纯 Go，版本与校验和锁在 `unpack/go.sum`）；deb 与 rpm 的包名、依赖、安装脚本由它直接生成发现；APK 的身份由它自己读：包名与版本来自二进制的 `AndroidManifest.xml`，签名者是 v2 / v3 签名验证通过后的证书指纹（只用标准库；规矩见 `docs/reports/m22-app-identity.md`，没有验证的一律标未验证）；IPA 与 zip 里的 macOS 应用包（`.app`）按 zip 解开后，`Info.plist`（自己写的二进制与 XML plist 解析，限制大小、节点数与深度）、主程序里的代码签名权限声明与加密标记、内嵌框架与扩展同样直接生成发现，加密标记随第一阶段的输出交给 worker，由它在任务里告诉模型不要反编译；限制总大小、单文件大小、条目数、路径深度、压缩层数；.NET 单文件发布的程序（原生外壳后面挂着一个文件包）只取出应用自己的程序集，运行时与框架库不解；拒绝穿越、绝对路径、逃逸的链接（安装包载荷里指向绝对路径的符号链接是常态，只记录、不落盘、不跟随；经过链接写文件仍然拒绝）
+├── unpack/           # Go 准备工具，在沙箱内、模型之前运行：`-thin` 从多架构 Mach-O 取一个架构并把选择作为发现报出；`-apk` 不拷贝文件，只读包名、验证 v2 / v3 签名，把结果作为发现与一行身份事件报出；`-app` 读 asar 归档，只把应用自己的代码解到 `/tmp/prepared/app`，`node_modules` 不解出、只把模块清单作为发现报出（整包交给 rea 会超出它单次会话能保留的结果上限）；`-jar` 读 jar / war 的清单与类目录并作为发现报出，再把归档原样放成 `/tmp/prepared/sample.apk`（rea 的类工具按扩展名认文件，起这个名字只是为了让 JADX 读 Java 类；内嵌的库 jar 不打开）；解包 zip、tar、gzip、xz、zstd、cpio（新旧两种头），以及 deb、rpm、AppImage 与 macOS 的 pkg（xar 容器，自己写的只读实现）（AppImage 里的 SquashFS 用自己写的只读实现，没有引入第三方库；xz 用 `github.com/ulikunitz/xz`、zstd 用 `github.com/klauspost/compress`，都是纯 Go，版本与校验和锁在 `unpack/go.sum`）；deb 与 rpm 的包名、依赖、安装脚本由它直接生成发现；APK 的身份由它自己读：包名与版本来自二进制的 `AndroidManifest.xml`，签名者是 v2 / v3 签名验证通过后的证书指纹（只用标准库；规矩见 `docs/reports/m22-app-identity.md`，没有验证的一律标未验证）；IPA 与 zip 里的 macOS 应用包（`.app`）按 zip 解开后，`Info.plist`（自己写的二进制与 XML plist 解析，限制大小、节点数与深度）、主程序里的代码签名权限声明与加密标记、内嵌框架与扩展同样直接生成发现，加密标记随第一阶段的输出交给 worker，由它在任务里告诉模型不要反编译；限制总大小、单文件大小、条目数、路径深度、压缩层数；.NET 单文件发布的程序（原生外壳后面挂着一个文件包）只取出应用自己的程序集，运行时与框架库不解；拒绝穿越、绝对路径、逃逸的链接（安装包载荷里指向绝对路径的符号链接是常态，只记录、不落盘、不跟随；经过链接写文件仍然拒绝）
 ├── egress-proxy/     # Go CONNECT 代理：runner 唯一的出网路径，只放行模型 API 的 host:port
 ├── edge/             # Go 反向代理：对外唯一的入口。`/api/` 开头的请求直接转给 api（请求体边收边转，不缓冲），其余转给 web；把自己看到的对端地址追加到 `X-Forwarded-For` 末尾，api 只信它这一个地址
 ├── compose.yaml      # 本地整体编排：edge、web、api、worker、socket-proxy、egress-proxy
@@ -115,7 +116,7 @@
 - 文档可用中文；代码标识符用英文。
 - **压缩包解到磁盘上的临时卷**：两个阶段的容器都挂一个匿名卷在 `/scratch`（镜像里预先建好、属于运行用户），解包内容不占容器的内存额度；卷随容器一起删除。卷本身没有文件系统级的大小限制，靠 `unpack` 按实际写出的字节数计的上限（2GB）把关。它不带 noexec——本地卷驱动加不了这个选项——沙箱里没有任何东西会执行样本目录里的文件，其余加固不变。
 - **压缩包分两个容器跑**：第一个断网、不带任何密钥，只运行 `unpack -choose`，worker 从它的输出里只取主程序的类型与大小（都当不可信数据校验）；没有可分析的程序、解包超限或不安全时在这里结束，不调模型。第二个按主程序的类型选配置，在容器里重新解包并用 `-expect` 核对类型。压缩包没有自己的分析配置。
-- **接入一种新格式**要同时改四处，测试会核对它们一致：`runner/profiles/<kind>/tools.patch.yml`（mcp-gate 白名单、`-path-root /in` 与 rea 工具族）、`runner/profiles/<kind>/AGENTS.md`（分析约定，必须含静态边界）、`server/internal/profile`（同一份白名单、任务、上限）、api 的 `-accept`。需要先处理样本的格式在 profile 里声明 `Prepare`（Mach-O 的取架构、asar 的取自有代码、jar 的改名与清单），准备好的文件放在 `/tmp/prepared`，`-path-root` 随之改为该目录；准备步骤要报的发现用与模型相同的事件格式打到标准输出，由 worker 走同一套校验与脱敏。几种类型共用一份约定时在 profile 里用 `Conventions` 指向同一个目录（war 用 jar 的）。白名单只放静态工具；api 启动时拒绝接受没有配置的类型，worker 遇到没有配置的类型直接判失败、不起沙箱。
+- **接入一种新格式**要同时改四处，测试会核对它们一致：`runner/profiles/<kind>/tools.patch.yml`（mcp-gate 白名单、`-path-root /in` 与 rea 工具族）、`runner/profiles/<kind>/AGENTS.md`（分析约定，必须含静态边界）、`server/internal/profile`（同一份白名单、任务、上限）、api 的 `-accept`。需要先处理样本的格式在 profile 里声明 `Prepare`（Mach-O 的取架构、asar 的取自有代码、jar 的改名与清单），准备好的文件放在 `/tmp/prepared`，`-path-root` 随之改为该目录；准备步骤要报的发现用与模型相同的事件格式打到标准输出，由 worker 走同一套校验与脱敏。应用身份另用一行 `identity` 事件交给 worker，只在模型开始之前收、只收第一条。几种类型共用一份约定时在 profile 里用 `Conventions` 指向同一个目录（war 用 jar 的）。白名单只放静态工具；api 启动时拒绝接受没有配置的类型，worker 遇到没有配置的类型直接判失败、不起沙箱。
 
 ## 质量门禁（本地）
 唯一入口 `tools/check.sh`，hook 与手动运行用同一套规则：

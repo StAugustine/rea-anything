@@ -632,6 +632,7 @@ func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) 
 		`DELETE FROM findings WHERE job_id = ?`,
 		`DELETE FROM job_keys WHERE job_id = ?`,
 		`DELETE FROM job_activity WHERE job_id = ?`,
+		`DELETE FROM job_apps WHERE job_id = ?`,
 		`DELETE FROM reports WHERE job_id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement, id); err != nil {

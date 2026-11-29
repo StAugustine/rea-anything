@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -88,6 +89,32 @@ type Bundle struct {
 	Signed        bool     `json:"signed"`
 	Entitlements  []string `json:"entitlements"`
 	Debuggable    bool     `json:"debuggable"`
+	Team          string   `json:"team"`
+}
+
+const platformIOS = "ios"
+
+var (
+	teamIdentifier   = regexp.MustCompile(`^[A-Z0-9]{10}$`)
+	bundleIdentifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,254}$`)
+)
+
+func teamIn(entitlements map[string]any) string {
+	if team, _ := entitlements["com.apple.developer.team-identifier"].(string); teamIdentifier.MatchString(team) {
+		return team
+	}
+	application, _ := entitlements["application-identifier"].(string)
+	if prefix, _, found := strings.Cut(application, "."); found && teamIdentifier.MatchString(prefix) {
+		return prefix
+	}
+	return ""
+}
+
+func (b *Bundle) identity() *Identity {
+	if b == nil || b.Desktop || !bundleIdentifier.MatchString(b.Identifier) {
+		return nil
+	}
+	return &Identity{Platform: platformIOS, Identifier: b.Identifier, Version: b.Version, Build: b.Build, Team: b.Team, Unverified: "not_checked"}
 }
 
 func text(entries map[string]any, key string) string {
@@ -274,6 +301,7 @@ func (b *Bundle) readSigning(found signing) {
 	}
 	sort.Strings(b.Entitlements)
 	b.Debuggable, _ = found.entitlements["get-task-allow"].(bool)
+	b.Team = teamIn(found.entitlements)
 }
 
 func usageNames(keys []string) []string {
@@ -323,6 +351,9 @@ func (b *Bundle) findings(encrypted bool) []Finding {
 			summary += "签名里声明的权限（entitlements）：" + listed(b.Entitlements) + "。"
 		} else {
 			summary += "签名里没有读到权限声明（entitlements）。"
+		}
+		if b.Team != "" {
+			summary += "签名里写的团队标识是 " + b.Team + "；这是文件自己写的，这里没有验证签名。"
 		}
 		if b.Debuggable {
 			summary += "其中 get-task-allow 为真，说明这是允许调试器附加的开发构建。"

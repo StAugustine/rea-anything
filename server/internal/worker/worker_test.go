@@ -494,7 +494,7 @@ func TestProfileChoosesTheRunnerCommand(t *testing.T) {
 	if job := h.runOne(t, "j1"); job.Status != store.StatusCompleted {
 		t.Fatalf("%+v", job)
 	}
-	want := "dsh --profile headless --patch /etc/runner/dsh.patch.yml --patch /etc/runner/profiles/apk/tools.patch.yml --json Analyze the Android APK at /in/sample.apk."
+	want := "unpack -apk -in /in/sample.apk -- dsh --profile headless --patch /etc/runner/dsh.patch.yml --patch /etc/runner/profiles/apk/tools.patch.yml --json Analyze the Android APK at /in/sample.apk."
 	if got := strings.Join(box.specs[0].Command, " "); got != want {
 		t.Fatalf("%q", got)
 	}
@@ -911,4 +911,75 @@ func TestActivityNamesToolsAndSafeSymbolsAndNeverCarriesToolArguments(t *testing
 			t.Errorf("%q reached the log: %s", secret, h.logs.String())
 		}
 	}
+}
+
+var (
+	signerA        = strings.Repeat("a1", 32)
+	signerB        = strings.Repeat("b2", 32)
+	identityByA    = `{"type":"identity","identity":{"platform":"android","identifier":"org.example.app","version":"1.2","build":"12","signer":"` + signerA + `","verified":true}}`
+	identityByB    = `{"type":"identity","identity":{"platform":"android","identifier":"org.example.app","version":"1.2","build":"12","signer":"` + signerB + `","verified":true}}`
+	unverifiedSame = `{"type":"identity","identity":{"platform":"android","identifier":"org.example.app","unverified":"no_v2_signature"}}`
+	prepareCall    = `{"type":"tool_call","callId":"prepare-identity","tool":"mcp__findings__emit_finding","input":` + goodInput + `}`
+	prepareResult  = `{"type":"tool_result","callId":"prepare-identity","status":"completed"}`
+	modelCall      = `{"type":"tool_call","callId":"c1","tool":"mcp__rea__inspect_android_package","input":{}}`
+)
+
+func TestIdentityFromThePrepareStepBecomesTheAppKey(t *testing.T) {
+	ctx := context.Background()
+	run := func(id string, lines ...string) (store.Job, appidApp, bool) {
+		box := &fakeSandbox{lines: append(lines, stepEvent, finalEvent)}
+		h := newHarness(t, box)
+		job := h.runOne(t, id)
+		app, found, err := h.worker.Store.JobApp(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job, appidApp{Key: app.Key, Verified: app.Verified, Signer: app.Signer, Identifier: app.Identifier}, found
+	}
+	job, first, found := run("j1", prepareCall, prepareResult, identityByA)
+	if job.Status != store.StatusCompleted || !found || !first.Verified || first.Signer != signerA || first.Identifier != "org.example.app" {
+		t.Fatalf("%+v %+v %t", job, first, found)
+	}
+	_, again, _ := run("j2", identityByA)
+	_, other, _ := run("j3", identityByB)
+	_, unsigned, _ := run("j4", unverifiedSame)
+	if first.Key != again.Key {
+		t.Fatalf("the same package under the same verified key is one app: %q %q", first.Key, again.Key)
+	}
+	if other.Key == first.Key || unsigned.Key == first.Key || unsigned.Key == other.Key || unsigned.Verified {
+		t.Fatalf("another key, or no verified key, is never the same app: %q %q %q", first.Key, other.Key, unsigned.Key)
+	}
+}
+
+func TestIdentityIsOnlyTakenBeforeTheModelStartsAndOnlyOnce(t *testing.T) {
+	ctx := context.Background()
+	for name, lines := range map[string][]string{
+		"after a model tool call": {modelCall, identityByA},
+		"after a step":            {stepEvent, identityByA},
+		"malformed":               {`{"type":"identity","identity":{"platform":"android","identifier":"../x","signer":"` + signerA + `","verified":true}}`},
+		"claims without a key":    {`{"type":"identity","identity":{"platform":"android","identifier":"org.example.app","verified":true}}`},
+		"missing":                 {},
+	} {
+		box := &fakeSandbox{lines: append(lines, stepEvent, finalEvent)}
+		h := newHarness(t, box)
+		if job := h.runOne(t, "j1"); job.Status != store.StatusCompleted {
+			t.Fatalf("%s: a bad or late identity never fails the analysis: %+v", name, job)
+		}
+		if app, found, err := h.worker.Store.JobApp(ctx, "j1"); err != nil || found {
+			t.Fatalf("%s: %+v %t %v", name, app, found, err)
+		}
+	}
+	box := &fakeSandbox{lines: []string{identityByA, identityByB, stepEvent, finalEvent}}
+	h := newHarness(t, box)
+	h.runOne(t, "j1")
+	if app, found, err := h.worker.Store.JobApp(ctx, "j1"); err != nil || !found || app.Signer != signerA {
+		t.Fatalf("the first identity stands: %+v %t %v", app, found, err)
+	}
+}
+
+type appidApp struct {
+	Key        string
+	Verified   bool
+	Signer     string
+	Identifier string
 }

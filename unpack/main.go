@@ -27,11 +27,48 @@ const (
 	packageID      = "prepare-package"
 	appID          = "prepare-app"
 	jarID          = "prepare-jar"
+	identityID     = "prepare-identity"
+	identityType   = "identity"
 )
+
+type identityEvent struct {
+	Type     string    `json:"type"`
+	Identity *Identity `json:"identity"`
+}
+
+func announceIdentity(stdout io.Writer, identity *Identity) error {
+	if identity == nil {
+		return nil
+	}
+	return json.NewEncoder(stdout).Encode(identityEvent{Type: identityType, Identity: identity})
+}
+
+func apkAndContinue(in string, command []string, stdout, stderr io.Writer) error {
+	found, err := InspectAPK(in)
+	if len(command) == 0 {
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(found)
+	}
+	if err != nil {
+		if _, writeErr := fmt.Fprintln(stderr, "unpack: no identity read from the APK:", err); writeErr != nil {
+			return writeErr
+		}
+		return handOver(command)
+	}
+	if err := announce(stdout, identityID, &found.Finding); err != nil {
+		return err
+	}
+	if err := announceIdentity(stdout, &found.Identity); err != nil {
+		return err
+	}
+	return handOver(command)
+}
 
 var (
 	ErrUnexpectedKind = errors.New("the main program is not the kind that was expected")
-	errUsage          = errors.New("usage: unpack -in ARCHIVE -out DIRECTORY [-choose [-prepare DIRECTORY [-expect KIND]]] [limits] [-- COMMAND ...] | unpack -thin|-app|-jar -in FILE -out DIRECTORY [-- COMMAND ...]")
+	errUsage          = errors.New("usage: unpack -in ARCHIVE -out DIRECTORY [-choose [-prepare DIRECTORY [-expect KIND]]] [limits] [-- COMMAND ...] | unpack -thin|-app|-jar -in FILE -out DIRECTORY [-- COMMAND ...] | unpack -apk -in FILE [-- COMMAND ...]")
 )
 
 func announce(stdout io.Writer, callID string, finding *Finding) error {
@@ -214,6 +251,11 @@ func unpackAndContinue(r request, stdout io.Writer) error {
 			}
 		}
 	}
+	if manifest.Package != nil {
+		if err := announceIdentity(stdout, manifest.Package.Bundle.identity()); err != nil {
+			return err
+		}
+	}
 	if err := announce(stdout, selectionID, &choice.Finding); err != nil {
 		return err
 	}
@@ -272,20 +314,24 @@ func run(args []string, stdout, stderr io.Writer) error {
 	thin := flags.Bool("thin", false, "treat the input as a Mach-O file and write one architecture of it to DIRECTORY/sample")
 	app := flags.Bool("app", false, "treat the input as an asar archive and write the application's own code, without node_modules, to DIRECTORY/app")
 	jar := flags.Bool("jar", false, "treat the input as a Java archive, report what its manifest and class list say, and copy it to DIRECTORY/sample.apk, the name the class tools require")
+	apk := flags.Bool("apk", false, "treat the input as an Android APK, report its package name and whether its v2 or v3 signature verifies, and leave the file where it is")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	r.command = flags.Args()
-	single := *thin || *app || *jar
+	single := *thin || *app || *jar || *apk
 	modes := 0
-	for _, chosen := range []bool{*thin, *app, *jar} {
+	for _, chosen := range []bool{*thin, *app, *jar, *apk} {
 		if chosen {
 			modes++
 		}
 	}
 	needsChoice := r.prepare != "" || r.expect != "" || (len(r.command) > 0 && !single)
-	if r.in == "" || r.out == "" || (needsChoice && !r.choose) || (single && r.choose) || modes > 1 {
+	if r.in == "" || (r.out == "") != *apk || (needsChoice && !r.choose) || (single && r.choose) || modes > 1 {
 		return errUsage
+	}
+	if *apk {
+		return apkAndContinue(r.in, r.command, stdout, stderr)
 	}
 	if *thin {
 		return thinAndContinue(r.in, r.out, r.limits, r.command, stdout)

@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"math/big"
 	"os"
@@ -431,5 +432,74 @@ func TestInvisibleCharactersNeverReachTheVersion(t *testing.T) {
 	}
 	if got, err := ParseAndroidManifest(manifestBytes("org.example.app", "1", 0xffffffff)); err != nil || got.VersionCode != 0 {
 		t.Fatalf("a version code that does not fit a signed integer is dropped, not shown as four billion: %+v %v", got, err)
+	}
+}
+
+func TestAPKModeReportsIdentityAndEnforcesItsUsage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sample.apk")
+	signed := signAPK(t, unsignedAPK(t, manifestBytes("org.example.app", "1.2", 12)), newKey(t, false), schemeV2BlockID)
+	if err := os.WriteFile(path, signed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"-apk", "-in", path}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	var found APK
+	if err := json.Unmarshal(stdout.Bytes(), &found); err != nil {
+		t.Fatal(err)
+	}
+	if !found.Identity.Verified || found.Identity.Platform != "android" || found.Identity.Identifier != "org.example.app" || found.Finding.Category != "identity" {
+		t.Fatalf("%+v", found)
+	}
+	for _, args := range [][]string{{"-apk", "-in", path, "-out", t.TempDir()}, {"-apk"}, {"-apk", "-jar", "-in", path}, {"-apk", "-choose", "-in", path}} {
+		if err := run(args, &stdout, &stderr); !errors.Is(err, errUsage) {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	var line bytes.Buffer
+	if err := announceIdentity(&line, &found.Identity); err != nil {
+		t.Fatal(err)
+	}
+	var event struct {
+		Type     string   `json:"type"`
+		Identity Identity `json:"identity"`
+	}
+	if err := json.Unmarshal(line.Bytes(), &event); err != nil || event.Type != "identity" || event.Identity != found.Identity || bytes.Count(line.Bytes(), []byte("\n")) != 1 {
+		t.Fatalf("the identity goes out as one line of its own kind: %q %v", line.String(), err)
+	}
+	if err := announceIdentity(&line, nil); err != nil || bytes.Count(line.Bytes(), []byte("\n")) != 1 {
+		t.Fatal("no identity, no line")
+	}
+}
+
+func TestIPAIdentityIsAClaimWithATeamOnlyWhenItLooksLikeOne(t *testing.T) {
+	for _, item := range []struct {
+		entitlements map[string]any
+		team         string
+	}{
+		{map[string]any{"com.apple.developer.team-identifier": "CK5SXRTBR7"}, "CK5SXRTBR7"},
+		{map[string]any{"application-identifier": "CK5SXRTBR7.app.ish.iSH"}, "CK5SXRTBR7"},
+		{map[string]any{"com.apple.developer.team-identifier": "not a team", "application-identifier": "short.app"}, ""},
+		{map[string]any{"com.apple.developer.team-identifier": 7}, ""},
+		{nil, ""},
+	} {
+		if got := teamIn(item.entitlements); got != item.team {
+			t.Fatalf("%v: %q", item.entitlements, got)
+		}
+	}
+	claimed := (&Bundle{Identifier: "app.ish.iSH", Version: "1.3.2", Build: "494", Team: "CK5SXRTBR7"}).identity()
+	if claimed == nil || claimed.Verified || claimed.Signer != "" || claimed.Unverified != "not_checked" || claimed.Platform != "ios" || claimed.Team != "CK5SXRTBR7" {
+		t.Fatalf("an IPA's identity is never verified here: %+v", claimed)
+	}
+	for name, bundle := range map[string]*Bundle{
+		"desktop app":    {Identifier: "com.example.mac", Desktop: true},
+		"odd identifier": {Identifier: "com.example/../x"},
+		"empty":          {},
+		"missing":        nil,
+	} {
+		if got := bundle.identity(); got != nil {
+			t.Fatalf("%s: %+v", name, got)
+		}
 	}
 }

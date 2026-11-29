@@ -131,6 +131,7 @@ var profiles = map[filekind.Kind]Profile{
 		SampleTarget: "/in/sample.apk",
 		Subject:      "Android APK",
 		Task:         "Analyze the Android APK at /in/sample.apk.",
+		Prepare:      []string{"unpack", "-apk", "-in", "/in/sample.apk"},
 		Tools: []string{
 			"inspect_android_package", "search_android_classes", "inspect_android_class",
 			"inspect_android_method", "trace_android_references", "inspect_android_jni_bindings",

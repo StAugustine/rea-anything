@@ -2,6 +2,7 @@ package worker
 
 import (
 	"encoding/json"
+	"strings"
 
 	"rea-anything/server/internal/finding"
 )
@@ -22,7 +23,14 @@ type runEvent struct {
 	Status string          `json:"status"`
 	Phase  string          `json:"phase"`
 	Text   string          `json:"text"`
+
+	Identity json.RawMessage `json:"identity"`
 }
+
+const (
+	identityEvent = "identity"
+	preparePrefix = "prepare-"
+)
 
 type pendingCall struct {
 	tool  string
@@ -30,7 +38,12 @@ type pendingCall struct {
 }
 
 type collector struct {
-	watch   func(tool string, input json.RawMessage, inFlight bool, calls int)
+	watch func(tool string, input json.RawMessage, inFlight bool, calls int)
+
+	identity   func(raw json.RawMessage)
+	identified bool
+	sealed     bool
+
 	current string
 	calls   int
 
@@ -59,12 +72,31 @@ func truncateRunes(text string, limit int) string {
 	return string(runes[:limit])
 }
 
+func fromPrepare(event runEvent) bool {
+	switch event.Type {
+	case identityEvent:
+		return true
+	case "tool_call", "tool_result":
+		return strings.HasPrefix(event.CallID, preparePrefix)
+	}
+	return false
+}
+
 func (c *collector) handle(line []byte) error {
 	var event runEvent
 	if err := json.Unmarshal(line, &event); err != nil {
 		return nil
 	}
+	if !fromPrepare(event) {
+		c.sealed = true
+	}
 	switch event.Type {
+	case identityEvent:
+		if c.sealed || c.identified || c.identity == nil {
+			return nil
+		}
+		c.identified = true
+		c.identity(event.Identity)
 	case "tool_call":
 		c.current = event.CallID
 		c.observe(event.Tool, event.Input, true)

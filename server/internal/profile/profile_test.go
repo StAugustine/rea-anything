@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -49,8 +50,8 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 		if !strings.Contains(p.Task, SampleRoot+"/") && !strings.Contains(p.Task, PreparedRoot+"/") {
 			t.Errorf("%s: task %q points outside the confined directories", kind, p.Task)
 		}
-		if strings.Contains(p.Task, PreparedRoot+"/") != (len(p.Prepare) > 0) {
-			t.Errorf("%s: a profile reads the upload directly or prepares a copy, not both", kind)
+		if strings.Contains(p.Task, PreparedRoot+"/") != slices.Contains(p.Prepare, "-out") {
+			t.Errorf("%s: a profile reads the upload directly or a copy its prepare step wrote, not both", kind)
 		}
 		required, pages := "", "0"
 		if found := requireLine.FindSubmatch(patch); found != nil {
@@ -110,7 +111,7 @@ func TestCommandAndCoverage(t *testing.T) {
 	if !ok {
 		t.Fatal("no apk profile")
 	}
-	want := "dsh --profile headless --patch /etc/runner/dsh.patch.yml --patch /etc/runner/profiles/apk/tools.patch.yml --json " + p.Task
+	want := "unpack -apk -in /in/sample.apk -- dsh --profile headless --patch /etc/runner/dsh.patch.yml --patch /etc/runner/profiles/apk/tools.patch.yml --json " + p.Task
 	if got := strings.Join(p.Command(), " "); got != want {
 		t.Fatalf("%q", got)
 	}

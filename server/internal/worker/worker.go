@@ -9,6 +9,7 @@ import (
 	"log"
 	"path/filepath"
 	"rea-anything/server/internal/activity"
+	"rea-anything/server/internal/appid"
 	"sync"
 	"time"
 
@@ -243,6 +244,16 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 		current := store.Activity{Tool: seen.Tool, Symbol: seen.Symbol, InFlight: inFlight, Calls: calls}
 		if err := w.Store.SetActivity(detached, job.ID, current, w.Now()); err != nil {
 			w.Log.Printf("job %s: activity not recorded: %v", job.ID, err)
+		}
+	}
+	events.identity = func(raw json.RawMessage) {
+		app, err := appid.Accept(raw, job.ID)
+		if err != nil {
+			w.Log.Printf("job %s: identity from the prepare step not kept: %v", job.ID, err)
+			return
+		}
+		if err := w.Store.SetJobApp(detached, job.ID, app, w.Now()); err != nil {
+			w.Log.Printf("job %s: identity not recorded: %v", job.ID, err)
 		}
 	}
 	var outcome dshrun.Outcome

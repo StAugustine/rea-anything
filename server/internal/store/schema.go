@@ -87,6 +87,21 @@ CREATE TABLE IF NOT EXISTS job_activity (
 	updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS job_apps (
+	job_id TEXT PRIMARY KEY REFERENCES jobs (id),
+	app_key TEXT NOT NULL,
+	platform TEXT NOT NULL,
+	identifier TEXT NOT NULL,
+	version TEXT NOT NULL DEFAULT '',
+	build TEXT NOT NULL DEFAULT '',
+	signer TEXT NOT NULL DEFAULT '',
+	verified INTEGER NOT NULL,
+	team TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS job_apps_key ON job_apps (app_key);
+CREATE INDEX IF NOT EXISTS job_apps_identifier ON job_apps (platform, identifier);
+
 CREATE TABLE IF NOT EXISTS reports (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	job_id TEXT NOT NULL REFERENCES jobs (id),
