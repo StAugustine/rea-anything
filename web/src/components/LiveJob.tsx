@@ -186,7 +186,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     keySource: job.key_source,
   });
   const barTone = finished ? card.tone : tone;
-  const barReading = !finished ? reading : (live.startedAt ?? job.started_at) === undefined ? "没有开始，没有用到沙箱" : reading;
+  const barReading = finished && card.label === "没有开始" ? "这次没有开始分析" : reading;
   if (card.key === "indexing" && quietAt !== total) setQuietAt(total);
   const showIndexing = card.key === "indexing" || (card.key === "reading" && quietAt === total);
 
@@ -222,11 +222,11 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           ) : null}
           {finished && total > 0 ? (
             <Link href={`/jobs/${job.id}/report`} className={styles.primary}>
-              整理成报告
+              {job.mine ? "整理成报告" : "看报告"}
             </Link>
           ) : (
             <span className={`${styles.primary} ${styles.primaryOff}`} aria-disabled="true">
-              整理成报告
+              {job.mine ? "整理成报告" : "看报告"}
             </span>
           )}
           <WorkspaceMenu reportHref={job.visibility === "public" ? reportHref : undefined} />

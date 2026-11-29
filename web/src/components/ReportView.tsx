@@ -146,8 +146,8 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             </div>
           ) : null}
           {job.mine && !publishable ? <span className={styles.topNote}>{job.taken_down ? "已下架，不能再公开" : "跑完的分析才能公开"}</span> : null}
-          <button type="button" className={siteStyles.buttonDark} onClick={() => void copyLink()}>
-            复制分享链接
+          <button type="button" className={job.visibility === "public" ? siteStyles.buttonDark : siteStyles.buttonQuiet} onClick={() => void copyLink()}>
+            {job.visibility === "public" ? "复制分享链接" : "复制链接"}
           </button>
           <WorkspaceMenu reportHref={job.visibility === "public" ? reportHref : undefined} />
           {job.mine ? <DeleteJob jobId={job.id} name={name} onDeleted={() => router.replace("/mine")} /> : null}
@@ -303,7 +303,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
       </section>
 
       <section className={styles.tail}>
-        <div className={styles.tailCard} id="gaps">
+        <div className={`${styles.tailCard} ${styles.gapsCard}`} id="gaps">
           <h2 className={styles.eyebrow}>这份地图没覆盖到的</h2>
           <ul className={styles.gaps}>
             {saysStaticOnly(gaps) ? null : <li>只做静态分析，没有运行这个应用；运行时的行为没有验证。</li>}

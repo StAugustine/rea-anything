@@ -212,6 +212,8 @@
 }
 
 .heading {
+  align-self: center;
+  text-align: center;
   margin: 0;
   font-size: clamp(32px, 4.4vw, 48px);
   line-height: 1.08;
@@ -220,6 +222,7 @@
 }
 
 .lensTabs {
+  align-self: center;
   display: flex;
   gap: 2px;
   padding: 4px;
@@ -443,4 +446,24 @@ details[open] > .expertSummary .expertTitle::after {
   display: inline-block;
   padding: 14px 0;
   margin: -14px 0;
+}
+
+.gapsCard {
+  border-color: var(--accent-line);
+}
+
+.gapsCard > .eyebrow {
+  color: var(--accent-hover);
+}
+
+.tools button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .lensTabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
 }

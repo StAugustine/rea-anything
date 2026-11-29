@@ -69,7 +69,7 @@ function Basis({ app }: { app: AppSummary }) {
         </li>
       </ul>
       <p className={styles.basisNote}>
-        包名相同、并且由同一把签名密钥签出的文件，才归到这一页。这说明它们是用同一把密钥签的，签名覆盖的内容没有被改过；它不说明签名的人是谁：证书里的名字是签的人自己填的。
+        包名相同、并且由这把签名密钥签出的文件，才归到这一页。验证通过说明的是：文件是用这把密钥签的，签名覆盖的内容没有被改过；它不说明签名的人是谁，证书里的名字是签的人自己填的。
       </p>
     </section>
   );
@@ -115,8 +115,8 @@ function Changes({ result, olderLabel, newerLabel, sameVersion }: { result: Comp
         </p>
       ) : null}
       <div className={styles.chips}>
-        <span className={`${styles.chip} ${styles.chipAdded}`}>+{result.added} 新增</span>
-        <span className={`${styles.chip} ${styles.chipRemoved}`}>−{result.removed} 移除</span>
+        <span className={`${styles.chip} ${result.added > 0 ? styles.chipAdded : ""}`}>+{result.added} 新增</span>
+        <span className={`${styles.chip} ${result.removed > 0 ? styles.chipRemoved : ""}`}>−{result.removed} 移除</span>
         <span className={styles.chip}>{permissionLine}</span>
       </div>
       {result.added + result.removed === 0 ? <p className={styles.note}>两次分析的发现一一对得上，没有新增也没有移除。</p> : null}

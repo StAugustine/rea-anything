@@ -110,9 +110,13 @@
 
 .body {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 32px;
   align-items: start;
+}
+
+.body:has(> .filters) {
+  grid-template-columns: 260px minmax(0, 1fr);
 }
 
 .filters {
@@ -318,7 +322,7 @@
 
 .rowLine {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-top: 4px;
@@ -466,7 +470,8 @@
 }
 
 @media (max-width: 900px) {
-  .body {
+  .body,
+  .body:has(> .filters) {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }

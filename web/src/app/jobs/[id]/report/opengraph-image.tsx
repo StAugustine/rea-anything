@@ -70,7 +70,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
             <span style={{ fontSize: nameSize(name), fontWeight: 700, lineHeight: 1.1 }}>{name}</span>
             <span style={{ fontSize: 26, lineHeight: 1.45, color: soft }}>{shortened(headline, mostHeadlineRunes)}</span>
           </div>
-          <div style={{ display: "flex", gap: 24, fontSize: 20, color: soft, minHeight: 28 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20, rowGap: 8, fontSize: 19, color: soft, minHeight: 28 }}>
             {findings.length > 0 ? <Legend color={colors.own} label={`${counts.own} 自己的`} /> : null}
             {findings.length > 0 ? <Legend color={colors.out} label={`${counts.out} 连出去的`} /> : null}
             {findings.length > 0 ? <Legend color={colors.perm} label={`${counts.perm} 权限与签名`} /> : null}

@@ -33,6 +33,10 @@ describe("releases of one app", () => {
 
   it("falls back to a neighbour, and to nothing when there is only one", () => {
     expect(pickReleases([old, current], "a", "")?.against?.id).toBe("b");
+    expect(pickReleases([old, current, currentAgain], "", "")?.against?.id).toBe("a");
+    expect(pickReleases([old, current, currentAgain], "b", "")?.against?.id).toBe("a");
+    expect(pickReleases([old, current, currentAgain], "a", "")?.against?.id).toBe("b");
+    expect(pickReleases([current, currentAgain], "", "")?.against?.id).toBe("b");
     expect(pickReleases([old, current], "a", "a")?.against?.id).toBe("b");
     expect(pickReleases([old, current], "zz", "yy")?.selected.id).toBe("b");
     const alone = pickReleases([old], "", "");

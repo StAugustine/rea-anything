@@ -30,7 +30,7 @@
 }
 
 .spokeLit {
-  stroke: var(--accent-line-strong);
+  stroke: var(--text-note);
 }
 
 .link {

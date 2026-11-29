@@ -190,9 +190,9 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
     : byApp
       ? count === pageSize
         ? `最新的 ${count} 个应用；更早的用搜索找`
-        : `${count} 个应用 · ${analyses} 次公开的分析`
+        : `${count} 个应用 · ${analyses} 次公开的分析 · 最近分析的在前`
       : facets
-        ? `${facets.total} 次公开的分析`
+        ? `${facets.total} 次公开的分析 · 最近完成的在前`
         : "";
   const pastTheEnd = !byApp && !failed && count === 0 && search.after !== "";
   return (

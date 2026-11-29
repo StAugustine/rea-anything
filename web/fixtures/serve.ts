@@ -157,6 +157,7 @@ function liveActivity(job: Json): Json | undefined {
   return steps === 0 ? { tool: "open_binary", in_flight: true, calls: 0 } : { tool: "procedure_pseudo_code", in_flight: true, calls: steps };
 }
 
+const liveWaitedMs = 42_000;
 const liveExpected = { low: 90, high: 180, measured: false };
 
 function liveFrames(source: Json, id: string): Json[] {
@@ -229,7 +230,9 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
   const liveFrame = (): Json | undefined => {
     const index = liveFrameIndex();
     const frame = frames[index];
-    if (frame === undefined || liveStartedAt === undefined || frame["status"] !== "running") return frame;
+    if (frame === undefined || liveStartedAt === undefined) return frame;
+    if (frame["status"] === "queued") return { ...frame, created_at: new Date(liveStartedAt - liveWaitedMs).toISOString() };
+    if (frame["status"] !== "running") return frame;
     const runningSince = liveStartedAt + liveQueue.length * stepMs;
     const findings = findingsOf(frame);
     return {

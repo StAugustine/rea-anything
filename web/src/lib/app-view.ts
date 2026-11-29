@@ -40,7 +40,13 @@ export function pickReleases(releases: readonly Listing[], wanted: string, wante
   if (first === undefined) return undefined;
   const selected = ordered.find((release) => release.id === wanted) ?? first;
   const position = ordered.indexOf(selected);
-  const against = ordered.find((release) => release.id === wantedAgainst && release.id !== selected.id) ?? ordered[position + 1] ?? ordered[position - 1];
+  const differs = (other: Listing): boolean => versionName(other) !== versionName(selected) || (other.build ?? "") !== (selected.build ?? "");
+  const against =
+    ordered.find((release) => release.id === wantedAgainst && release.id !== selected.id) ??
+    ordered.slice(position + 1).find(differs) ??
+    ordered.slice(0, position).reverse().find(differs) ??
+    ordered[position + 1] ??
+    ordered[position - 1];
   if (against === undefined) return { ordered, selected, against, older: undefined, newer: undefined, sameVersion: false };
   const selectedIsNewer = position < ordered.indexOf(against);
   return {

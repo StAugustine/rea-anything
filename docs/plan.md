@@ -272,7 +272,7 @@
 ## M23 设计 v2 总验收
 - [x] `tools/shots.sh` 全部断言通过，剩下的差异都记成有意出入
 - [x] `tools/e2e.sh` 跑一次真实分析，确认实时链路在新界面上走通（约 $0.02）
-- [ ] 用一个不带上下文的子代理逐张对照画板与截图，差异清单附在 `docs/progress.md`
+- [x] 用一个不带上下文的子代理逐张对照画板与截图，差异清单附在 `docs/progress.md`
 - [ ] `README.md` 的截图与说明更新
 
 验收：`tools/check.sh`、`tools/shots.sh`、`tools/e2e.sh` 全部通过。
