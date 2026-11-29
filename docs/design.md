@@ -90,10 +90,75 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 
 ### 代码位置
 
-证据的 `source` 是模型写的自由文本。入库时由 worker 归一出一个代码位置键，随 finding 一起存、一起经过脱敏；前端不自己解析，服务端渲染的报告页与分享卡用同一份。
-- 归一规则按文件类型分别写，先统计真实数据里 `source` 的形状再定规则，不凭画板猜。Android 与 Java 的 `包.类#方法` 归到类；清单、`Info.plist`、包控制文件这类归到文件名；原生程序、.NET、Electron、安装包各自的形状在 M18 里确定。
-- 认不出形状的归到「其他」，不丢弃、不报错。
-- 归一结果是数据，不参与任何命令或路径拼接。
+证据的 `source` 是模型写的自由文本。入库时由 worker 归一出一个代码位置（类型加键），随 finding 一起存、一起经过脱敏；前端不自己解析，服务端渲染的报告页与分享卡用同一份。归一结果是数据，不参与任何命令或路径拼接。
+
+**先看数据再定的规则**（2026-11-29，M18）。统计了 `web/fixtures/jobs/` 里 12 个真实夹具的全部 379 条证据：
+
+| 夹具 | 类型 | 证据数 | 归一后的位置数 | 构成 |
+| --- | --- | --- | --- | --- |
+| apk-level | apk | 34 | 9 | 类 26、文件 6、其他 2 |
+| apk-level-m4 | apk | 31 | 11 | 类 23、文件 6、检查项 2 |
+| apk-cicada-timeout | apk | 33 | 21 | 类 22、文件 7、检查项 3、其他 1 |
+| jar-commons-lang3 | jar | 15 | 10 | 类 12、文件 1、其他 2 |
+| asar-planted | asar | 26 | 5 | 文件 19、其他 7 |
+| dotnet-paket | dotnet | 59 | 14 | 检查项 47、类 11、其他 1 |
+| ipa-ish | ipa | 40 | 15 | 检查项 26、文件 7、类 7 |
+| macho-jq | macho | 22 | 9 | 检查项 20、其他 2 |
+| elf-jq | elf | 29 | 8 | 检查项 29 |
+| pe-jq | pe | 36 | 12 | 检查项 31、函数 5 |
+| deb-hyperfine | deb | 29 | 14 | 检查项 20、函数 5、文件 4 |
+| zip-cicada-failed | zip | 25 | 11 | 检查项 21、文件 4 |
+
+合计：检查项 199（52%）、类 101（27%）、文件 54（14%）、函数 10（3%）、其他 15（4%）。
+
+**这改变了画板的一个前提。** 画板按 Android 画，内圈全是「类」。真实数据里只有 Android、Java 和 Electron 是这样；原生程序（ELF、PE、Mach-O，以及包着它们的 IPA、deb、zip）和 .NET 的证据，模型写的大多不是代码在哪，而是**哪一项检查得出的**（`inspect_binary_hardening rows[2]`、`search_strings 'http' @ 0x14008a048`、`user_strings 0x70002a75`）。所以内圈有五种东西，界面上的统称用「出处」而不是「代码位置」：
+
+| 类型 | 是什么 | 键 | 界面上的样子 |
+| --- | --- | --- | --- |
+| `class` | Java / Kotlin / .NET / ObjC / Swift 的类型 | 类的全名 | 最后一段类名，悬停看全名 |
+| `file` | 包里的一个文件 | 包内路径 | 文件名，悬停看路径 |
+| `function` | 原生程序里的一个函数 | 地址或反编译器起的名字 | 等宽字，原样 |
+| `check` | 一项静态检查或一张元数据表 | 工具名或表名 | 映射成中文短语（见下），认不出的显示原名 |
+| `other` | 认不出，或只是一份清单 | 固定为一个键 | 「其他」 |
+
+**规则**（按顺序试，命中即停；全是字符串形状判断，不看文件类型——压缩包里的主程序类型任务上并不记录，而形状本身已经够区分）：
+
+1. 一条 `source` 里写了几处（用 ` / `、`；`、` + ` 隔开，379 条里有 47 条）：只取第一处。
+2. `路径.js:行号`（也认 mjs、cjs、ts、jsx、tsx、html）→ `file`，键是冒号前的路径。
+3. 开头是一个路径（含 `/`，或以 xml、plist、json、MF 等结尾的单个文件名）→ `file`，键是路径；`/tmp/prepared/` 开头的是准备阶段放好的主程序，键固定为「主程序」，不把沙箱里的路径带出来。
+4. 开头是蛇形命名的工具名或表名（`inspect_elf_notes`、`search_strings`、`user_strings`、`member_refs`…）→ `check`，键是这个名字。例外：`procedure_pseudo_code`、`analyze_function`、`procedure_callers`、`call_edges` 四个后面跟着地址或限定名时，分别归到 `function`（键是小写的地址）或 `class`。
+5. `类型::方法`（ObjC / Swift / C++）→ `class`，键是 `::` 前面的类型名。
+6. `FUN_…`、`sub_…`（反编译器起的名字）→ `function`。
+7. 带点的限定名：
+   - 第一段小写（Java 的包）→ `class`，键取到第一个大写开头的段为止，于是 `a.b.Level#onCreate`、`a.b.Level.onCreate(Bundle)`、`a.b.Level 字段`、`a.b.Level.<clinit>` 都归到 `a.b.Level`；一个大写段都没有的（只是包名）→ `other`。
+   - 第一段大写（.NET 的命名空间）→ `class`，键是整个限定名。**局限**：.NET 里分不清最后一段是类还是方法，`Paket.Bootstrapper.Program.Main` 与 `Paket.Bootstrapper.Program` 会是两处。
+8. 其余 → `other`。
+
+**样例**（都取自夹具）：
+
+| `source` | 类型 | 键 |
+| --- | --- | --- |
+| `org.woheller69.level.Level#onCreate` | class | `org.woheller69.level.Level` |
+| `org.woheller69.level.orientation.OrientationProvider.onSensorChanged(SensorEvent)` | class | `org.woheller69.level.orientation.OrientationProvider` |
+| `cicada.Providers.<clinit>` | class | `cicada.Providers` |
+| `AndroidManifest.xml activity com.wquguru.cicada.MainActivity` | file | `AndroidManifest.xml` |
+| `org.woheller69.level 包类清单` | other | 其他 |
+| `main.js:5:14-5:188` | file | `main.js` |
+| `main.js:11 / src/sync.js:7` | file | `main.js` |
+| `Payload/iSH.app/Info.plist` | file | `Payload/iSH.app/Info.plist` |
+| `/tmp/prepared/sample (ELF header, offset 1391408)` | file | 主程序 |
+| `AppDelegate::boot 0x10001f43c` | class | `AppDelegate` |
+| `inspect_binary_hardening rows[2] (relro)` | check | `inspect_binary_hardening` |
+| `search_strings 'http' @ 0x14008a048` | check | `search_strings` |
+| `procedure_pseudo_code 0x14001dbc0` | function | `0x14001dbc0` |
+| `FUN_140001670 pseudocode / 0x14008a098 帮助串` | function | `FUN_140001670` |
+| `user_strings 0x70002a75` | check | `user_strings` |
+| `call_edges Paket.Bootstrapper.PaketRunner.Run @il 16-70` | class | `Paket.Bootstrapper.PaketRunner.Run` |
+| `universal header: arm64` | other | 其他 |
+
+**检查项的中文名**由前端按键映射（加固检查、字符串检索、导入表、依赖、熵值、段与节、托管元数据…），映射表与 `runner/profiles/` 里放行的工具名对照，测试核对放行的工具都有名字；没有名字的显示原名，不报错。
+
+**对布局的影响**：归一后一次分析有 5–21 个出处，原生程序里少数几个检查项会各自撑起很多条发现（`inspect_binary_hardening` 一项就有 5–9 条）。内圈超过 12 处时把引用最少的并入「其他」的规则不变。
 
 ## 逐屏内容
 
