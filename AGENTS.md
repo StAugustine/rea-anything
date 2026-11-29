@@ -85,6 +85,8 @@
 ├── tools/e2e-byok.sh    # 自带密钥验收：用平台密钥充当用户密钥跑一个带假密钥的样本，核对密钥与假值不出现在结果、事件流、日志、数据库和账本里；花的仍是平台密钥的钱，跑完要把 `user-spend.jsonl` 并入 `.loop/spend.jsonl`
 ├── tools/e2e-formats.sh  # 按 samples.lock 对每种格式跑一遍：已接入的做完整分析，只认得出的核对识别结果；`--only <kind>` 单跑且要求该格式已接入；`--set real` 只跑回归集，默认不跑；`--from <kind>` 从清单里这一种开始往后跑，用来接着一次中途因外部原因断掉的全量验收
 ├── tools/derive/       # Go 小工具：由已有样本可复现地生成派生样本（目前只有把 APK 包成 XAPK）；`samples.lock` 里地址写成 `derived:<配方>`
+├── web/fixtures/         # 界面夹具：真实运行导出的任务详情（已脱敏），界面任务不调模型时用；来历见其中的 README
+├── tools/export-fixture.sh  # 导出夹具：在数据库快照上起一个真实的 api，把指定任务的属主视角详情写到 `web/fixtures/jobs/`；原库不动
 ├── tools/backup.sh      # 备份：在 api 镜像里跑 `server backup`，对数据库做在线快照并加密，写到 `$REA_DATA_DIR/backups/`；密钥来自 `REA_BACKUP_KEY`
 ├── tools/restore.sh     # 恢复：要求整套服务已停，把现有的库挪到一边，解密、做完整性检查后放到位；失败时把原库放回
 ├── tools/audit-history.sh  # 历史审计：密钥、样本、大文件，推送前自动运行
