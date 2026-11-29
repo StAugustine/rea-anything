@@ -16,6 +16,7 @@ interface Props {
   settled: boolean;
   label: string;
   muted?: ReadonlySet<number>;
+  legend?: boolean;
   selection: MapSelection | undefined;
   onSelect: (selection: MapSelection | undefined) => void;
 }
@@ -42,16 +43,19 @@ function classes(...names: (string | false | undefined)[]): string {
   return names.filter(Boolean).join(" ");
 }
 
-export function EvidenceMap({ findings, name, initial, phase, ahead, settled, label, muted, selection, onSelect }: Props) {
+export function EvidenceMap({ findings, name, initial, phase, ahead, settled, label, muted, legend, selection, onSelect }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(designWidthFor(0));
+  const [measured, setMeasured] = useState<number>();
 
   useEffect(() => {
     const element = frame.current;
     if (!element || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver((entries) => {
       const measured = entries[0]?.contentRect.width;
-      if (measured) setWidth(designWidthFor(measured));
+      if (!measured) return;
+      setWidth(designWidthFor(measured));
+      setMeasured(measured);
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -81,11 +85,16 @@ export function EvidenceMap({ findings, name, initial, phase, ahead, settled, la
   const centerY = layout.center.y + layout.center.height / 2;
   const waiting = Array.from({ length: Math.min(Math.max(ahead, 0), mostQueueDots) }, (_, index) => index);
 
+  const variables: Record<string, string | number> = { "--w": layout.width };
+  if (measured !== undefined) variables["--u"] = `${measured / layout.width}px`;
+  const size: CSSProperties = measured === undefined ? { aspectRatio: `${layout.width} / ${layout.height}` } : { height: `${Math.round((measured * layout.height) / layout.width)}px` };
+  const canvasStyle: CSSProperties = { ...variables, ...size };
+
   return (
-    <div className={styles.frame} ref={frame}>
+    <div className={measured === undefined ? `${styles.frame} ${styles.frameFluid}` : styles.frame} ref={frame}>
       <div
         className={styles.canvas}
-        style={{ "--w": layout.width, aspectRatio: `${layout.width} / ${layout.height}` } as CSSProperties}
+        style={canvasStyle}
         role="group"
         aria-label={label}
         data-map="interactive"
@@ -168,6 +177,7 @@ export function EvidenceMap({ findings, name, initial, phase, ahead, settled, la
           );
         })}
       </div>
+      {legend === false ? null : (
       <ul className={styles.legend} aria-label="图例">
         <li>
           <span className={classes(styles.legendDot, styles.dot_own)} aria-hidden="true" />
@@ -194,6 +204,7 @@ export function EvidenceMap({ findings, name, initial, phase, ahead, settled, la
           证据来自这里
         </li>
       </ul>
+      )}
     </div>
   );
 }

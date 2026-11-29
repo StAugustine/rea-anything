@@ -1,6 +1,9 @@
 .frame {
-  container-type: inline-size;
   width: 100%;
+}
+
+.frameFluid {
+  container-type: inline-size;
 }
 
 .canvas {
@@ -333,7 +336,6 @@
 }
 
 .switch {
-  container-type: inline-size;
   width: 100%;
 }
 
@@ -341,12 +343,24 @@
   display: none;
 }
 
-@container (max-width: 859px) {
-  .wide {
+.asMap .wide {
+  display: block;
+}
+
+.asList .wide {
+  display: none;
+}
+
+.asList .narrow {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .byViewport .wide {
     display: none;
   }
 
-  .narrow {
+  .byViewport .narrow {
     display: block;
   }
 }

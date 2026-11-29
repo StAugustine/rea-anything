@@ -1,31 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { fetchJob } from "@/lib/api";
-import { formatBytes, initialOf, platformOf, stoppedReason, waitText } from "@/lib/format";
-import { applyLive, countGroups, initialLive, matchesFilter, parseEvent, type Filter, type LiveEvent, type LiveState } from "@/lib/live";
-import { colorOfGroup, colors, groupNames, groupOfCategory } from "@/lib/map";
-import { isTerminal, type Job } from "@/lib/types";
+import { formatBytes, initialOf, platformOf, stoppedReason } from "@/lib/format";
+import { applyLive, initialLive, parseEvent, type LiveEvent, type LiveState } from "@/lib/live";
+import { otherOriginId } from "@/lib/evidence-layout";
+import { originId } from "@/lib/origin-names";
+import { clockText, eyebrowText, filterOptions, headlineOf, matchesView, readingText, spendText, statusName, toneOf, type ViewFilter } from "@/lib/progress";
+import { shortHash } from "@/lib/queue-view";
+import { isTerminal, type Finding, type Job } from "@/lib/types";
 import type { MapSelection } from "./EvidenceMap";
-import { FindingDetail } from "./FindingDetail";
 import { FindingsView } from "./FindingsView";
-import { OriginDetail } from "./OriginDetail";
+import { FindingInspector, OriginInspector } from "./Inspector";
 import { QueuedJob } from "./QueuedJob";
 import { RetryJob } from "./RetryJob";
-import styles from "./job.module.css";
-import { Header, WorkspaceMenu, siteStyles } from "./Site";
+import { Logo, WorkspaceMenu } from "./Site";
+import styles from "./workbench.module.css";
 
-const replayStepMs = 700;
 const feedSize = 4;
-
-const filters: ReadonlyArray<{ id: Filter; label: string; dot: string }> = [
-  { id: "all", label: "全部", dot: colors.all },
-  { id: "own", label: groupNames.own, dot: colors.ink },
-  { id: "third", label: groupNames.third, dot: colors.third },
-  { id: "perm", label: groupNames.perm, dot: colors.perm },
-  { id: "risk", label: "值得注意", dot: colors.warn },
-];
+const tickMs = 1000;
 
 function reduce(state: LiveState, event: LiveEvent | { kind: "reset"; job: Job }): LiveState {
   return event.kind === "reset" ? initialLive(event.job) : applyLive(state, event);
@@ -39,14 +33,11 @@ function useLiveJob(initial: Job) {
   useEffect(() => {
     if (!active) return;
     const source = new EventSource(`/api/jobs/${encodeURIComponent(initial.id)}/events`);
-    const onStatus = (event: MessageEvent<string>) => {
-      const parsed = parseEvent("status", event.data);
+    const listen = (kind: "status" | "finding" | "activity") => (event: MessageEvent<string>) => {
+      const parsed = parseEvent(kind, event.data);
       if (parsed) dispatch(parsed);
     };
-    const onFinding = (event: MessageEvent<string>) => {
-      const parsed = parseEvent("finding", event.data);
-      if (parsed) dispatch(parsed);
-    };
+    const onStatus = listen("status");
     const onDone = (event: MessageEvent<string>) => {
       onStatus(event);
       source.close();
@@ -58,7 +49,8 @@ function useLiveJob(initial: Job) {
         .catch(() => undefined);
     };
     source.addEventListener("status", onStatus);
-    source.addEventListener("finding", onFinding);
+    source.addEventListener("finding", listen("finding"));
+    source.addEventListener("activity", listen("activity"));
     source.addEventListener("done", onDone);
     return () => source.close();
   }, [active, initial.id]);
@@ -66,220 +58,278 @@ function useLiveJob(initial: Job) {
   return { job, live };
 }
 
-function narrationOf(live: LiveState, shownCount: number): string {
-  if (live.status === "queued") {
-    const wait = waitText(live.waitSeconds);
-    if (live.queuePosition <= 1) return wait ? `前面那个分析完就轮到你，${wait}。` : "马上轮到你。地图就要开始生长。";
-    return `你前面还有 ${live.queuePosition - 1} 个${wait ? `，${wait}` : ""}。轮到你，地图就开始生长。`;
-  }
+function narrationOf(live: LiveState, origins: number): string {
+  const total = live.findings.length;
   const stopped = stoppedReason(live.status);
-  if (stopped) return `${stopped}。已经找到的 ${live.findings.length} 个发现都保留着。`;
-  if (live.status === "completed" && shownCount >= live.findings.length) return "地图画完了。点任何一个节点，看它的证据。";
-  const latest = live.findings[shownCount - 1];
-  if (!latest) return "开始拆包，读清单文件…";
-  return latest.summary;
+  if (stopped) return total > 0 ? `${stopped}。已经找到的 ${total} 个发现都保留着。` : `${stopped}，没有产生发现。`;
+  if (live.status === "completed") return `地图画完了：${total} 个发现，${origins} 处出处。点任何一个节点，看它的证据。`;
+  const latest = live.findings.at(-1);
+  return latest ? headlineOf(latest) : "正在准备一个只属于这次分析的沙箱。";
 }
 
-function pillOf(live: LiveState, paused: boolean): { text: string; done: boolean; tone: "wait" | "run" | "done" | "early" | "none" } {
-  if (live.status === "queued") {
-    const wait = waitText(live.waitSeconds);
-    return { text: `排队中 · 第 ${Math.max(live.queuePosition, 1)} 位${wait ? ` · ${wait}` : ""}`, done: false, tone: "wait" };
+function citingMap(findings: readonly Finding[]): Map<string, number[]> {
+  const map = new Map<string, number[]>();
+  for (const finding of findings) {
+    const seen = new Set<string>();
+    for (const evidence of finding.evidence) {
+      const id = originId(evidence.origin ?? { kind: "other", key: "其他" });
+      if (seen.has(id)) continue;
+      seen.add(id);
+      map.set(id, [...(map.get(id) ?? []), finding.seq]);
+    }
   }
-  if (live.status === "running") return { text: paused ? "已暂停跟随" : "正在读", done: false, tone: "run" };
-  if (live.status === "completed") return { text: "完成", done: true, tone: "done" };
-  return { text: "提前结束", done: true, tone: live.status === "failed" ? "none" : "early" };
+  return map;
 }
 
 export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: string | undefined }) {
   const { job, live } = useLiveJob(initial);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [selected, setSelected] = useState<number>();
-  const [origin, setOrigin] = useState<Extract<MapSelection, { kind: "origin" }>>();
-  const [paused, setPaused] = useState(false);
-  const [cursor, setCursor] = useState(initial.findings.length);
-  const [replay, setReplay] = useState(false);
+  const [filter, setFilter] = useState<ViewFilter>("all");
+  const [view, setView] = useState<"map" | "list">("map");
+  const [selection, setSelection] = useState<MapSelection>();
+  const opener = useRef<Element | null>(null);
+  const [copied, setCopied] = useState<"" | "done" | "failed">("");
+  const [now, setNow] = useState<number>();
 
-  const total = live.findings.length;
-  const replaying = replay && cursor < total;
-  const following = !paused && !replay;
-  const shownCount = following ? total : Math.min(cursor, total);
   const finished = isTerminal(live.status);
-
   useEffect(() => {
-    if (!replaying) return;
-    const timer = window.setTimeout(() => setCursor((value) => value + 1), replayStepMs);
-    return () => window.clearTimeout(timer);
-  }, [replaying, cursor]);
+    const update = () => setNow(Date.now());
+    update();
+    if (finished) return;
+    const timer = window.setInterval(update, tickMs);
+    return () => window.clearInterval(timer);
+  }, [finished]);
 
-  const name = job.overview?.app_name ?? job.upload.filename ?? "应用";
-  const fileLabel = job.upload.filename ?? name;
-  const counts = useMemo(() => countGroups(live.findings), [live.findings]);
-  const selectedFinding = live.findings.find((item) => item.seq === selected);
-  const shown = useMemo(() => live.findings.slice(0, shownCount), [live.findings, shownCount]);
-  const muted = useMemo(() => new Set(live.findings.filter((item) => !matchesFilter(item, filter)).map((item) => item.seq)), [live.findings, filter]);
-  const selection: MapSelection | undefined = selected !== undefined ? { kind: "finding", seq: selected } : origin;
+  const options = useMemo(() => filterOptions(live.findings), [live.findings]);
+  const muted = useMemo(() => new Set(live.findings.filter((item) => !matchesView(item, filter)).map((item) => item.seq)), [live.findings, filter]);
+  const citing = useMemo(() => citingMap(live.findings), [live.findings]);
 
-  function selectFinding(seq: number | undefined) {
-    setOrigin(undefined);
-    setSelected(seq);
+  function select(next: MapSelection | undefined) {
+    if (next !== undefined && selection === undefined) opener.current = document.activeElement;
+    setSelection(next);
   }
 
-  function selectOnMap(next: MapSelection | undefined) {
-    setSelected(next?.kind === "finding" ? next.seq : undefined);
-    setOrigin(next?.kind === "origin" ? next : undefined);
+  function closeInspector() {
+    setSelection(undefined);
+    const back = opener.current;
+    if (back instanceof HTMLElement && back.isConnected) back.focus();
   }
-
-  const pill = pillOf(live, paused);
-  const feed = live.findings.slice(0, shownCount).slice(-feedSize).reverse();
-
-  function toggle() {
-    if (finished) {
-      selectFinding(undefined);
-      setPaused(false);
-      setCursor(0);
-      setReplay(true);
-      return;
-    }
-    if (paused) {
-      setPaused(false);
-      return;
-    }
-    setCursor(total);
-    setPaused(true);
-  }
-
-  function jumpTo(index: number, seq: number) {
-    setReplay(false);
-    setPaused(!finished || index + 1 < total);
-    setCursor(Math.max(index + 1, 1));
-    selectFinding(seq);
-  }
-
-  const playing = finished ? replaying : !paused;
-  const toggleLabel = finished ? "重播" : paused ? "继续跟随" : "暂停跟随";
 
   if (live.status === "queued") return <QueuedJob job={job} live={live} />;
 
+  const total = live.findings.length;
+  const name = job.overview?.app_name ?? job.upload.filename ?? "应用";
+  const fileLabel = job.upload.filename ?? name;
+  const tone = toneOf(live.status, total);
+  const selectedFinding = selection?.kind === "finding" ? live.findings.find((item) => item.seq === selection.seq) : undefined;
+  const feed = live.findings.slice(-feedSize).reverse();
+  const until = finished ? Date.parse(job.finished_at ?? "") : now;
+  const elapsed = until === undefined || Number.isNaN(until) ? "" : clockText(job.started_at, until);
+  const originCount = citing.size;
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied("done");
+    } catch {
+      setCopied("failed");
+    }
+  }
+
   return (
     <div className={styles.page}>
-      <Header>
-        <span className={styles.divider} aria-hidden="true" />
-        <span className={styles.identity}>
-          <span className={styles.identityName}>{fileLabel}</span>
-          <span className={styles.identityMeta}>
-            {platformOf(job.upload.kind)} · {formatBytes(job.upload.size)}
+      <header className={styles.top}>
+        <div className={styles.identity}>
+          <Logo />
+          <span className={styles.rule} aria-hidden="true" />
+          <h1 className={styles.fileName}>{fileLabel}</h1>
+          <span className={styles.fileMeta}>
+            {platformOf(job.upload.kind)} · {formatBytes(job.upload.size)} · {shortHash(job.upload.sha256)}
           </span>
-        </span>
-        <span className={`${styles.pill} ${pill.done ? styles.pillDone : ""}`}>
-          <span className={styles.pillDot} style={{ background: `var(--state-${pill.tone})` }} aria-hidden="true" />
-          {pill.text}
-        </span>
-        <WorkspaceMenu reportHref={job.visibility === "public" ? reportHref : undefined} />
-      </Header>
-
-      <div className={styles.bar}>
-        <p className={styles.narration} aria-live="polite">
-          {narrationOf(live, shownCount)}
-        </p>
-        <div role="group" aria-label="只看某一类" className={siteStyles.segmented}>
-          {filters
-            .filter((item) => item.id !== "risk" || counts.risk > 0)
-            .map((item) => (
-              <button key={item.id} type="button" className={siteStyles.segment} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
-                <span className={siteStyles.segmentDot} style={{ background: item.dot }} aria-hidden="true" />
-                {item.label}
-              </button>
-            ))}
         </div>
-      </div>
-
-      <main className={styles.main}>
-        <div className={styles.mapColumn}>
-          <FindingsView
-            findings={shown}
-            initial={initialOf(name)}
-            name={fileLabel}
-            phase={live.status === "running" ? "running" : "idle"}
-            ahead={Math.max(live.queuePosition - 1, 0)}
-            settled={finished}
-            label={`证据图，已出现 ${shownCount} 条发现`}
-            muted={muted}
-            selection={selection}
-            onSelect={selectOnMap}
-          />
-        </div>
-
-        <aside className={styles.aside}>
-          {selectedFinding ? (
-            <FindingDetail key={selectedFinding.seq} finding={selectedFinding} dark={false} onClose={() => selectFinding(undefined)} />
-          ) : origin ? (
-            <OriginDetail key={origin.id} origin={origin} findings={shown} onPick={selectFinding} onClose={() => selectFinding(undefined)} />
-          ) : (
-            <div className={styles.card}>
-              <span className={styles.feedTitle}>刚刚发现</span>
-              {feed.map((item) => (
-                <button key={item.seq} type="button" className={styles.feedItem} onClick={() => selectFinding(item.seq)}>
-                  <span className={styles.feedDot} style={{ background: colorOfGroup(groupOfCategory(item.category)) }} aria-hidden="true" />
-                  <span className={styles.feedText}>
-                    <span className={styles.feedLabel}>{item.label}</span>
-                    <span className={styles.feedShort}>{item.summary}</span>
-                  </span>
-                </button>
-              ))}
-              <span className={styles.hint}>{feed.length === 0 ? "发现会一条一条出现在这里。" : "点地图上的任意节点，看它的证据。"}</span>
-            </div>
-          )}
-
-          {finished ? (
-            <div className={`${styles.card} ${styles.cardDark}`}>
-              <span className={styles.darkStrong}>
-                {live.status === "completed" ? "地图画完了。" : "分析提前结束。"}
-                {total} 个节点，{counts.third} 个{groupNames.third}，{counts.risk} 个值得注意
-                {job.redactions > 0 ? `，${job.redactions} 处敏感信息已隐去` : ""}。
-              </span>
-              {total > 0 ? (
-                <Link href={`/jobs/${job.id}/report`} className={siteStyles.buttonAccent} style={{ alignSelf: "flex-start" }}>
-                  整理成报告 →
-                </Link>
-              ) : null}
-              {live.status !== "completed" && job.mine ? <RetryJob jobId={job.id} /> : null}
-            </div>
+        <div className={styles.topRight}>
+          {job.mine ? (
+            <span className={styles.chip}>
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="5" y="11" width="14" height="9" rx="2" />
+                <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+              </svg>
+              {job.visibility === "public" ? "已公开" : "仅自己"}
+            </span>
           ) : null}
-        </aside>
-      </main>
-
-      <section aria-label="时间线" className={styles.timeline}>
-        <button type="button" className={styles.play} onClick={toggle} aria-label={toggleLabel} disabled={total === 0}>
-          {playing ? (
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-              <path d="M8 5v14M16 5v14" />
-            </svg>
+          {finished && total > 0 ? (
+            <Link href={`/jobs/${job.id}/report`} className={styles.primary}>
+              整理成报告
+            </Link>
           ) : (
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-              <path d="M7 4.5v15l13-7.5z" />
-            </svg>
+            <span className={`${styles.primary} ${styles.primaryOff}`} aria-disabled="true">
+              整理成报告
+            </span>
           )}
-        </button>
-        <div className={styles.ticks} style={{ gridTemplateColumns: `repeat(${Math.max(total, 9)}, minmax(0, 1fr))` }}>
-          {live.findings.map((item, index) => (
-            <button
-              key={item.seq}
-              type="button"
-              className={`${styles.tick} ${selected === item.seq ? styles.tickActive : ""}`}
-              onClick={() => jumpTo(index, item.seq)}
-              aria-label={`回看第 ${index + 1} 个发现：${item.label}`}
-            >
-              <span className={styles.tickBar} style={{ background: index < shownCount ? colorOfGroup(groupOfCategory(item.category)) : colors.idle }} />
+          <WorkspaceMenu reportHref={job.visibility === "public" ? reportHref : undefined} />
+        </div>
+      </header>
+
+      <div className={styles.grid}>
+        <nav className={styles.rail} aria-label="筛选">
+          <span className={styles.eyebrow}>筛选</span>
+          {options.map((option) => (
+            <button key={option.id} type="button" className={styles.filter} aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>
+              <span className={styles.filterName}>
+                <span className={`${styles.swatch} ${styles[`swatch_${option.id}`]}`} aria-hidden="true" />
+                {option.name}
+              </span>
+              <span className={styles.filterCount}>{option.count}</span>
             </button>
           ))}
-          {Array.from({ length: Math.max(9 - total, 0) }, (_, index) => (
-            <span key={`empty-${index}`} className={styles.tick} aria-hidden="true">
-              <span className={styles.tickBar} style={{ background: colors.idle }} />
+          <span className={`${styles.eyebrow} ${styles.eyebrowSpaced}`}>图例</span>
+          <ul className={styles.legend}>
+            <li>
+              <span className={styles.legendChip} aria-hidden="true" />
+              出处：类、文件、函数
+            </li>
+            <li>
+              <span className={`${styles.legendChip} ${styles.legendChipCheck}`} aria-hidden="true" />
+              出处：一项检查
+            </li>
+            <li>
+              <span className={styles.legendDot} aria-hidden="true" />
+              看到的发现
+            </li>
+            <li>
+              <span className={`${styles.legendDot} ${styles.legendDotInferred}`} aria-hidden="true" />
+              推断的，可能有误
+            </li>
+            <li>
+              <span className={`${styles.legendDot} ${styles.legendDotNotable}`} aria-hidden="true" />
+              值得注意
+            </li>
+            <li>
+              <span className={styles.legendLine} aria-hidden="true" />
+              引用了这里的证据
+            </li>
+          </ul>
+          {finished ? null : (
+            <section className={styles.railCard}>
+              <h2 className={styles.railCardTitle}>可以先关掉页面</h2>
+              <p className={styles.railCardText}>分析在服务器上跑，不依赖这个页面。这个链接和「我的地图」里都能找回它。</p>
+              <button type="button" className={styles.outline} onClick={() => void copyLink()}>
+                复制链接
+              </button>
+              <span className={styles.note} role="status">
+                {copied === "done" ? "已复制" : copied === "failed" ? "没能复制，请手动复制地址栏里的链接" : ""}
+              </span>
+            </section>
+          )}
+        </nav>
+
+        <main className={styles.main}>
+          <div className={styles.mainHead}>
+            <div className={styles.narrate}>
+              <span className={styles.eyebrowMono}>{eyebrowText(live.status, total, live.findings.at(-1))}</span>
+              <p className={styles.narration} aria-live="polite">
+                {narrationOf(live, originCount)}
+              </p>
+            </div>
+            <div className={styles.views} role="group" aria-label="视图">
+              <button type="button" className={styles.view} aria-pressed={view === "map"} onClick={() => setView("map")}>
+                地图
+              </button>
+              <button type="button" className={styles.view} aria-pressed={view === "list"} onClick={() => setView("list")}>
+                列表
+              </button>
+            </div>
+          </div>
+          <div className={styles.stage}>
+            <FindingsView
+              findings={live.findings}
+              initial={initialOf(name)}
+              name={fileLabel}
+              phase={live.status === "running" ? "running" : "idle"}
+              ahead={0}
+              settled={finished}
+              label={`证据图，已出现 ${total} 条发现`}
+              muted={muted}
+              view={view}
+              legend={false}
+              selection={selection}
+              onSelect={select}
+            />
+          </div>
+        </main>
+
+        <aside className={styles.inspector} aria-label="检查器">
+          {selectedFinding ? (
+            <FindingInspector key={selectedFinding.seq} finding={selectedFinding} citing={(id) => citing.get(id) ?? []} onOrigin={select} onClose={closeInspector} />
+          ) : selection?.kind === "origin" ? (
+            <OriginInspector
+              key={selection.id}
+              origin={selection}
+              seqs={selection.id === otherOriginId ? [...new Set([...selection.seqs, ...(citing.get(selection.id) ?? [])])] : (citing.get(selection.id) ?? selection.seqs)}
+              findings={live.findings}
+              onPick={(seq) => select({ kind: "finding", seq })}
+              onClose={closeInspector}
+            />
+          ) : (
+            <>
+              {finished ? (
+                <section className={`${styles.stateCard} ${styles[`state_${tone}`]}`}>
+                  <span className={styles.stateLabel}>
+                    <span className={`${styles.stateDot} ${styles[`dot_${tone}`]}`} aria-hidden="true" />
+                    {statusName(live.status)}
+                  </span>
+                  <p className={styles.stateTitle}>
+                    {total === 0
+                      ? "分析没能跑起来，没有产生发现。"
+                      : `${live.status === "completed" ? "地图画完了" : "分析提前结束，已经找到的都保留了"}：${total} 个发现，${originCount} 处出处${job.redactions > 0 ? `，${job.redactions} 处敏感信息已隐去` : ""}。`}
+                  </p>
+                  <div className={styles.stateActions}>
+                    {total > 0 ? (
+                      <Link href={`/jobs/${job.id}/report`} className={styles.primary}>
+                        整理成报告
+                      </Link>
+                    ) : null}
+                    {live.status !== "completed" && job.mine ? <RetryJob jobId={job.id} /> : null}
+                  </div>
+                </section>
+              ) : null}
+              {finished && total === 0 ? null : (
+              <section className={styles.feed}>
+                <span className={styles.eyebrow}>{finished ? "最后几条发现" : "刚刚发现"}</span>
+                {feed.map((item) => (
+                  <button key={item.seq} type="button" className={styles.feedItem} onClick={() => select({ kind: "finding", seq: item.seq })}>
+                    <span className={styles.feedLabel}>{item.label}</span>
+                    <span className={styles.feedShort}>{item.summary}</span>
+                  </button>
+                ))}
+                <p className={styles.hint}>{feed.length === 0 ? "发现会一条一条出现在这里。" : "点地图上的任意节点，看它的证据。"}</p>
+              </section>
+              )}
+            </>
+          )}
+        </aside>
+      </div>
+
+      <section className={styles.bar} aria-label="进度">
+        {finished ? null : (
+          <span className={styles.sweepTrack} aria-hidden="true">
+            <span className={styles.sweep} />
+          </span>
+        )}
+        <span className={styles.barState}>
+          <span className={`${styles.stateDot} ${styles[`dot_${tone}`]} ${finished ? "" : styles.live}`} aria-hidden="true" />
+          {statusName(live.status)}
+        </span>
+        <span className={styles.barRule} aria-hidden="true" />
+        <span className={styles.barReading}>{readingText(live.status, live.activity, live.findings.at(-1))}</span>
+        <span className={styles.barFacts}>
+          <span>{total} 个发现</span>
+          <span>{live.steps} 步</span>
+          {elapsed ? (
+            <span className={styles.clock} data-live-clock={finished ? undefined : ""}>
+              用时 {elapsed}
             </span>
-          ))}
-        </div>
-        <span className={styles.counter}>
-          {shownCount} / {total}
+          ) : null}
+          <span>花费 {spendText(live.spentUsd)}</span>
         </span>
       </section>
     </div>

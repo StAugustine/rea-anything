@@ -32,6 +32,7 @@
   --state-run: #ff5b1f;
   --state-done: #3dd68c;
   --state-done-soft: #5be3a0;
+  --done-bg: #0f2a1c;
   --state-early: #f5b83d;
   --state-none: #f2594b;
   --shadow: rgba(0, 0, 0, 0.5);
@@ -40,6 +41,7 @@
   --caution-line: #2a2414;
   --danger-soft: #ff8a7a;
   --danger-line: #3a1a16;
+  --danger-bg: #140b0a;
   --paper: var(--bg);
   --ink: var(--text);
   --ink-2: var(--text-2);

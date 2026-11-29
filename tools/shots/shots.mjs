@@ -127,8 +127,9 @@ async function captureLive(context, viewport, results) {
   }
 }
 
+const only = process.env.SHOTS_ONLY ? new RegExp(process.env.SHOTS_ONLY) : undefined;
 const fixtures = loadFixtures();
-const pages = planPages(fixtures);
+const pages = planPages(fixtures).filter((entry) => !only || only.test(entry.name));
 const results = [];
 const browser = await chromium.launch();
 try {
@@ -146,7 +147,7 @@ try {
       await capture(owner, viewport, entry, results);
     }
     await post("/fixture/empty?on=0");
-    await captureLive(owner, viewport, results);
+    if (!only || only.test("live")) await captureLive(owner, viewport, results);
     const still = await browser.newContext({ viewport: size, locale: "zh-CN", timezoneId: "UTC", reducedMotion: "reduce" });
     await still.addCookies([{ name: "rea_owner", value: ownerToken, url: webBase }]);
     for (const entry of pages.filter((item) => stillPages.includes(item.name))) {
@@ -155,7 +156,7 @@ try {
         await page.goto(webBase + entry.path, { waitUntil: "load", timeout: 30000 });
         await settle(page);
         const target = results.find((result) => result.page === entry.name && result.viewport === viewport.name);
-        if (target) target.assertions.motion = await assertStill(page, stillGapMs);
+        if (target) target.assertions.motion = await assertStill(page, stillGapMs, join(outDir, viewport.name, `still--${entry.name}`));
       } finally {
         await page.close();
       }

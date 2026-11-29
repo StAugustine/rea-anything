@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+
 const normalContrast = 4.5;
 const largeContrast = 3;
 const maxTabPresses = 400;
@@ -195,9 +197,14 @@ export async function assertPage(page) {
   };
 }
 
-export async function assertStill(page, gapMs) {
+export async function assertStill(page, gapMs, keepAs) {
+  await page.addStyleTag({ content: "[data-live-clock] { visibility: hidden !important; }" });
   const first = await page.screenshot({ fullPage: true });
   await page.waitForTimeout(gapMs);
   const second = await page.screenshot({ fullPage: true });
+  if (keepAs && !first.equals(second)) {
+    writeFileSync(`${keepAs}-a.png`, first);
+    writeFileSync(`${keepAs}-b.png`, second);
+  }
   return { ok: first.equals(second), detail: first.equals(second) ? "" : `two screenshots ${gapMs}ms apart differ under prefers-reduced-motion` };
 }

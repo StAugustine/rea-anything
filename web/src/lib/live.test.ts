@@ -6,7 +6,7 @@ function finding(seq: number, category: Finding["category"]): Finding {
   return { seq, category, label: `f${seq}`, summary: "s", evidence: [{ source: "x" }], confidence: "observed", time: "2026-11-28T00:00:00Z" };
 }
 
-const queued: LiveState = { status: "queued", queuePosition: 2, waitSeconds: 240, steps: 0, findings: [] };
+const queued: LiveState = { status: "queued", queuePosition: 2, waitSeconds: 240, steps: 0, spentUsd: 0, activity: undefined, findings: [] };
 
 describe("applyLive", () => {
   it("tracks queue position, status and steps", () => {
