@@ -32,6 +32,7 @@ const (
 	hfsModeTypeMask     = 0xf000
 	hfsModeSymlink      = 0xa000
 	hfsModeRegular      = 0x8000
+	hfsModeFolder       = 0x4000
 	hfsInlineAttribute  = 0x10
 	hfsMaxNodeBytes     = 32 << 10
 	hfsMinNodeBytes     = 512
@@ -40,6 +41,7 @@ const (
 	hfsMaxAttrTreeBytes = 32 << 20
 	hfsMaxSpans         = 1 << 16
 	hfsMaxPackedBlock   = hfsCompressedBlock + 4096
+	hfsMaxInlineBytes   = 1 << 20
 	hfsHardLinkType     = "hlnkhfs+"
 	hfsMaxNameUnits     = 255
 	hfsMaxExtentRecords = 1 << 16
@@ -57,7 +59,7 @@ const (
 	hfsMaxBlockTable    = 1 << 20
 )
 
-var ErrBadVolume = errors.New("malformed HFS+ volume")
+var ErrBadVolume = errors.New("malformed volume in the disk image")
 
 type hfsExtent struct {
 	start uint32
@@ -466,39 +468,61 @@ func (v *hfsVolume) content(entry hfsEntry) (io.Reader, error) {
 	if !entry.compressed {
 		return v.open(entry.data, entry.id, hfsDataFork)
 	}
-	header := v.packed[entry.id]
+	return unpackFile(entry.name, v.packed[entry.id], v.limits.MaxFileBytes, func() (packedFork, error) {
+		spans, err := v.spans(entry.resource, entry.id, hfsResourceFork)
+		if err != nil {
+			return nil, err
+		}
+		return &hfsForkAt{volume: v, spans: spans, size: entry.resource.size}, nil
+	})
+}
+
+type packedFork interface {
+	read(target []byte, offset int64) error
+	length() int64
+}
+
+func (f *hfsForkAt) length() int64 {
+	return f.size
+}
+
+func unpackFile(name string, header []byte, most int64, fork func() (packedFork, error)) (io.Reader, error) {
 	if len(header) < hfsCompressedHead || string(header[:4]) != hfsCompressionMagic {
-		return nil, fmt.Errorf("%w: %q is marked compressed without a compression header", ErrBadVolume, entry.name)
+		return nil, fmt.Errorf("%w: %q is marked compressed without a compression header", ErrBadVolume, name)
 	}
 	kind := binary.LittleEndian.Uint32(header[4:])
 	stated := binary.LittleEndian.Uint64(header[8:])
-	if stated > uint64(v.limits.MaxFileBytes) {
-		return nil, fmt.Errorf("%w: %q unpacks to %d bytes", ErrFileTooLarge, entry.name, stated)
+	if stated > uint64(most) {
+		return nil, fmt.Errorf("%w: %q unpacks to %d bytes", ErrFileTooLarge, name, stated)
 	}
 	size := int64(stated)
 	body := header[hfsCompressedHead:]
+	inline := func(unpack func(block []byte, most int64) ([]byte, error)) (io.Reader, error) {
+		if size > hfsMaxInlineBytes {
+			return nil, fmt.Errorf("%w: %q states %d bytes inside an attribute", ErrBadVolume, name, size)
+		}
+		out, err := unpack(body, size)
+		if err != nil || int64(len(out)) != size {
+			return nil, errors.Join(fmt.Errorf("%w: %q does not unpack to the %d bytes it states", ErrBadVolume, name, size), err)
+		}
+		return bytes.NewReader(out), nil
+	}
 	switch kind {
 	case hfsStoredInline:
-		if int64(len(body)) != size {
-			return nil, fmt.Errorf("%w: %q holds %d bytes where it states %d", ErrBadVolume, entry.name, len(body), size)
-		}
-		return bytes.NewReader(body), nil
+		return inline(func(block []byte, _ int64) ([]byte, error) { return block, nil })
 	case hfsZlibInline:
-		out, err := inflateBlock(body, min(size, hfsMaxAttrBytes*16))
-		if err != nil || int64(len(out)) != size {
-			return nil, errors.Join(fmt.Errorf("%w: %q does not unpack to the %d bytes it states", ErrBadVolume, entry.name, size), err)
-		}
-		return bytes.NewReader(out), nil
-	case hfsZlibInFork:
-		return v.forkBlocks(entry, size)
+		return inline(inflateBlock)
 	case hfsLZVNInline:
-		out, err := lzvnBlock(body, size)
-		if err != nil || int64(len(out)) != size {
-			return nil, errors.Join(fmt.Errorf("%w: %q does not unpack to the %d bytes it states", ErrBadVolume, entry.name, size), err)
+		return inline(lzvnBlock)
+	case hfsZlibInFork, hfsLZVNInFork:
+		source, err := fork()
+		if err != nil {
+			return nil, err
 		}
-		return bytes.NewReader(out), nil
-	case hfsLZVNInFork:
-		return v.forkOffsets(entry, size)
+		if kind == hfsZlibInFork {
+			return forkBlocks(name, source, size)
+		}
+		return forkOffsets(name, source, size)
 	}
 	return nil, fmt.Errorf("%w: file compression type %d", ErrImageCompression, kind)
 }
@@ -514,64 +538,48 @@ func lzvnBlock(block []byte, most int64) ([]byte, error) {
 	return out, nil
 }
 
-func (v *hfsVolume) fork(entry hfsEntry) (*hfsForkAt, error) {
-	spans, err := v.spans(entry.resource, entry.id, hfsResourceFork)
-	if err != nil {
-		return nil, err
-	}
-	return &hfsForkAt{volume: v, spans: spans, size: entry.resource.size}, nil
-}
-
-func (v *hfsVolume) forkBlocks(entry hfsEntry, size int64) (io.Reader, error) {
-	fork, err := v.fork(entry)
-	if err != nil {
-		return nil, err
-	}
+func forkBlocks(name string, fork packedFork, size int64) (io.Reader, error) {
 	head := make([]byte, 4)
 	if err := fork.read(head, 0); err != nil {
 		return nil, err
 	}
 	base := int64(binary.BigEndian.Uint32(head)) + 4
 	count := (size + hfsCompressedBlock - 1) / hfsCompressedBlock
-	if base < 4 || base+4+count*8 > fork.size {
-		return nil, fmt.Errorf("%w: resource fork of %q", ErrBadVolume, entry.name)
+	if base < 4 || base+4+count*8 > fork.length() {
+		return nil, fmt.Errorf("%w: resource fork of %q", ErrBadVolume, name)
 	}
 	table := make([]byte, 4+count*8)
 	if err := fork.read(table, base); err != nil {
 		return nil, err
 	}
 	if int64(binary.LittleEndian.Uint32(table)) != count {
-		return nil, fmt.Errorf("%w: %q states %d bytes but lists %d compressed blocks", ErrBadVolume, entry.name, size, binary.LittleEndian.Uint32(table))
+		return nil, fmt.Errorf("%w: %q states %d bytes but lists %d compressed blocks", ErrBadVolume, name, size, binary.LittleEndian.Uint32(table))
 	}
 	blocks := make([]packedBlock, count)
 	for i := range blocks {
 		blocks[i] = packedBlock{offset: base + int64(binary.LittleEndian.Uint32(table[4+8*i:])), length: int64(binary.LittleEndian.Uint32(table[8+8*i:]))}
 	}
-	return &blockReader{fork: fork, blocks: blocks, left: size, name: entry.name, unpack: inflateBlock}, nil
+	return &blockReader{fork: fork, blocks: blocks, left: size, name: name, unpack: inflateBlock}, nil
 }
 
-func (v *hfsVolume) forkOffsets(entry hfsEntry, size int64) (io.Reader, error) {
-	fork, err := v.fork(entry)
-	if err != nil {
-		return nil, err
-	}
+func forkOffsets(name string, fork packedFork, size int64) (io.Reader, error) {
 	count := (size + hfsCompressedBlock - 1) / hfsCompressedBlock
-	if (count+1)*4 > fork.size {
-		return nil, fmt.Errorf("%w: resource fork of %q", ErrBadVolume, entry.name)
+	if (count+1)*4 > fork.length() {
+		return nil, fmt.Errorf("%w: resource fork of %q", ErrBadVolume, name)
 	}
 	table := make([]byte, (count+1)*4)
 	if err := fork.read(table, 0); err != nil {
 		return nil, err
 	}
 	if int64(binary.LittleEndian.Uint32(table)) != int64(len(table)) {
-		return nil, fmt.Errorf("%w: %q states %d bytes but its block table says otherwise", ErrBadVolume, entry.name, size)
+		return nil, fmt.Errorf("%w: %q states %d bytes but its block table says otherwise", ErrBadVolume, name, size)
 	}
 	blocks := make([]packedBlock, count)
 	for i := range blocks {
 		start := int64(binary.LittleEndian.Uint32(table[4*i:]))
 		blocks[i] = packedBlock{offset: start, length: int64(binary.LittleEndian.Uint32(table[4*i+4:])) - start}
 	}
-	return &blockReader{fork: fork, blocks: blocks, left: size, name: entry.name, unpack: lzvnBlock}, nil
+	return &blockReader{fork: fork, blocks: blocks, left: size, name: name, unpack: lzvnBlock}, nil
 }
 
 type packedBlock struct {
@@ -580,7 +588,7 @@ type packedBlock struct {
 }
 
 type blockReader struct {
-	fork    *hfsForkAt
+	fork    packedFork
 	blocks  []packedBlock
 	left    int64
 	name    string

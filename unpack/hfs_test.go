@@ -337,7 +337,7 @@ func TestPathsInsideAVolumeCannotEscapeAndUnsupportedPartsAreNamed(t *testing.T)
 	}
 	apfs := make([]byte, 8192)
 	copy(apfs[32:], "NXSB")
-	if manifest, _, err := extractImage(t, imageOf(apfs)); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "APFS") {
+	if manifest, _, err := extractImage(t, imageOf(apfs)); !errors.Is(err, ErrBadVolume) {
 		t.Fatalf("%+v %v", manifest, err)
 	}
 	if manifest, _, err := extractImage(t, imageOf(make([]byte, 8192))); !errors.Is(err, ErrBadDiskImage) {

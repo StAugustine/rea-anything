@@ -172,6 +172,9 @@ func (p *udifPartition) Size() int64 {
 }
 
 func (p *udifPartition) unpackLZFSE(chunk udifChunk) ([]byte, error) {
+	if chunk.stored > 2*chunk.length+udifSectorBytes {
+		return nil, fmt.Errorf("%w: a chunk stores %d bytes to hold %d", ErrBadDiskImage, chunk.stored, chunk.length)
+	}
 	if err := p.account(chunk); err != nil {
 		return nil, err
 	}
@@ -190,7 +193,7 @@ func (p *udifPartition) unpackLZFSE(chunk udifChunk) ([]byte, error) {
 }
 
 func (p *udifPartition) account(chunk udifChunk) error {
-	p.worked += chunk.length
+	p.worked += chunk.length + chunk.stored
 	if p.worked > udifRereadFactor*p.size+udifRereadAllowance {
 		return fmt.Errorf("%w: the image is laid out so that the same chunks must be unpacked over and over", ErrBadDiskImage)
 	}

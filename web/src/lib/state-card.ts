@@ -75,7 +75,7 @@ function refusal(error: string): { key: CardKey; title: string; body: string; ac
   if (error.startsWith("the archive holds source code")) return { key: "source_code", title: "这个包里是源代码，不是编译后的程序。", body: "这里分析的是编译好的程序。源代码直接读就可以，不需要逆向。", actions: ["upload", "formats"] };
   if (error === "the archive unpacks to more than the allowed size") return { key: "too_large", title: "这个压缩包解开之后超过了大小上限。", body: "可以只上传里面的主程序。", actions: ["upload", "formats"] };
   if (error === "the archive uses a format or compression that cannot be read yet") {
-    return { key: "unreadable", title: "认出来了，但里面用的格式或压缩方式这里还读不了。", body: "常见的是用 APFS 文件系统的 macOS 磁盘映像。可以上传厂商的 pkg，或者把里面的 .app 压成 zip。", actions: ["upload", "formats"] };
+    return { key: "unreadable", title: "认出来了，但里面用的格式或压缩方式这里还读不了。", body: "常见的是加密的 macOS 磁盘映像，或者用了少见压缩方式的映像。可以上传厂商的 pkg，或者把里面的 .app 压成 zip。", actions: ["upload", "formats"] };
   }
   if (error === "the archive could not be unpacked safely") return { key: "unsafe", title: "这个压缩包没法安全地解开。", body: "里面有指向包外的路径或链接。可以只上传里面的主程序。", actions: ["upload", "formats"] };
   if (error === "this file type cannot be analyzed yet" || /^the main program in the archive is an? .+ file, which cannot be analyzed yet$/.test(error)) return { key: "unsupported", title: "认出来了，但这种程序还分析不了。", body: "支持哪些格式、各自能看到什么，见格式说明。", actions: ["formats", "upload"] };

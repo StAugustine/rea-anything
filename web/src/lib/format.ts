@@ -145,7 +145,7 @@ const analysisNotes: Record<string, string> = {
   deb: installerPackage,
   rpm: installerPackage,
   pkg: `${installerPackage}；只读出签名证书上的名字，不验证签名`,
-  dmg: "读出磁盘映像里的文件，再分析其中 .app 的主程序；目前只读得了 HFS+ 文件系统的映像，用 APFS 的读不了",
+  dmg: "读出磁盘映像里的文件，再分析其中 .app 的主程序；加密的映像读不了",
   netbundle: "从打包的文件里取出应用自己的主程序集，只读它的元数据（类型、引用、调用关系、字符串）；随包的运行时与框架库、其余自有程序集不看，方法体不会反编译成 C#",
   dotnet: "只读元数据：类型、引用的程序集、调用关系、字符串、本地接口声明；方法体不会反编译成 C#",
 };

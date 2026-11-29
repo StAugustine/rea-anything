@@ -215,7 +215,8 @@ func lzfsePackedBlock(out, block []byte, most int) ([]byte, int, error) {
 	}
 	used := headBytes + literalBytes + matchBytes
 	if headBytes < lzfsePackedHead || used > len(block) || literalCount > lzfseMaxLiterals || literalCount%4 != 0 || matchCount > lzfseMaxMatches ||
-		states[0] >= lzfseLengthStates || states[1] >= lzfseLengthStates || states[2] >= lzfseOffsetStates || raw > most-len(out) {
+		states[0] >= lzfseLengthStates || states[1] >= lzfseLengthStates || states[2] >= lzfseOffsetStates || raw > most-len(out) ||
+		raw == 0 || literalCount > raw+3 || matchCount > raw {
 		return nil, 0, fmt.Errorf("%w: block header out of range", ErrBadLZFSE)
 	}
 	frequencies, err := lzfseFrequencies(block[lzfsePackedHead:headBytes])
@@ -381,7 +382,7 @@ func lzfseDecode(packed []byte, most int) ([]byte, error) {
 				return nil, fmt.Errorf("%w: block header cut short", ErrBadLZFSE)
 			}
 			raw := int(binary.LittleEndian.Uint32(block[4:]))
-			if raw > len(block)-8 || raw > most-len(out) {
+			if raw == 0 || raw > len(block)-8 || raw > most-len(out) {
 				return nil, fmt.Errorf("%w: stored block of %d bytes", ErrBadLZFSE, raw)
 			}
 			out = append(out, block[8:8+raw]...)
@@ -392,7 +393,7 @@ func lzfseDecode(packed []byte, most int) ([]byte, error) {
 			}
 			raw := int(binary.LittleEndian.Uint32(block[4:]))
 			stored := int(binary.LittleEndian.Uint32(block[8:]))
-			if stored > len(block)-12 || raw > most-len(out) {
+			if raw == 0 || stored > len(block)-12 || raw > most-len(out) {
 				return nil, fmt.Errorf("%w: lzvn block of %d bytes", ErrBadLZFSE, stored)
 			}
 			var err error
