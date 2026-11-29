@@ -55,7 +55,7 @@ function classOf(node: MapNode, interactive: boolean): string {
 export function AppMap({ nodes, initial, name, phase, ahead, height, label, onSelect }: Props) {
   const interactive = onSelect !== undefined;
   return (
-    <div className={styles.canvas} style={{ "--map-height": `${height}px` } as CSSProperties} role="group" aria-label={label}>
+    <div className={styles.canvas} style={{ "--map-height": `${height}px` } as CSSProperties} role="group" aria-label={label} data-map={interactive ? "interactive" : "static"}>
       <span className={`${styles.region} ${styles.regionOwn}`}>{regionNames.own}</span>
       <span className={`${styles.region} ${styles.regionThird}`}>{regionNames.third}</span>
       <span className={`${styles.region} ${styles.regionPerm}`}>{regionNames.perm}</span>
@@ -87,7 +87,7 @@ export function AppMap({ nodes, initial, name, phase, ahead, height, label, onSe
         </div>
       ) : null}
       {phase === "running" ? <span className={styles.ring} aria-hidden="true" /> : null}
-      <div className={styles.core} style={{ opacity: phase === "queue" ? 0.35 : 1 }}>
+      <div className={styles.core} data-map-center="" style={{ opacity: phase === "queue" ? 0.35 : 1 }}>
         <span className={styles.coreInitial}>{initial}</span>
         <span className={styles.coreName}>{name}</span>
       </div>
@@ -95,6 +95,7 @@ export function AppMap({ nodes, initial, name, phase, ahead, height, label, onSe
         <button
           key={node.id}
           type="button"
+          data-map-node={node.shown ? "shown" : "hidden"}
           className={classOf(node, interactive)}
           aria-pressed={interactive ? node.active : undefined}
           aria-label={node.label}

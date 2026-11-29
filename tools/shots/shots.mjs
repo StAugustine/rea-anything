@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { assertPage, assertStill } from "./assertions.mjs";
 
 const [webBase, apiBase, fixturesDir, outDir] = process.argv.slice(2);
 if (!webBase || !apiBase || !fixturesDir || !outDir) {
@@ -20,6 +21,8 @@ const liveMoments = [
   { name: "growing", afterMs: 5000 },
   { name: "finished", afterMs: 11000 },
 ];
+const stillGapMs = 1000;
+const stillPages = ["home", "maps", "mine", "job--synth-queued", "job--synth-running", "job--synth-running-empty", "job--apk-level", "report--apk-level"];
 const liveId = createHash("sha256").update("live").digest("hex").slice(0, 32);
 
 function loadFixtures() {
@@ -78,9 +81,10 @@ async function capture(context, viewport, entry, results) {
     await settle(page);
     await page.screenshot({ path: join(outDir, file), fullPage: true });
     const status = response ? response.status() : 0;
-    results.push({ page: entry.name, viewport: viewport.name, path: entry.path, status, file, ok: status === (entry.expect ?? 200) && errors.length === 0, errors });
+    const assertions = await assertPage(page);
+    results.push({ page: entry.name, viewport: viewport.name, path: entry.path, status, file, ok: status === (entry.expect ?? 200) && errors.length === 0, errors, assertions });
   } catch (error) {
-    results.push({ page: entry.name, viewport: viewport.name, path: entry.path, status: 0, file, ok: false, errors: [...errors, String(error)] });
+    results.push({ page: entry.name, viewport: viewport.name, path: entry.path, status: 0, file, ok: false, errors: [...errors, String(error)], assertions: {} });
   } finally {
     await page.close();
   }
@@ -99,10 +103,11 @@ async function captureLive(context, viewport, results) {
       const file = join(viewport.name, `live--${moment.name}.png`);
       await page.screenshot({ path: join(outDir, file), fullPage: true });
       const status = response ? response.status() : 0;
-      results.push({ page: `live--${moment.name}`, viewport: viewport.name, path: `/jobs/${liveId}`, status, file, ok: status === 200 && errors.length === 0, errors: [...errors] });
+      const assertions = await assertPage(page);
+      results.push({ page: `live--${moment.name}`, viewport: viewport.name, path: `/jobs/${liveId}`, status, file, ok: status === 200 && errors.length === 0, errors: [...errors], assertions });
     }
   } catch (error) {
-    results.push({ page: "live", viewport: viewport.name, path: `/jobs/${liveId}`, status: 0, file: "", ok: false, errors: [...errors, String(error)] });
+    results.push({ page: "live", viewport: viewport.name, path: `/jobs/${liveId}`, status: 0, file: "", ok: false, errors: [...errors, String(error)], assertions: {} });
   } finally {
     await page.close();
   }
@@ -128,6 +133,20 @@ try {
     }
     await post("/fixture/empty?on=0");
     await captureLive(owner, viewport, results);
+    const still = await browser.newContext({ viewport: size, locale: "zh-CN", timezoneId: "UTC", reducedMotion: "reduce" });
+    await still.addCookies([{ name: "rea_owner", value: ownerToken, url: webBase }]);
+    for (const entry of pages.filter((item) => stillPages.includes(item.name))) {
+      const page = await still.newPage();
+      try {
+        await page.goto(webBase + entry.path, { waitUntil: "load", timeout: 30000 });
+        await settle(page);
+        const target = results.find((result) => result.page === entry.name && result.viewport === viewport.name);
+        if (target) target.assertions.motion = await assertStill(page, stillGapMs);
+      } finally {
+        await page.close();
+      }
+    }
+    await still.close();
     await owner.close();
     await anonymous.close();
   }
@@ -135,10 +154,26 @@ try {
   await browser.close();
 }
 
-writeFileSync(join(outDir, "report.json"), JSON.stringify({ pages: results }, null, 2) + "\n");
-const failed = results.filter((result) => !result.ok);
-process.stdout.write(`${results.length} screenshots, ${failed.length} failed\n`);
-for (const result of failed) {
-  process.stdout.write(`FAIL ${result.viewport} ${result.page}: status ${result.status} ${result.errors.join("; ")}\n`);
+const assertionNames = ["scroll", "overlap", "keyboard", "contrast", "motion"];
+const summary = Object.fromEntries(
+  assertionNames.map((name) => {
+    const checked = results.filter((result) => result.assertions[name] !== undefined);
+    const failing = checked.filter((result) => !result.assertions[name].ok);
+    return [name, { checked: checked.length, failed: failing.length, pages: failing.map((result) => `${result.viewport}/${result.page}`) }];
+  }),
+);
+writeFileSync(join(outDir, "report.json"), JSON.stringify({ summary, pages: results }, null, 2) + "\n");
+
+const broken = results.filter((result) => !result.ok);
+process.stdout.write(`${results.length} screenshots, ${broken.length} did not render cleanly\n`);
+for (const result of broken) {
+  process.stdout.write(`FAIL render ${result.viewport}/${result.page}: status ${result.status} ${result.errors.join("; ")}\n`);
 }
-process.exit(failed.length === 0 ? 0 : 1);
+for (const name of assertionNames) {
+  process.stdout.write(`${name}: ${summary[name].checked - summary[name].failed} of ${summary[name].checked} pages pass\n`);
+  for (const result of results.filter((item) => item.assertions[name] !== undefined && !item.assertions[name].ok)) {
+    process.stdout.write(`FAIL ${name} ${result.viewport}/${result.page}: ${result.assertions[name].detail}\n`);
+  }
+}
+const failedAssertions = assertionNames.reduce((sum, name) => sum + summary[name].failed, 0);
+process.exit(broken.length === 0 && failedAssertions === 0 ? 0 : 1);

@@ -41,10 +41,8 @@ wait_for() {
 }
 
 step "playwright"
-if [ ! -d tools/shots/node_modules/playwright ]; then
-  npm ci --prefix tools/shots --ignore-scripts >"$work/npm.log" 2>&1 || fail "npm ci in tools/shots"
-fi
-(cd tools/shots && npx --no-install playwright install --only-shell chromium) >"$work/browser.log" 2>&1 || fail "install the Chromium headless shell"
+pnpm -C tools/shots install --frozen-lockfile --ignore-scripts >"$work/install.log" 2>&1 || fail "pnpm install in tools/shots"
+(cd tools/shots && pnpm exec playwright install --only-shell chromium) >"$work/browser.log" 2>&1 || fail "install the Chromium headless shell"
 
 step "fixture api"
 api_port="$(free_port)"
@@ -67,6 +65,6 @@ wait_for "http://localhost:$web_port/" || fail "the web server did not start"
 step "screenshots"
 rm -rf "$out"
 mkdir -p "$out"
-node tools/shots/shots.mjs "http://localhost:$web_port" "http://127.0.0.1:$api_port" "$root/web/fixtures" "$out" || fail "some pages did not render; see $out/report.json"
+node tools/shots/shots.mjs "http://localhost:$web_port" "http://127.0.0.1:$api_port" "$root/web/fixtures" "$out" || fail "some pages failed; see $out/report.json"
 
 printf 'shots passed: %s\n' "$out"
