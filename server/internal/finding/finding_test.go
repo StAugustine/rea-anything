@@ -89,8 +89,8 @@ func TestCategoriesAreTheSameEverywhere(t *testing.T) {
 		}
 	}
 	for file, pattern := range map[string]string{
-		"web/src/lib/map.ts":    `(?s)const groupOf: Record<Category, Group> = \{(.*?)\};`,
-		"web/src/lib/format.ts": `(?s)const categoryNames: Record<Category, string> = \{(.*?)\};`,
+		"web/src/lib/clusters.ts": `(?s)const trioOfCategory: Record<Category, Trio> = \{(.*?)\};`,
+		"web/src/lib/format.ts":   `(?s)const categoryNames: Record<Category, string> = \{(.*?)\};`,
 	} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "..", file))
 		if err != nil {
