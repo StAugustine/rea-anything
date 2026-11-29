@@ -67,7 +67,7 @@ describe("evidence layout", () => {
     }
   });
 
-  it.each([5, 19, 40, 60])("lays out %i findings without a collision", (count) => {
+  it.each([5, 19, 20, 40, 60])("lays out %i findings without a collision", (count) => {
     const findings = count === 19 ? findingsOf("apk-level") : findingsOf(`synth-findings-${count}`);
     expect(findings).toHaveLength(count);
     const layout = layoutEvidence(findings);

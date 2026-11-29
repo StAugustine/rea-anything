@@ -85,8 +85,8 @@ describe("synthetic fixtures", () => {
     }
   });
 
-  it("stress the layout with 5, 40 and 60 distinct findings", () => {
-    for (const count of [5, 40, 60]) {
+  it("stress the layout with 5, 20, 40 and 60 distinct findings", () => {
+    for (const count of [5, 20, 40, 60]) {
       const labels = findingsOf(generated[`synth-findings-${count}`] ?? {}).map((finding) => finding["label"]);
       expect(labels).toHaveLength(count);
       expect(new Set(labels).size).toBe(count);

@@ -43,7 +43,7 @@ jq --sort-keys '. + {mine: true, taken_down: false, key_source: "platform", wait
 
 `jobs/synth-*.json` 不是真实运行，是 `fixtures/synthesize.ts` 由上面的真实夹具算出来的，用来压布局和状态卡。重新生成：`pnpm --dir web fixtures`。生成是确定的（任务号取名字的哈希，时间由起始时间按固定间隔推），测试会核对仓库里的文件与生成结果逐字节相同，所以改了真实夹具或生成脚本之后要重新生成。
 
-- 发现数：`synth-findings-5`、`-40`、`-60`。以 `apk-level` 为底，发现取自 `apk-level`、`apk-level-m4`、`apk-cicada-timeout`、`ipa-ish`、`macho-jq` 按标签去重后的前 N 条，重新编号。40 与 60 条里混了别的应用的发现，内容上说不通，只用来看排不排得开。
+- 发现数：`synth-findings-5`、`-20`、`-40`、`-60`。以 `apk-level` 为底，发现取自 `apk-level`、`apk-level-m4`、`apk-cicada-timeout`、`ipa-ish`、`macho-jq` 按标签去重后的前 N 条，重新编号。40 与 60 条里混了别的应用的发现，内容上说不通，只用来看排不排得开。
 - 进行中的状态：`synth-queued`（第 3 位）、`synth-queued-next`（第 1 位）、`synth-running`（6 条）、`synth-running-empty`（还没有发现）。
 - 提前收尾：`synth-budget-run`、`synth-budget-daily`、`synth-step-limit`、`synth-token-limit`；超时用真实的 `apk-cicada-timeout`。
 - 没有结果：`synth-failed-internal`、`-key`、`-expired`、`-too-large`、`-unsafe`、`-inner-kind`。`error` 的文字逐字取自 `server/internal/worker` 与 `server/internal/dshrun`，后端改了文案这里要跟着改。

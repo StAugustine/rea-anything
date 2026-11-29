@@ -104,6 +104,7 @@ export function synthesize(read: Read): Record<string, Json> {
 
   const variants: Record<string, Json> = {
     "synth-findings-5": withFindings(5),
+    "synth-findings-20": withFindings(20),
     "synth-findings-40": withFindings(40),
     "synth-findings-60": withFindings(60),
     "synth-queued": waiting(3, 240),

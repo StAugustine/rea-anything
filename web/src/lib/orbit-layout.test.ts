@@ -60,7 +60,7 @@ describe("orbit layout", () => {
     }
   });
 
-  it.each([5, 19, 40, 60])("places %i nodes", (count) => {
+  it.each([5, 19, 20, 40, 60])("places %i nodes", (count) => {
     const items = count === 19 ? itemsOf("apk-level") : itemsOf(`synth-findings-${count}`);
     expect(items).toHaveLength(count);
     for (const labels of [false, true]) {
