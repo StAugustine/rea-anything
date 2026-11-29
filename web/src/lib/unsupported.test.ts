@@ -8,14 +8,15 @@ afterEach(() => {
 
 describe("unsupportedText", () => {
   it("names a recognized type and what is accepted", () => {
-    expect(unsupportedText("pe", ["apk"])).toBe("这是Windows 可执行文件（EXE / DLL），认出来了，但目前还不能分析。目前支持：Android 安装包（APK）。");
+    expect(unsupportedText("pe")).toBe("这是Windows 可执行文件（EXE / DLL），目前还不能分析。可以换一种格式上传。");
   });
 
   it("tells the uploader what to bring instead of an app bundle", () => {
-    const text = unsupportedText("aab", ["apk", "xapk"]);
+    const text = unsupportedText("aab");
     expect(text).toContain("Android App Bundle（AAB）");
     expect(text).toContain("请上传由它生成的 APK");
-    expect(text).toContain("目前支持：Android 安装包（APK）、Android 拆分包（XAPK）。");
+    expect(text).not.toContain("目前支持");
+    expect(text.split("。").filter(Boolean)).toHaveLength(2);
   });
 
   it("tells the uploader when the server has no room, without blaming the file", () => {
@@ -33,7 +34,7 @@ describe("unsupportedText", () => {
   });
 
   it("says so when the type is unknown", () => {
-    expect(unsupportedText(undefined, ["apk", "elf"])).toBe("认不出这是什么文件。目前支持：Android 安装包（APK）、Linux 可执行文件（ELF）。");
+    expect(unsupportedText(undefined)).toBe("认不出这是什么文件。这里分析的是编译好的程序与安装包。");
   });
 
   it("falls back to the raw kind for a type the page does not know yet", () => {
@@ -47,6 +48,6 @@ describe("upload rejection", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(body, { status: 415 })));
     const failure = await uploadFile(new File(["MZ"], "setup.exe"), "").catch((error: unknown) => error);
     expect(uploadErrorText(failure)).toContain("Windows 可执行文件");
-    expect(uploadErrorText(failure)).toContain("目前支持：Android 安装包（APK）。");
+    expect(uploadErrorText(failure)).not.toContain("目前支持");
   });
 });

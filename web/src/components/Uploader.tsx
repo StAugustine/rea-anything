@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
-import { defaultMaxUploadBytes, fetchIntake, isReleaseLink, linkErrorText, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
+import { defaultMaxUploadBytes, fetchIntake, isFormatRefusal, isReleaseLink, linkErrorText, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
 import { acceptedText, formatBytes } from "@/lib/format";
 import styles from "@/app/home.module.css";
 import { siteStyles } from "./Site";
@@ -30,6 +30,7 @@ export function Uploader() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<number | undefined>(undefined);
   const [error, setError] = useState("");
+  const [refused, setRefused] = useState(false);
   const [earlier, setEarlier] = useState<{ jobId: string; again: () => void } | undefined>(undefined);
   const [intake, setIntake] = useState<Intake>();
   const depth = intake?.queued;
@@ -62,6 +63,7 @@ export function Uploader() {
     }
     setBusy(true);
     setError("");
+    setRefused(false);
     try {
       const result = await submitFile(file, mode === "own" ? modelKey.trim() : "", {
         rerun,
@@ -76,6 +78,7 @@ export function Uploader() {
       router.push(`/jobs/${result.jobId}`);
     } catch (failure) {
       setError(uploadErrorText(failure));
+      setRefused(isFormatRefusal(failure));
       setBusy(false);
       setSent(undefined);
     }
@@ -95,6 +98,7 @@ export function Uploader() {
     setBusy(true);
     setFetching(true);
     setError("");
+    setRefused(false);
     try {
       const result = await submitLink(link, mode === "own" ? modelKey.trim() : "", rerun);
       if (result.reused) {
@@ -106,6 +110,7 @@ export function Uploader() {
       router.push(`/jobs/${result.jobId}`);
     } catch (failure) {
       setError(linkErrorText(failure));
+      setRefused(isFormatRefusal(failure));
       setBusy(false);
       setFetching(false);
     }
@@ -204,6 +209,14 @@ export function Uploader() {
       {error ? (
         <p className={styles.error} role="alert">
           {error}
+          {refused ? (
+            <>
+              {" "}
+              <Link className={styles.tapLink} href="/formats">
+                看支持哪些格式
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       {earlier ? (

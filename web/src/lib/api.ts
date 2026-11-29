@@ -285,13 +285,17 @@ export async function fetchIntake(): Promise<Intake> {
   };
 }
 
+export function isFormatRefusal(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 415;
+}
+
 export function uploadErrorText(error: unknown): string {
   if (!(error instanceof ApiError)) return "上传没有成功，请检查网络后再试。";
   switch (error.status) {
     case 413:
       return "文件太大了，超过了这里的大小上限。";
     case 415:
-      return unsupportedText(error.kind, error.supported);
+      return unsupportedText(error.kind);
     case 429:
       if (error.message.includes("already")) return "你已经有一个分析在排队或进行中，等它结束再传下一个。";
       if (error.message.includes("network")) return "这个网络上传得太频繁了，过一小时再试。";

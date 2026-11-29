@@ -51,11 +51,10 @@ const unsupportedAdvice: Record<string, string> = {
   aab: "AAB 是提交给应用商店的发布格式，里面不是可以直接安装的 APK；请上传由它生成的 APK，或者 XAPK、APKS 拆分包",
 };
 
-export function unsupportedText(kind: string | undefined, supported: readonly string[]): string {
-  const accepted = supported.length > 0 ? supported.map(kindName).join("、") : "Android 安装包（APK）";
-  if (!kind) return `认不出这是什么文件。目前支持：${accepted}。`;
+export function unsupportedText(kind: string | undefined): string {
+  if (!kind) return "认不出这是什么文件。这里分析的是编译好的程序与安装包。";
   const advice = unsupportedAdvice[kind];
-  return `这是${kindName(kind)}，认出来了，但目前还不能分析。${advice ? `${advice}。` : ""}目前支持：${accepted}。`;
+  return `这是${kindName(kind)}，目前还不能分析。${advice ? `${advice}。` : "可以换一种格式上传。"}`;
 }
 
 const platforms: Record<string, string> = {
