@@ -26,7 +26,7 @@ export function RetryJob({ jobId }: { jobId: string }) {
 
   return (
     <>
-      <button type="button" className={siteStyles.buttonAccent} style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => void retry()}>
+      <button type="button" className={siteStyles.buttonQuiet} style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => void retry()}>
         {busy ? "正在重新排队…" : "再试一次"}
       </button>
       <span className={styles.darkText}>重试会重新排队，并计入今天的次数。</span>

@@ -18,7 +18,7 @@ const replayStepMs = 700;
 const feedSize = 4;
 
 const filters: ReadonlyArray<{ id: Filter; label: string; dot: string }> = [
-  { id: "all", label: "全部", dot: "#D6D3CA" },
+  { id: "all", label: "全部", dot: colors.all },
   { id: "own", label: groupNames.own, dot: colors.ink },
   { id: "third", label: groupNames.third, dot: colors.third },
   { id: "perm", label: groupNames.perm, dot: colors.perm },
@@ -78,14 +78,14 @@ function narrationOf(live: LiveState, shownCount: number): string {
   return latest.summary;
 }
 
-function pillOf(live: LiveState, paused: boolean): { text: string; done: boolean; idle: boolean } {
+function pillOf(live: LiveState, paused: boolean): { text: string; done: boolean; tone: "wait" | "run" | "done" | "early" | "none" } {
   if (live.status === "queued") {
     const wait = waitText(live.waitSeconds);
-    return { text: `排队中 · 第 ${Math.max(live.queuePosition, 1)} 位${wait ? ` · ${wait}` : ""}`, done: false, idle: true };
+    return { text: `排队中 · 第 ${Math.max(live.queuePosition, 1)} 位${wait ? ` · ${wait}` : ""}`, done: false, tone: "wait" };
   }
-  if (live.status === "running") return { text: paused ? "已暂停跟随" : "正在读", done: false, idle: false };
-  if (live.status === "completed") return { text: "完成", done: true, idle: false };
-  return { text: "提前结束", done: true, idle: true };
+  if (live.status === "running") return { text: paused ? "已暂停跟随" : "正在读", done: false, tone: "run" };
+  if (live.status === "completed") return { text: "完成", done: true, tone: "done" };
+  return { text: "提前结束", done: true, tone: live.status === "failed" ? "none" : "early" };
 }
 
 export function LiveJob({ initial }: { initial: Job }) {
@@ -160,7 +160,7 @@ export function LiveJob({ initial }: { initial: Job }) {
           </span>
         </span>
         <span className={`${styles.pill} ${pill.done ? styles.pillDone : ""}`}>
-          <span className={`${styles.pillDot} ${pill.idle ? styles.pillDotIdle : ""}`} aria-hidden="true" />
+          <span className={styles.pillDot} style={{ background: `var(--state-${pill.tone})` }} aria-hidden="true" />
           {pill.text}
         </span>
       </Header>
@@ -241,11 +241,11 @@ export function LiveJob({ initial }: { initial: Job }) {
       <section aria-label="时间线" className={styles.timeline}>
         <button type="button" className={styles.play} onClick={toggle} aria-label={toggleLabel} disabled={total === 0}>
           {playing ? (
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F6F5F1" strokeWidth="2.4" strokeLinecap="round">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
               <path d="M8 5v14M16 5v14" />
             </svg>
           ) : (
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="#F6F5F1" stroke="none">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="none">
               <path d="M7 4.5v15l13-7.5z" />
             </svg>
           )}

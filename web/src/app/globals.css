@@ -1,19 +1,53 @@
 :root {
-  --paper: #f6f5f1;
-  --ink: #111111;
-  --ink-2: #2b2b29;
-  --ink-3: #4a4a48;
-  --muted: #6b6a66;
+  color-scheme: dark;
+  --bg: #070707;
+  --grid: rgba(255, 255, 255, 0.035);
+  --panel-1: #0a0a0a;
+  --panel-2: #0e0e0d;
+  --panel-3: #111110;
+  --raised-1: #161615;
+  --raised-2: #1c1c1b;
+  --raised-3: #232322;
+  --border-1: #1f1f1e;
+  --border-2: #262624;
+  --border-3: #2e2e2c;
+  --border-4: #333331;
+  --text: #f2f2f0;
+  --text-bright: #ffffff;
+  --text-2: #d8d8d4;
+  --text-3: #b4b4b0;
+  --text-note: #9a9a96;
+  --text-faint: #6e6e6a;
+  --text-off: #4a4a47;
   --accent: #ff5b1f;
-  --warn: #b83a0e;
-  --warn-deep: #8a2a08;
-  --neutral: #8e8c85;
-  --card: #ffffff;
-  --card-border: #e6e4dc;
-  --node-border: #e2e0d8;
-  --line: #bebcb4;
-  --segment: #eceae3;
-  --notice: #fdebdd;
+  --accent-hover: #ff7a45;
+  --accent-line: #6a2c12;
+  --accent-line-strong: #a8401a;
+  --accent-wash: rgba(255, 91, 31, 0.08);
+  --group-own: #f2f2f0;
+  --group-out: #ff5b1f;
+  --group-perm: #8e8c85;
+  --state-wait: #9a9a96;
+  --state-run: #ff5b1f;
+  --state-done: #3dd68c;
+  --state-early: #f5b83d;
+  --state-none: #f2594b;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --paper: var(--bg);
+  --ink: var(--text);
+  --ink-2: var(--text-2);
+  --ink-3: var(--text-3);
+  --muted: var(--text-note);
+  --warn: var(--state-early);
+  --warn-deep: var(--state-early);
+  --danger: var(--state-none);
+  --neutral: var(--group-perm);
+  --card: var(--panel-2);
+  --card-border: var(--border-2);
+  --node-border: var(--border-3);
+  --line: var(--text-off);
+  --segment: var(--raised-1);
+  --notice: rgba(245, 184, 61, 0.12);
   --font-sans: var(--font-inter), var(--font-noto), "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", Menlo, monospace;
 }
@@ -27,6 +61,8 @@ html {
 }
 
 body {
+  position: relative;
+  min-height: 100vh;
   margin: 0;
   background: var(--paper);
   color: var(--ink);
@@ -34,12 +70,22 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 96px 96px;
+}
+
 a {
-  color: var(--warn);
+  color: var(--text);
 }
 
 a:hover {
-  color: var(--warn-deep);
+  color: var(--text-bright);
 }
 
 button {
@@ -47,8 +93,8 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

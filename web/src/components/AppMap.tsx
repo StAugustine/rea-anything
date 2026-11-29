@@ -87,7 +87,7 @@ export function AppMap({ nodes, initial, name, phase, ahead, height, label, onSe
         </div>
       ) : null}
       {phase === "running" ? <span className={styles.ring} aria-hidden="true" /> : null}
-      <div className={styles.core} data-map-center="" style={{ opacity: phase === "queue" ? 0.35 : 1 }}>
+      <div className={phase === "queue" ? `${styles.core} ${styles.coreQueued}` : styles.core} data-map-center="">
         <span className={styles.coreInitial}>{initial}</span>
         <span className={styles.coreName}>{name}</span>
       </div>

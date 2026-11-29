@@ -83,12 +83,13 @@ const minY = 9;
 const maxY = 91;
 
 export const colors = {
-  ink: "#111111",
+  ink: "#F2F2F0",
   third: "#FF5B1F",
   perm: "#8E8C85",
-  warn: "#B83A0E",
-  line: "#BEBCB4",
-  idle: "#E2E0D8",
+  warn: "#F5B83D",
+  line: "#4A4A47",
+  idle: "#2E2E2C",
+  all: "#9A9A96",
 } as const;
 
 export function groupOfCategory(category: Category): Group {

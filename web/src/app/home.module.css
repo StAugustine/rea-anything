@@ -52,7 +52,7 @@
 }
 
 .drop {
-  border: 1.5px dashed #cfccc2;
+  border: 1.5px dashed var(--border-4);
   border-radius: 24px;
   background: var(--card);
   padding: 24px;
@@ -66,7 +66,7 @@
 .drop:hover,
 .dropOver {
   border-color: var(--accent);
-  background: #fff8f4;
+  background: var(--accent-wash);
 }
 
 .dropText {
@@ -264,7 +264,7 @@
 .card:hover {
   color: var(--ink);
   transform: translateY(-4px);
-  box-shadow: 0 14px 32px rgba(17, 17, 17, 0.08);
+  box-shadow: 0 14px 32px var(--shadow);
 }
 
 .cardBody {
@@ -376,7 +376,7 @@
   padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--panel-2);
   color: var(--ink);
   font: inherit;
 }

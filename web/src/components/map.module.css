@@ -35,7 +35,6 @@
 .regionThird {
   right: 24px;
   top: 20px;
-  color: #c2410c;
 }
 
 .regionPerm {
@@ -61,6 +60,16 @@
   gap: 2px;
   transition: opacity 0.5s;
   z-index: 1;
+}
+
+.coreQueued {
+  background: transparent;
+  border: 1.5px dashed var(--border-4);
+  color: var(--text-note);
+}
+
+.coreQueued .coreName {
+  color: var(--text-note);
 }
 
 .coreInitial {
@@ -106,7 +115,7 @@
   width: 260px;
   height: 260px;
   border-radius: 50%;
-  border: 1px dashed #d6d3ca;
+  border: 1px dashed var(--border-4);
   animation: orbit 6s linear infinite;
 }
 
@@ -148,7 +157,7 @@
 }
 
 .node:hover {
-  box-shadow: 0 8px 22px rgba(17, 17, 17, 0.12);
+  box-shadow: 0 8px 22px var(--shadow);
   z-index: 3;
 }
 
@@ -228,8 +237,8 @@
   position: relative;
   display: block;
   height: 160px;
-  background: #fbfaf7;
-  border-bottom: 1px solid #eeece5;
+  background: var(--panel-1);
+  border-bottom: 1px solid var(--border-1);
 }
 
 .miniDot {

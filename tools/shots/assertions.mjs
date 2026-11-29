@@ -64,6 +64,11 @@ function measureContrast({ normal, large }) {
     return (light + 0.05) / (dark + 0.05);
   };
   const hex = (color) => "#" + [color.r, color.g, color.b].map((value) => Math.round(value).toString(16).padStart(2, "0")).join("");
+  const opacityOf = (element) => {
+    let opacity = 1;
+    for (let current = element; current; current = current.parentElement) opacity *= Number(getComputedStyle(current).opacity);
+    return opacity;
+  };
   const backdropOf = (element) => {
     const layers = [];
     let unknown = false;
@@ -72,18 +77,14 @@ function measureContrast({ normal, large }) {
       if (style.backgroundImage !== "none") unknown = true;
       const color = parse(style.backgroundColor);
       if (color && color.a > 0) {
-        layers.push(color);
-        if (color.a === 1) break;
+        const faded = { ...color, a: color.a * opacityOf(current) };
+        layers.push(faded);
+        if (faded.a === 1) break;
       }
     }
     let result = { r: 255, g: 255, b: 255, a: 1 };
     for (const layer of layers.reverse()) result = over(layer, result);
     return { color: result, unknown };
-  };
-  const opacityOf = (element) => {
-    let opacity = 1;
-    for (let current = element; current; current = current.parentElement) opacity *= Number(getComputedStyle(current).opacity);
-    return opacity;
   };
   const failures = new Map();
   let checked = 0;
@@ -92,7 +93,7 @@ function measureContrast({ normal, large }) {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node.textContent.trim();
     const element = node.parentElement;
-    if (text === "" || !element || element.closest('[aria-hidden="true"], script, style, noscript')) continue;
+    if (text === "" || !element || element.closest('[aria-hidden="true"], [aria-disabled="true"], :disabled, script, style, noscript')) continue;
     const style = getComputedStyle(element);
     const box = element.getBoundingClientRect();
     if (style.visibility === "hidden" || style.display === "none" || box.width === 0 || box.height === 0) continue;

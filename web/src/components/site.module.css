@@ -97,7 +97,8 @@
 
 .segment[aria-pressed="true"],
 .segment[aria-selected="true"] {
-  background: var(--card);
+  background: var(--text);
+  color: var(--bg);
 }
 
 .segmentDark[aria-selected="true"] {
@@ -109,6 +110,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border-4);
 }
 
 .buttonDark,
@@ -132,21 +134,24 @@
 }
 
 .buttonDark:hover {
+  background: var(--text-bright);
   color: var(--paper);
 }
 
 .buttonAccent {
-  background: var(--accent);
-  color: var(--ink);
+  background: var(--text);
+  color: var(--bg);
 }
 
 .buttonAccent:hover {
-  color: var(--ink);
+  background: var(--text-bright);
+  color: var(--bg);
 }
 
 .buttonDark:disabled,
 .buttonAccent:disabled {
-  opacity: 0.5;
+  background: var(--raised-1);
+  color: var(--text-off);
   cursor: default;
 }
 
@@ -191,9 +196,9 @@
 }
 
 .buttonDanger {
-  background: var(--warn);
-  border: 1px solid var(--warn);
-  color: #ffffff;
+  background: var(--danger);
+  border: 1px solid var(--danger);
+  color: var(--bg);
 }
 
 .buttonQuiet:disabled,

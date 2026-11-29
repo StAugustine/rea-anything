@@ -54,10 +54,6 @@
   background: var(--accent);
 }
 
-.pillDotIdle {
-  background: var(--line);
-}
-
 .bar {
   max-width: 1320px;
   margin: 0 auto;
@@ -113,9 +109,9 @@
 }
 
 .cardDark {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
+  background: var(--raised-2);
+  color: var(--text);
+  border-color: var(--border-4);
 }
 
 @keyframes rise {
@@ -143,7 +139,7 @@
 }
 
 .cardDark .kind {
-  color: var(--line);
+  color: var(--text-note);
 }
 
 .close {
@@ -151,7 +147,7 @@
   height: 44px;
   border-radius: 50%;
   border: 0;
-  background: #f1efe9;
+  background: var(--raised-1);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -180,7 +176,7 @@
 }
 
 .cardDark .detailBody {
-  color: var(--node-border);
+  color: var(--text-2);
 }
 
 .evidenceList {
@@ -207,8 +203,8 @@
 }
 
 .cardDark .evidence {
-  background: var(--ink-2);
-  color: var(--paper);
+  background: var(--raised-3);
+  color: var(--text);
 }
 
 .evidenceDetail {
@@ -219,7 +215,7 @@
 }
 
 .cardDark .evidenceDetail {
-  color: var(--line);
+  color: var(--text-note);
 }
 
 .confidence {
@@ -285,7 +281,7 @@
 .darkText {
   font-size: 16px;
   line-height: 1.6;
-  color: #d6d3ca;
+  color: var(--text-2);
 }
 
 .darkStrong {
@@ -310,6 +306,7 @@
   border-radius: 50%;
   border: 0;
   background: var(--ink);
+  color: var(--paper);
   cursor: pointer;
   display: flex;
   align-items: center;
