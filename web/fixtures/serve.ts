@@ -110,6 +110,17 @@ function isTerminal(job: Json): boolean {
   return job["status"] !== "queued" && job["status"] !== "running";
 }
 
+const scripted: Record<string, { activity: Json; startedSecondsAgo: number }> = {
+  "synth-running": { activity: { tool: "procedure_pseudo_code", symbol: "getRequiredSensors", in_flight: true, calls: 7 }, startedSecondsAgo: 70 },
+  "synth-indexing": { activity: { tool: "open_binary", in_flight: true, calls: 0 }, startedSecondsAgo: 250 },
+};
+
+function liveActivity(job: Json): Json | undefined {
+  if (job["status"] !== "running") return undefined;
+  const steps = Number(job["steps"]);
+  return steps === 0 ? { tool: "open_binary", in_flight: true, calls: 0 } : { tool: "procedure_pseudo_code", in_flight: true, calls: steps };
+}
+
 const liveExpected = { low: 90, high: 180, measured: false };
 
 function liveFrames(source: Json, id: string): Json[] {
@@ -172,9 +183,26 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     return Math.min(frames.length - 1, Math.floor((Date.now() - liveStartedAt) / stepMs));
   };
 
+  const scriptOf = new Map<string, { activity: Json; startedSecondsAgo: number }>();
+  for (const [name, script] of Object.entries(scripted)) {
+    scriptOf.set(name, script);
+    const job = jobs.get(name);
+    if (job !== undefined) scriptOf.set(String(job["id"]), script);
+  }
+
   const lookup = (key: string): Json | undefined => {
     if (key === liveName || key === liveId) return frames[liveFrameIndex()];
-    return byId.get(key);
+    const job = byId.get(key);
+    const script = scriptOf.get(key);
+    if (job === undefined || script === undefined) return job;
+    const startedAt = Math.floor(Date.now() / 1000) * 1000 - script.startedSecondsAgo * 1000;
+    const findings = findingsOf(job);
+    const spacing = (script.startedSecondsAgo * 1000) / (findings.length + 1);
+    return {
+      ...job,
+      started_at: new Date(startedAt).toISOString(),
+      findings: findings.map((finding, index) => ({ ...finding, time: new Date(startedAt + Math.round((index + 1) * spacing)).toISOString() })),
+    };
   };
 
   const visible = (request: IncomingMessage, key: string): Json | undefined => {
@@ -221,6 +249,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     const resumed = Number.parseInt(String(request.headers["last-event-id"] ?? ""), 10);
     let lastSeq = Number.isFinite(resumed) && resumed > 0 ? resumed : 0;
     let previous = "";
+    let doing = "";
     const live = key === liveName || key === liveId;
     if (live && liveStartedAt === undefined) liveStartedAt = Date.now();
 
@@ -232,6 +261,12 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
       if (encoded !== previous) {
         writeEvent(response, "status", "", status);
         previous = encoded;
+      }
+      const activity = live ? liveActivity(job) : scriptOf.get(key)?.activity;
+      const encodedActivity = activity === undefined ? "" : JSON.stringify(activity);
+      if (encodedActivity !== "" && encodedActivity !== doing) {
+        writeEvent(response, "activity", "", activity);
+        doing = encodedActivity;
       }
       for (const finding of findingsOf(job)) {
         const seq = Number(finding["seq"]);

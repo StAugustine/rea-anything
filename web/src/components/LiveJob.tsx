@@ -8,6 +8,8 @@ import { applyLive, initialLive, parseEvent, type LiveEvent, type LiveState } fr
 import { otherOriginId } from "@/lib/evidence-layout";
 import { originId } from "@/lib/origin-names";
 import { clockText, eyebrowText, filterOptions, headlineOf, matchesView, readingText, spendText, statusName, toneOf, type ViewFilter } from "@/lib/progress";
+import { rangeText } from "@/lib/queue-view";
+import { elapsedSeconds, isFirstLoad, quietText, remaining, stages, tabTitle } from "@/lib/stage";
 import { shortHash } from "@/lib/queue-view";
 import { stateCard } from "@/lib/state-card";
 import { isTerminal, type Finding, type Job } from "@/lib/types";
@@ -16,6 +18,7 @@ import { FindingsView } from "./FindingsView";
 import { FindingInspector, OriginInspector } from "./Inspector";
 import { QueuedJob } from "./QueuedJob";
 import { Logo, WorkspaceMenu } from "./Site";
+import { NotifyToggle, useArmed, useNotices } from "./NotifyToggle";
 import { StateCard } from "./StateCard";
 import styles from "./workbench.module.css";
 
@@ -92,6 +95,22 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const stage = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
   const [now, setNow] = useState<number>();
+  const [armed, setArmed] = useArmed(job.id);
+  const [quietAt, setQuietAt] = useState<number>();
+  const titleName = job.upload.filename ?? job.overview?.app_name ?? "应用";
+  useNotices(armed, live.status, titleName);
+  const title = tabTitle(live.status, live.queuePosition, live.findings.length, titleName);
+  const titleBefore = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    titleBefore.current ??= document.title;
+    document.title = title;
+  }, [title]);
+  useEffect(
+    () => () => {
+      if (titleBefore.current !== undefined) document.title = titleBefore.current;
+    },
+    [],
+  );
 
   const finished = isTerminal(live.status);
   useEffect(() => {
@@ -140,7 +159,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     return () => document.removeEventListener("keydown", onKey);
   }, [selection]);
 
-  if (live.status === "queued") return <QueuedJob job={job} live={live} />;
+  if (live.status === "queued") return <QueuedJob job={job} live={live} armed={armed} onArm={setArmed} />;
 
   const total = live.findings.length;
   const name = job.overview?.app_name ?? job.upload.filename ?? "应用";
@@ -154,6 +173,8 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const reading = readingText(live.status, live.activity, live.findings.at(-1));
   const lastAt = Date.parse(live.findings.at(-1)?.time ?? job.started_at ?? "");
   const quietSeconds = now === undefined || Number.isNaN(lastAt) ? 0 : Math.max(0, Math.floor((now - lastAt) / 1000));
+  const stageNow = live.status === "running" ? live.stage : -1;
+  const left = finished ? undefined : remaining(live.expected, elapsedSeconds(job.started_at, now));
   const card = stateCard({
     status: live.status,
     error: job.error,
@@ -166,6 +187,8 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     mine: job.mine,
     visibility: job.visibility,
   });
+  if (card.key === "indexing" && quietAt !== total) setQuietAt(total);
+  const showIndexing = card.key === "indexing" || (card.key === "reading" && quietAt === total);
 
   async function copyLink() {
     try {
@@ -259,11 +282,40 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
               <span className={styles.note} role="status">
                 {copied === "done" ? "已复制" : copied === "failed" ? "没能复制，请手动复制地址栏里的链接" : ""}
               </span>
+              <NotifyToggle armed={armed} onChange={setArmed} label="跑完提醒我" />
             </section>
           )}
         </nav>
 
         <main className={styles.main} ref={stage} tabIndex={-1}>
+          {showIndexing ? (
+            <section className={styles.indexing} aria-label="在建索引">
+              <span className={styles.eyebrowMono}>在建索引</span>
+              <h2 className={styles.indexingTitle}>沙箱在跑，不是卡住了。</h2>
+              <p className={styles.indexingText}>
+                {isFirstLoad(live.activity)
+                  ? `${reading}。这是第一次载入代码，通常是整个分析里最久的一步；做的时候地图不长新节点。`
+                  : `${reading}。${quietText(quietSeconds)}没有新发现了，分析还在继续。`}
+              </p>
+              {live.expected && left && left.text !== "" ? (
+                <div className={styles.indexingMeter}>
+                  <span className={styles.indexingTrack} aria-hidden="true">
+                    <span className={`${styles.indexingFill} ${left.overdue ? styles.indexingOver : ""}`} style={{ width: `${Math.round(left.share * 100)}%` }} />
+                  </span>
+                  <span className={styles.indexingFacts}>
+                    {elapsed ? (
+                      <span className={styles.clock} data-live-clock="">
+                        已用 {elapsed}
+                      </span>
+                    ) : null}
+                    <span>同类文件{live.expected.measured ? "最近通常" : "一般"}要 {rangeText(live.expected.low, live.expected.high)}</span>
+                    <span data-live-clock="">{left.text}</span>
+                  </span>
+                </div>
+              ) : null}
+              <p className={styles.indexingNote}>如果到了时间上限，分析会停下，已经找到的发现都保留。{total > 0 ? "已经拿到的发现在下面。" : ""}</p>
+            </section>
+          ) : null}
           <div className={styles.mainHead}>
             <div className={styles.narrate}>
               <span className={styles.eyebrowMono}>{eyebrowText(live.status, total, live.findings.at(-1))}</span>
@@ -314,6 +366,11 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           ) : (
             <>
               <StateCard card={card} jobId={job.id} mine={job.mine} />
+              {finished ? null : (
+                <div className={styles.narrowOnly}>
+                  <NotifyToggle armed={armed} onChange={setArmed} label="跑完提醒我" />
+                </div>
+              )}
               {finished && total === 0 ? null : (
               <section className={styles.feed}>
                 <span className={styles.eyebrow}>{finished ? "最后几条发现" : "刚刚发现"}</span>
@@ -346,6 +403,15 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           <span className={`${styles.stateDot} ${styles[`dot_${tone}`]} ${finished ? "" : styles.live}`} aria-hidden="true" />
           {statusName(live.status)}
         </span>
+        {stageNow >= 0 && !finished ? (
+          <ol className={styles.phases} aria-label="阶段">
+            {stages.map((stageName, index) => (
+              <li key={stageName} className={`${styles.phase} ${index < stageNow ? styles.phaseDone : ""} ${index === stageNow ? styles.phaseNow : ""}`} aria-current={index === stageNow ? "step" : undefined}>
+                {stageName}
+              </li>
+            ))}
+          </ol>
+        ) : null}
         <span className={styles.barRule} aria-hidden="true" />
         <span className={styles.barReading}>{reading}</span>
         <span className={styles.barFacts}>
@@ -354,6 +420,11 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           {elapsed ? (
             <span className={styles.clock} data-live-clock={finished ? undefined : ""}>
               用时 {elapsed}
+            </span>
+          ) : null}
+          {left && left.text !== "" ? (
+            <span className={styles.barLeft} data-live-clock="">
+              {left.text}
             </span>
           ) : null}
           <span>花费 {spendText(live.spentUsd)}</span>

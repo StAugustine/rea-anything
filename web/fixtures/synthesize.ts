@@ -119,6 +119,7 @@ export function synthesize(read: Read): Record<string, Json> {
     "synth-queued-next": waiting(1, 60, [{ kind: "apk", low: 30, high: 90, running: true, overdue: false }]),
     "synth-running": running(6),
     "synth-running-empty": running(0),
+    "synth-indexing": { ...running(2), expected: { low: 180, high: 600, measured: true } },
     "synth-budget-run": stopped("budget_exceeded", "run budget exceeded", 14),
     "synth-budget-daily": {
       ...unstarted,

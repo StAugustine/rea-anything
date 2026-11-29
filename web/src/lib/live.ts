@@ -1,4 +1,5 @@
 import { groupOfCategory, type Group } from "./map";
+import { laterStage } from "./stage";
 import type { ActivityEvent, AheadTask, ExpectedRange, Finding, Job, JobStatus, StatusEvent } from "./types";
 
 export interface LiveState {
@@ -7,6 +8,7 @@ export interface LiveState {
   waitSeconds: number;
   expected: ExpectedRange | undefined;
   ahead: AheadTask[];
+  stage: number;
   steps: number;
   spentUsd: number;
   activity: ActivityEvent | undefined;
@@ -25,6 +27,7 @@ export function initialLive(job: Job): LiveState {
     waitSeconds: job.wait_seconds ?? 0,
     expected: expectedOf(job.expected),
     ahead: aheadOf(job.ahead),
+    stage: 0,
     steps: job.steps,
     spentUsd: job.spent_usd,
     activity: undefined,
@@ -75,7 +78,7 @@ export function applyLive(state: LiveState, event: LiveEvent): LiveState {
       activity: running ? state.activity : undefined,
     };
   }
-  if (event.kind === "activity") return state.status === "running" ? { ...state, activity: event.data } : state;
+  if (event.kind === "activity") return state.status === "running" ? { ...state, activity: event.data, stage: laterStage(state.stage, event.data) } : state;
   if (state.findings.some((item) => item.seq === event.data.seq)) return state;
   const findings = [...state.findings, event.data].sort((a, b) => a.seq - b.seq);
   return { ...state, findings };

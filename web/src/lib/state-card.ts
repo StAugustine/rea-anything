@@ -1,4 +1,5 @@
 import { limitationName, waitText } from "./format";
+import { isFirstLoad, isIndexing } from "./stage";
 import { checkName } from "./origin-names";
 import type { Tone } from "./progress";
 import type { ActivityEvent, JobStatus, Limitation } from "./types";
@@ -59,7 +60,6 @@ export interface CardInput {
   live?: boolean | undefined;
 }
 
-const indexingAfterSeconds = 45;
 const midRunErrors = ["the analysis sandbox failed", "the analysis stopped because of an internal error", "the worker was stopped during the analysis", "worker restarted while the job was running"];
 
 function refusal(error: string): { key: CardKey; title: string; body: string; actions: CardAction[] } | undefined {
@@ -88,8 +88,9 @@ function running(input: CardInput): StateCard {
     return { key: "starting", tone: "run", label: "启动沙箱", title: "正在准备一个只属于这次分析的沙箱。", body: "断网，只放行模型接口；跑完即销毁。", actions: ["copy"] };
   }
   const quiet = input.quietSeconds ?? 0;
-  if (activity?.in_flight === true && (input.findings === 0 || quiet >= indexingAfterSeconds)) {
-    return { key: "indexing", tone: "run", label: "在建索引", title: "沙箱在跑，不是卡住了。", body: `正在做一步比较久的检查（${checkName(activity.tool)}）。这一步地图不长新节点；做完之后发现会接着出现。`, actions: ["copy"] };
+  if (isIndexing(activity, quiet)) {
+    const title = isFirstLoad(activity) ? "正在第一次载入代码，地图暂时不长新节点。" : "有一阵没有新发现了，沙箱还在跑。";
+    return { key: "indexing", tone: "run", label: "在建索引", title, body: "分析在服务器上跑，可以先关掉页面，回来再看。", actions: ["copy"] };
   }
   const what = activity && activity.tool !== "emit_finding" && activity.tool !== "other" ? `正在读：${checkName(activity.tool)}${activity.symbol ? ` · ${activity.symbol}` : ""}。` : "正在读这个应用。";
   return { key: "reading", tone: "run", label: "分析中", title: what, body: "新发现会实时出现在地图上，点开就能看证据。", actions: ["copy"] };

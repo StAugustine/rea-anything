@@ -9,12 +9,13 @@ import { aheadRows, deletionText, dotSize, flowSteps, keySourceText, orbitTurns,
 import type { Job } from "@/lib/types";
 import { deleteErrorText } from "./DeleteJob";
 import styles from "./queue.module.css";
+import { NotifyToggle } from "./NotifyToggle";
 import { Logo, WorkspaceMenu } from "./Site";
 
 const tickMs = 20_000;
 const mostDots = 8;
 
-export function QueuedJob({ job, live }: { job: Job; live: LiveState }) {
+export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveState; armed: boolean; onArm: (next: boolean) => void }) {
   const router = useRouter();
   const [now, setNow] = useState<number>();
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
@@ -182,6 +183,7 @@ export function QueuedJob({ job, live }: { job: Job; live: LiveState }) {
                 {copied === "done" ? "已复制" : copied === "failed" ? "没能复制，请手动复制地址栏里的链接" : ""}
               </span>
             </div>
+            <NotifyToggle armed={armed} onChange={onArm} label="开始和跑完时提醒我" />
           </section>
 
           <section className={`${styles.card} ${styles.cardPlain}`}>
