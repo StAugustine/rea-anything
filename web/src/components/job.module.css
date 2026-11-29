@@ -155,8 +155,12 @@
   flex: none;
 }
 
+.close {
+  color: var(--text-2);
+}
+
 .cardDark .close {
-  background: var(--ink-2);
+  background: var(--raised-3);
 }
 
 .detailTitle {

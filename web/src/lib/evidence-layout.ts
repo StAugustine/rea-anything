@@ -40,6 +40,7 @@ export interface PlacedOrigin {
 export interface PlacedLink {
   seq: number;
   origin: string;
+  trio: Trio;
   path: string;
 }
 
@@ -60,6 +61,7 @@ export interface EvidenceLayout {
 
 export interface EvidenceOptions {
   settled?: boolean;
+  width?: number;
   measure?: (text: string, fontSize: number) => number;
 }
 
@@ -67,23 +69,30 @@ export const otherOriginId = "other:其他";
 export const maxOrigins = 12;
 const otherSlot = -1;
 
-const designWidth = 1200;
+export const minDesignWidth = 1000;
+export const maxDesignWidth = 1400;
+const defaultWidth = 1200;
 const designHeight = 800;
 const centerSize = 108;
 const rowHeight = 28;
 const labelHeight = 26;
 const labelFont = 12.5;
-const labelPadding = 18;
+const labelPadding = 28;
 const edgePadding = 20;
 const verticalPadding = 22;
 const dotGap = 12;
-const arcWidth = 318;
+const arcBase = 198;
+const arcPerWidth = 0.1;
 const arcHeight = 470;
 const arcMinimum = 188;
-const originRadiusX = 176;
+const originInsideArc = 142;
 const originRadiusY = 150;
 const originFont = 11;
-const originPadding = 24;
+const originPadding = 50;
+const centerMargin = 10;
+const curveSamples = 40;
+const detourStep = 30;
+const detourLimit = 600;
 const originHeight = 30;
 const originMaxWidth = 132;
 const originInset = 12;
@@ -93,6 +102,7 @@ const sideways = 0.2;
 const crossSidePenalty = 1000;
 const growthPenalty = 100_000;
 const pull = 0.55;
+const safetyFactor = 1.05;
 const anchorSpread = 0.65;
 
 const anchors: Record<Category, { side: -1 | 1; at: number }> = {
@@ -124,16 +134,25 @@ export function estimateWidth(text: string, fontSize: number): number {
     else if (character === " " || character === "." || character === "i" || character === "l" || character === ":" || character === ",") units += 0.34;
     else units += 0.6;
   }
-  return units * fontSize;
+  return units * fontSize * safetyFactor;
 }
 
 function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function arcX(y: number): number {
+export function designWidthFor(available: number): number {
+  if (!Number.isFinite(available) || available <= 0) return defaultWidth;
+  return Math.round(Math.min(maxDesignWidth, Math.max(minDesignWidth, available)));
+}
+
+function arcWidthOf(width: number): number {
+  return arcBase + arcPerWidth * width;
+}
+
+function arcX(y: number, width: number): number {
   const ratio = Math.min(1, Math.abs(y) / arcHeight);
-  return Math.max(arcMinimum, arcWidth * Math.sqrt(1 - ratio * ratio));
+  return Math.max(arcMinimum, arcWidthOf(width) * Math.sqrt(1 - ratio * ratio));
 }
 
 function rowsAvailable(): number {
@@ -202,6 +221,35 @@ function chooseRows(taken: Set<string>, category: Category, rowsNeeded: number, 
   return best ?? { side: anchor.side, row: 0, rows: rowsNeeded };
 }
 
+function entersCenter(x0: number, y0: number, controlX: number, controlY: number, x1: number, y1: number): boolean {
+  const reach = centerSize / 2 + centerMargin;
+  for (let step = 1; step < curveSamples; step += 1) {
+    const t = step / curveSamples;
+    const x = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * controlX + t ** 2 * x1;
+    const y = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * controlY + t ** 2 * y1;
+    if (Math.abs(x) < reach && Math.abs(y) < reach) return true;
+  }
+  return false;
+}
+
+function routeAround(x0: number, y0: number, x1: number, y1: number): { x: number; y: number } {
+  const middleX = (x0 + x1) / 2;
+  const middleY = (y0 + y1) / 2;
+  const pulled = { x: middleX * pull, y: middleY * pull };
+  if (!entersCenter(x0, y0, pulled.x, pulled.y, x1, y1)) return pulled;
+  const length = Math.hypot(x1 - x0, y1 - y0) || 1;
+  const normalX = -(y1 - y0) / length;
+  const normalY = (x1 - x0) / length;
+  const outward = middleX * normalX + middleY * normalY >= 0 ? 1 : -1;
+  for (let push = detourStep; push <= detourLimit; push += detourStep) {
+    for (const direction of [outward, -outward]) {
+      const candidate = { x: middleX + normalX * push * direction, y: middleY + normalY * push * direction };
+      if (!entersCenter(x0, y0, candidate.x, candidate.y, x1, y1)) return candidate;
+    }
+  }
+  return pulled;
+}
+
 interface OriginTally {
   id: string;
   kind: OriginKind;
@@ -213,6 +261,8 @@ interface OriginTally {
 
 export function layoutEvidence(findings: readonly Finding[], options: EvidenceOptions = {}): EvidenceLayout {
   const measure = options.measure ?? estimateWidth;
+  const designWidth = designWidthFor(options.width ?? defaultWidth);
+  const originRadiusX = arcWidthOf(designWidth) - originInsideArc;
   const limit = rowsAvailable();
   const taken = new Set<string>();
   const placed: PlacedFinding[] = [];
@@ -225,7 +275,7 @@ export function layoutEvidence(findings: readonly Finding[], options: EvidenceOp
     const textWidth = measure(finding.label, labelFont) + labelPadding;
     const widthAt = (plan: RowPlan): number => {
       const middle = (plan.row + (plan.rows - 1) / 2) * rowHeight;
-      return designWidth / 2 - edgePadding - arcX(middle) - dotGap;
+      return designWidth / 2 - edgePadding - arcX(middle, designWidth) - dotGap;
     };
     let plan = chooseRows(taken, finding.category, 1, limit);
     let lines = Math.max(1, Math.ceil(textWidth / widthAt(plan)));
@@ -236,7 +286,7 @@ export function layoutEvidence(findings: readonly Finding[], options: EvidenceOp
     }
     for (let offset = 0; offset < plan.rows; offset += 1) taken.add(`${plan.side}:${plan.row + offset}`);
     const y = (plan.row + (plan.rows - 1) / 2) * rowHeight;
-    const dotX = plan.side * arcX(y);
+    const dotX = plan.side * arcX(y, designWidth);
     const available = widthAt(plan);
     const width = Math.min(textWidth, available);
     const height = labelHeight + (plan.rows - 1) * rowHeight;
@@ -327,9 +377,8 @@ export function layoutEvidence(findings: readonly Finding[], options: EvidenceOp
     for (const id of targets) {
       const origin = originAt.get(id);
       if (!origin) continue;
-      const controlX = round(cx + ((x + origin.x) / 2 - cx) * pull);
-      const controlY = round(cy + ((y + origin.y) / 2 - cy) * pull);
-      links.push({ seq: finding.seq, origin: id, path: `M ${x} ${y} Q ${controlX} ${controlY} ${origin.x} ${origin.y}` });
+      const control = routeAround(x - cx, y - cy, origin.x - cx, origin.y - cy);
+      links.push({ seq: finding.seq, origin: id, trio: finding.trio, path: `M ${x} ${y} Q ${round(control.x + cx)} ${round(control.y + cy)} ${origin.x} ${origin.y}` });
     }
     const box = { x: round(finding.box.x + cx), y: round(finding.box.y + cy), width: round(finding.box.width), height: round(finding.box.height) };
     return { ...finding, x, y, box, origins: targets };

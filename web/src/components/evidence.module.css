@@ -1,0 +1,528 @@
+.frame {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.canvas {
+  --u: calc(100cqw / var(--w));
+  position: relative;
+  width: 100%;
+  border-radius: 28px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
+  overflow: hidden;
+}
+
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.spoke {
+  fill: none;
+  stroke: var(--border-3);
+  stroke-width: 1;
+}
+
+.spokeLit {
+  stroke: var(--accent-line-strong);
+}
+
+.link {
+  fill: none;
+  stroke: var(--border-4);
+  stroke-width: 1;
+}
+
+.linkOut {
+  stroke: var(--accent-line);
+}
+
+.linkLit {
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+}
+
+.linkOut.linkLit {
+  stroke: var(--accent);
+}
+
+.faint {
+  stroke-opacity: 0.25;
+}
+
+.queue {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: turn 24s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.queueRing {
+  fill: none;
+  stroke: var(--border-4);
+  stroke-dasharray: 4 6;
+}
+
+.queueDot {
+  fill: var(--text-off);
+}
+
+.pulse {
+  position: absolute;
+  width: calc(var(--u) * 150);
+  height: calc(var(--u) * 150);
+  margin: calc(var(--u) * -75) 0 0 calc(var(--u) * -75);
+  border-radius: 28%;
+  border: 1px solid var(--accent);
+  opacity: 0;
+  animation: pulse 2s ease-out infinite;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.7;
+  }
+
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
+
+.center {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 2);
+  border-radius: 26%;
+  background: var(--text);
+  color: var(--bg);
+  z-index: 2;
+}
+
+.centerQueued {
+  background: var(--panel-2);
+  border: 1.5px dashed var(--border-4);
+  color: var(--text-note);
+}
+
+.centerInitial {
+  font-size: calc(var(--u) * 28);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.centerName {
+  max-width: 86%;
+  font-size: calc(var(--u) * 11);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finding,
+.origin {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  z-index: 3;
+  transition: opacity 0.2s;
+}
+
+.finding {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 5);
+  text-align: left;
+}
+
+.findingLeft {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.dotBox {
+  flex: 0 0 calc(var(--u) * 14);
+  height: calc(var(--u) * 14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dot {
+  width: calc(var(--u) * 9);
+  height: calc(var(--u) * 9);
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  box-sizing: border-box;
+}
+
+.dot_own {
+  background: var(--group-own);
+  border-color: var(--group-own);
+}
+
+.dot_out {
+  background: var(--group-out);
+  border-color: var(--group-out);
+}
+
+.dot_perm {
+  background: var(--group-perm);
+  border-color: var(--group-perm);
+}
+
+.dotInferred {
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 12);
+  background: transparent;
+  border-style: dashed;
+}
+
+.dotNotable {
+  box-shadow: 0 0 0 calc(var(--u) * 2.5) var(--panel-2), 0 0 0 calc(var(--u) * 4) var(--state-early);
+}
+
+.findingLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 calc(var(--u) * 9);
+  border-radius: calc(var(--u) * 7);
+  border: 1px solid transparent;
+  font-size: calc(var(--u) * 12.5);
+  font-weight: 500;
+  line-height: calc(var(--u) * 26);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.finding:hover .findingLabel {
+  color: var(--text-bright);
+}
+
+.findingActive .findingLabel {
+  border-color: var(--text);
+  background: var(--raised-1);
+  color: var(--text-bright);
+  font-weight: 600;
+}
+
+.origin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 calc(var(--u) * 11);
+  border-radius: calc(var(--u) * 8);
+  border: 1px solid var(--border-3);
+  background: var(--panel-3);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: calc(var(--u) * 11);
+}
+
+.origin_check,
+.origin_other {
+  font-family: var(--font-sans);
+  border-style: dashed;
+}
+
+.origin:hover,
+.originActive {
+  border-color: var(--text);
+  background: var(--raised-2);
+  color: var(--text-bright);
+}
+
+.origin {
+  gap: calc(var(--u) * 7);
+}
+
+.originLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.originCount {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: calc(var(--u) * 10);
+  color: var(--text-note);
+}
+
+.lit .findingLabel,
+.lit.origin {
+  color: var(--text-bright);
+  font-weight: 600;
+}
+
+.quiet {
+  opacity: 0.55;
+}
+
+.quiet .dotBox {
+  opacity: 0.5;
+}
+
+.legend {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 12px;
+  color: var(--text-note);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legendDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--group-own);
+  box-sizing: border-box;
+}
+
+.legendDot.dotInferred {
+  width: 11px;
+  height: 11px;
+}
+
+.legendDot.dotNotable {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--state-early);
+}
+
+.legendChip {
+  width: 18px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid var(--text-faint);
+  background: var(--panel-3);
+}
+
+.legendChipCheck {
+  border-style: dashed;
+}
+
+.legendLine {
+  width: 18px;
+  height: 0;
+  border-top: 1px solid var(--text-faint);
+}
+
+.switch {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.narrow {
+  display: none;
+}
+
+@container (max-width: 859px) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: block;
+  }
+}
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
+}
+
+.tree .dot {
+  width: 9px;
+  height: 9px;
+}
+
+.treeEmpty {
+  margin: 0;
+  padding: 24px 16px;
+  border-radius: 20px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
+  color: var(--text-note);
+  font-size: 14px;
+}
+
+.treeGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.treeGroupName {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.treeClusterName {
+  margin: 0;
+  padding-left: 17px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--text-note);
+}
+
+.treeCount {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-note);
+}
+
+.treeCluster {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.treeRows {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 1px solid var(--border-2);
+  margin-left: 4px;
+}
+
+.treeRoot {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.treeRootName {
+  font-size: 17px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.treeItem {
+  display: flex;
+  flex-direction: column;
+}
+
+.treeRow {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.treeRow:hover,
+.treeRowActive {
+  background: var(--raised-1);
+  border-color: var(--border-4);
+  color: var(--text-bright);
+}
+
+.treeRowActive {
+  border-color: var(--text);
+}
+
+.treeLabel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.treeTag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px dashed var(--border-4);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-note);
+}
+
+.treeTagNotable {
+  border: 1px solid var(--state-early);
+  color: var(--state-early);
+}
+
+.treeSources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px 6px;
+}
+
+.treeSource {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-3);
+  background: var(--panel-3);
+  color: var(--text-note);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.treeSource:hover,
+.treeSourceActive {
+  border-color: var(--text);
+  color: var(--text-bright);
+}

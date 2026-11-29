@@ -6,11 +6,12 @@ import { ApiError, fetchJob, setVisibility } from "@/lib/api";
 import { exportFilename, toExport, toMarkdown } from "@/lib/export";
 import { formatBytes, formatDate, initialOf, limitedResultTitle, platformOf, reportLimitations, stoppedReason } from "@/lib/format";
 import { buildLenses, inLens, type LensId } from "@/lib/lenses";
-import { toMapNodes } from "@/lib/nodes";
 import type { Job, Visibility } from "@/lib/types";
-import { AppMap } from "./AppMap";
+import type { MapSelection } from "./EvidenceMap";
 import { DeleteJob } from "./DeleteJob";
 import { FindingDetail } from "./FindingDetail";
+import { FindingsView } from "./FindingsView";
+import { OriginDetail } from "./OriginDetail";
 import jobStyles from "./job.module.css";
 import styles from "./report.module.css";
 import Link from "next/link";
@@ -27,6 +28,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
   const [job, setJob] = useState(initial);
   const [lensId, setLensId] = useState<LensId>("all");
   const [selected, setSelected] = useState<number>();
+  const [origin, setOrigin] = useState<Extract<MapSelection, { kind: "origin" }>>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -47,13 +49,19 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
   const lenses = useMemo(() => buildLenses(job.findings, job.overview), [job.findings, job.overview]);
   const lens = lenses.find((item) => item.id === lensId) ?? lenses[0];
   const selectedFinding = job.findings.find((item) => item.seq === selected);
-  const nodes = toMapNodes(job.findings, {
-    shownCount: job.findings.length,
-    selected,
-    compactExcept: selected,
-    isDimmed: (item) => (lens ? !inLens(item, lens, job.findings) : false),
-    isEmphasized: (item) => (lens ? lens.id !== "all" && inLens(item, lens, job.findings) : false),
-  });
+  const muted = useMemo(() => new Set(job.findings.filter((item) => (lens ? !inLens(item, lens, job.findings) : false)).map((item) => item.seq)), [job.findings, lens]);
+  const selection: MapSelection | undefined = selected !== undefined ? { kind: "finding", seq: selected } : origin;
+
+  function selectFinding(seq: number | undefined) {
+    setOrigin(undefined);
+    setSelected(seq);
+  }
+
+  function selectOnMap(next: MapSelection | undefined) {
+    setSelected(next?.kind === "finding" ? next.seq : undefined);
+    setOrigin(next?.kind === "origin" ? next : undefined);
+  }
+
   const limitations = reportLimitations(job.status, job.overview?.limitations);
   const stopped = stoppedReason(job.status);
   const headline = job.overview?.headline ?? (stopped ? `${stopped}，下面是已经找到的发现。` : "这次分析没有生成概览，下面是找到的发现。");
@@ -166,7 +174,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
                 className={`${siteStyles.segment} ${siteStyles.segmentDark}`}
                 onClick={() => {
                   setLensId(item.id);
-                  setSelected(undefined);
+                  selectFinding(undefined);
                 }}
               >
                 {item.label}
@@ -178,7 +186,18 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
 
       <main className={jobStyles.main}>
         <div className={jobStyles.mapColumn}>
-          <AppMap nodes={nodes} initial={initialOf(name)} name={name} phase="idle" ahead={0} height={600} label={`${name} 的应用地图，共 ${job.findings.length} 个节点`} onSelect={setSelected} />
+          <FindingsView
+            findings={job.findings}
+            initial={initialOf(name)}
+            name={name}
+            phase="idle"
+            ahead={0}
+            settled
+            label={`${name} 的证据图，共 ${job.findings.length} 条发现`}
+            muted={muted}
+            selection={selection}
+            onSelect={selectOnMap}
+          />
         </div>
         <aside className={jobStyles.aside}>
           {lens ? (
@@ -189,7 +208,9 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             </div>
           ) : null}
           {selectedFinding ? (
-            <FindingDetail key={selectedFinding.seq} finding={selectedFinding} dark onClose={() => setSelected(undefined)} />
+            <FindingDetail key={selectedFinding.seq} finding={selectedFinding} dark onClose={() => selectFinding(undefined)} />
+          ) : origin ? (
+            <OriginDetail key={origin.id} origin={origin} findings={job.findings} onPick={selectFinding} onClose={() => selectFinding(undefined)} />
           ) : (
             <p className={jobStyles.hint} style={{ margin: 0, padding: "0 8px", fontSize: 14 }}>点地图上的节点，看它的证据。</p>
           )}

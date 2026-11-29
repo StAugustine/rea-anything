@@ -6,10 +6,11 @@ import { fetchJob } from "@/lib/api";
 import { formatBytes, initialOf, platformOf, stoppedReason, waitText } from "@/lib/format";
 import { applyLive, countGroups, initialLive, matchesFilter, parseEvent, type Filter, type LiveEvent, type LiveState } from "@/lib/live";
 import { colorOfGroup, colors, groupNames, groupOfCategory } from "@/lib/map";
-import { toMapNodes } from "@/lib/nodes";
 import { isTerminal, type Job } from "@/lib/types";
-import { AppMap } from "./AppMap";
+import type { MapSelection } from "./EvidenceMap";
 import { FindingDetail } from "./FindingDetail";
+import { FindingsView } from "./FindingsView";
+import { OriginDetail } from "./OriginDetail";
 import { RetryJob } from "./RetryJob";
 import styles from "./job.module.css";
 import { Header, WorkspaceMenu, siteStyles } from "./Site";
@@ -92,6 +93,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const { job, live } = useLiveJob(initial);
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<number>();
+  const [origin, setOrigin] = useState<Extract<MapSelection, { kind: "origin" }>>();
   const [paused, setPaused] = useState(false);
   const [cursor, setCursor] = useState(initial.findings.length);
   const [replay, setReplay] = useState(false);
@@ -112,20 +114,26 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const fileLabel = job.upload.filename ?? name;
   const counts = useMemo(() => countGroups(live.findings), [live.findings]);
   const selectedFinding = live.findings.find((item) => item.seq === selected);
-  const latestShown = live.findings[shownCount - 1];
-  const nodes = toMapNodes(live.findings, {
-    shownCount,
-    selected,
-    compactExcept: selected ?? latestShown?.seq,
-    isDimmed: (item) => !matchesFilter(item, filter),
-    isEmphasized: () => false,
-  });
+  const shown = useMemo(() => live.findings.slice(0, shownCount), [live.findings, shownCount]);
+  const muted = useMemo(() => new Set(live.findings.filter((item) => !matchesFilter(item, filter)).map((item) => item.seq)), [live.findings, filter]);
+  const selection: MapSelection | undefined = selected !== undefined ? { kind: "finding", seq: selected } : origin;
+
+  function selectFinding(seq: number | undefined) {
+    setOrigin(undefined);
+    setSelected(seq);
+  }
+
+  function selectOnMap(next: MapSelection | undefined) {
+    setSelected(next?.kind === "finding" ? next.seq : undefined);
+    setOrigin(next?.kind === "origin" ? next : undefined);
+  }
+
   const pill = pillOf(live, paused);
   const feed = live.findings.slice(0, shownCount).slice(-feedSize).reverse();
 
   function toggle() {
     if (finished) {
-      setSelected(undefined);
+      selectFinding(undefined);
       setPaused(false);
       setCursor(0);
       setReplay(true);
@@ -143,7 +151,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     setReplay(false);
     setPaused(!finished || index + 1 < total);
     setCursor(Math.max(index + 1, 1));
-    setSelected(seq);
+    selectFinding(seq);
   }
 
   const playing = finished ? replaying : !paused;
@@ -184,26 +192,30 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
 
       <main className={styles.main}>
         <div className={styles.mapColumn}>
-          <AppMap
-            nodes={nodes}
+          <FindingsView
+            findings={shown}
             initial={initialOf(name)}
             name={fileLabel}
             phase={live.status === "queued" ? "queue" : live.status === "running" ? "running" : "idle"}
             ahead={Math.max(live.queuePosition - 1, 0)}
-            height={620}
-            label={`应用地图，已出现 ${shownCount} 个节点`}
-            onSelect={setSelected}
+            settled={finished}
+            label={`证据图，已出现 ${shownCount} 条发现`}
+            muted={muted}
+            selection={selection}
+            onSelect={selectOnMap}
           />
         </div>
 
         <aside className={styles.aside}>
           {selectedFinding ? (
-            <FindingDetail key={selectedFinding.seq} finding={selectedFinding} dark={false} onClose={() => setSelected(undefined)} />
+            <FindingDetail key={selectedFinding.seq} finding={selectedFinding} dark={false} onClose={() => selectFinding(undefined)} />
+          ) : origin ? (
+            <OriginDetail key={origin.id} origin={origin} findings={shown} onPick={selectFinding} onClose={() => selectFinding(undefined)} />
           ) : (
             <div className={styles.card}>
               <span className={styles.feedTitle}>{live.status === "queued" ? "轮到你之前" : "刚刚发现"}</span>
               {feed.map((item) => (
-                <button key={item.seq} type="button" className={styles.feedItem} onClick={() => setSelected(item.seq)}>
+                <button key={item.seq} type="button" className={styles.feedItem} onClick={() => selectFinding(item.seq)}>
                   <span className={styles.feedDot} style={{ background: colorOfGroup(groupOfCategory(item.category)) }} aria-hidden="true" />
                   <span className={styles.feedText}>
                     <span className={styles.feedLabel}>{item.label}</span>

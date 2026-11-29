@@ -16,10 +16,15 @@ function measureMaps() {
   const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
   return [...document.querySelectorAll("[data-map]")].map((map) => {
     const center = map.querySelector("[data-map-center]");
-    const nodes = [...map.querySelectorAll('[data-map-node="shown"]')].map((node) => ({
+    const visible = (node) => {
+      const box = node.getBoundingClientRect();
+      return box.width > 0 && box.height > 0;
+    };
+    const nodes = [...map.querySelectorAll('[data-map-node="shown"]')].filter(visible).map((node) => ({
       name: (node.getAttribute("aria-label") ?? node.textContent ?? "").trim(),
       rect: rectOf(node),
       button: node.tagName === "BUTTON",
+      spills: node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1,
     }));
     const collisions = [];
     for (let first = 0; first < nodes.length; first += 1) {
@@ -33,6 +38,7 @@ function measureMaps() {
       nodes: nodes.length,
       collisions,
       onCenter: centerRect ? nodes.filter((node) => overlaps(node.rect, centerRect)).map((node) => node.name) : [],
+      spills: nodes.filter((node) => node.spills).map((node) => node.name),
       unnamed: nodes.filter((node) => node.name === "").length,
       notButtons: nodes.filter((node) => !node.button).length,
     };
@@ -141,7 +147,10 @@ async function walkTabs(page, expected) {
 }
 
 function nodeNames() {
-  return [...document.querySelectorAll('[data-map="interactive"] [data-map-node="shown"]')].map((node) => (node.getAttribute("aria-label") ?? node.textContent ?? "").trim());
+  return [...document.querySelectorAll('[data-map="interactive"] [data-map-node="shown"]')].filter((node) => {
+    const box = node.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
+  }).map((node) => (node.getAttribute("aria-label") ?? node.textContent ?? "").trim());
 }
 
 export async function assertPage(page) {
@@ -152,6 +161,7 @@ export async function assertPage(page) {
   const unreachable = expected.size === 0 ? [] : await walkTabs(page, expected);
   const collisions = maps.flatMap((map) => map.collisions);
   const onCenter = maps.flatMap((map) => map.onCenter);
+  const spills = maps.flatMap((map) => map.spills);
   const unnamed = maps.reduce((sum, map) => sum + map.unnamed, 0);
   const notButtons = maps.reduce((sum, map) => sum + map.notButtons, 0);
   return {
@@ -160,10 +170,11 @@ export async function assertPage(page) {
       detail: scroll.scrollWidth <= scroll.clientWidth ? "" : `content is ${scroll.scrollWidth}px wide in a ${scroll.clientWidth}px viewport`,
     },
     overlap: {
-      ok: collisions.length === 0 && onCenter.length === 0,
+      ok: collisions.length === 0 && onCenter.length === 0 && spills.length === 0,
       detail: [
         collisions.length === 0 ? "" : `${collisions.length} overlapping pairs, e.g. ${collisions.slice(0, sampleLimit).join("; ")}`,
         onCenter.length === 0 ? "" : `${onCenter.length} on the center: ${onCenter.slice(0, sampleLimit).join("; ")}`,
+        spills.length === 0 ? "" : `${spills.length} labels do not fit their box: ${spills.slice(0, sampleLimit).join("; ")}`,
       ].filter((part) => part !== "").join(" | "),
     },
     keyboard: {

@@ -51,6 +51,9 @@ function planPages(fixtures) {
     { name: "compare", path: `/compare?a=${byName.get("apk-level-m4").id}&b=${byName.get("apk-level").id}` },
     { name: "report--anonymous", path: `/jobs/${byName.get("apk-level").id}/report`, anonymous: true },
     { name: "missing", path: `/jobs/${"0".repeat(32)}`, expect: 404 },
+    { name: "job--finding-selected", path: `/jobs/${byName.get("apk-level").id}`, click: '[data-map-kind="finding"]', wide: true },
+    { name: "job--origin-selected", path: `/jobs/${byName.get("ipa-ish").id}`, click: '[data-map-kind="origin"]', wide: true },
+    { name: "report--origin-selected", path: `/jobs/${byName.get("macho-jq").id}/report`, click: '[data-map-kind="origin"]', wide: true },
     { name: "job--menu", path: `/jobs/${byName.get("synth-public").id}`, click: 'summary[aria-label="更多"]' },
     { name: "report--menu", path: `/jobs/${byName.get("synth-public").id}/report`, anonymous: true, click: 'summary[aria-label="更多"]' },
   ];
@@ -82,14 +85,14 @@ async function capture(context, viewport, entry, results) {
     const response = await page.goto(webBase + entry.path, { waitUntil: "load", timeout: 30000 });
     await settle(page);
     if (entry.click) {
-      await page.click(entry.click);
+      await page.locator(entry.click).first().click();
       await page.waitForTimeout(settleMs);
     }
     await page.screenshot({ path: join(outDir, file), fullPage: true });
     const status = response ? response.status() : 0;
     const assertions = await assertPage(page);
     if (entry.click) {
-      await page.focus(entry.click);
+      await page.locator(entry.click).first().focus();
       await page.keyboard.press("Escape");
       if ((await page.locator("details[open]").count()) > 0) errors.push("the opened menu did not close on Escape");
     }
@@ -135,7 +138,7 @@ try {
     const owner = await browser.newContext({ viewport: size, locale: "zh-CN", timezoneId: "UTC" });
     await owner.addCookies([{ name: "rea_owner", value: ownerToken, url: webBase }]);
     const anonymous = await browser.newContext({ viewport: size, locale: "zh-CN", timezoneId: "UTC" });
-    for (const entry of pages.filter((item) => item.empty !== true)) {
+    for (const entry of pages.filter((item) => item.empty !== true && (item.wide !== true || viewport.width >= 1000))) {
       await capture(entry.anonymous === true ? anonymous : owner, viewport, entry, results);
     }
     await post("/fixture/empty?on=1");

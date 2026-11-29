@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { layoutEvidence, maxOrigins, otherOriginId, type Box, type EvidenceLayout } from "./evidence-layout";
+import { designWidthFor, layoutEvidence, maxOrigins, otherOriginId, type Box, type EvidenceLayout } from "./evidence-layout";
 import type { Finding } from "./types";
 
 const directory = fileURLToPath(new URL("../../fixtures/jobs/", import.meta.url));
@@ -58,12 +58,14 @@ describe("evidence layout", () => {
   it.each(fixtures.map((fixture) => fixture.name))("%s: nothing overlaps, nothing leaves the canvas, every label is whole", (name) => {
     const findings = findingsOf(name);
     for (const settled of [false, true]) {
-      const layout = layoutEvidence(findings, { settled });
-      expect(collisions(layout)).toEqual([]);
-      expect(outside(layout)).toEqual([]);
-      expect(layout.findings.map((finding) => finding.label)).toEqual(findings.map((finding) => finding.label));
-      expect(layout.width).toBe(1200);
-      expect(layout.height).toBeGreaterThanOrEqual(800);
+      for (const width of [1000, 1200, 1400]) {
+        const layout = layoutEvidence(findings, { settled, width });
+        expect(collisions(layout), `${width}`).toEqual([]);
+        expect(outside(layout), `${width}`).toEqual([]);
+        expect(layout.findings.map((finding) => finding.label)).toEqual(findings.map((finding) => finding.label));
+        expect(layout.width).toBe(width);
+        expect(layout.height).toBeGreaterThanOrEqual(800);
+      }
     }
   });
 
@@ -110,6 +112,21 @@ describe("evidence layout", () => {
     expect(all.links).toHaveLength(all.findings.reduce((sum, finding) => sum + finding.origins.length, 0));
     expect(all.spokes).toHaveLength(all.origins.length);
     for (const link of all.links) expect(link.path).toMatch(/^M [\d.]+ [\d.]+ Q [\d.]+ [\d.]+ [\d.]+ [\d.]+$/);
+  });
+
+  it.each(fixtures.map((fixture) => fixture.name))("%s: no link passes behind the centre square", (name) => {
+    const layout = layoutEvidence(findingsOf(name));
+    const box = layout.center;
+    for (const link of layout.links) {
+      const [x0, y0, cx, cy, x1, y1] = (link.path.match(/-?[\d.]+/g) ?? []).map(Number) as [number, number, number, number, number, number];
+      for (let step = 1; step < 20; step += 1) {
+        const t = step / 20;
+        const x = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t ** 2 * x1;
+        const y = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t ** 2 * y1;
+        const inside = x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
+        expect(inside, `finding ${link.seq} → ${link.origin} at t=${t}`).toBe(false);
+      }
+    }
   });
 
   it("keeps the inner ring to twelve origins and folds the rest into one", () => {
@@ -168,6 +185,15 @@ describe("evidence layout", () => {
     expect(placed?.box.height).toBeGreaterThan(26);
     expect(collisions(layout)).toEqual([]);
     expect(outside(layout)).toEqual([]);
+  });
+
+  it("works at any width by clamping to the range it was drawn for", () => {
+    expect(designWidthFor(640)).toBe(1000);
+    expect(designWidthFor(1111.4)).toBe(1111);
+    expect(designWidthFor(2400)).toBe(1400);
+    expect(designWidthFor(Number.NaN)).toBe(1200);
+    expect(layoutEvidence(findingsOf("apk-level"), { width: 300 }).width).toBe(1000);
+    expect(layoutEvidence(findingsOf("apk-level")).width).toBe(1200);
   });
 
   it("is deterministic and survives findings it cannot place", () => {
