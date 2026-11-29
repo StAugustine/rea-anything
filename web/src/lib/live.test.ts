@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applyLive, countGroups, matchesFilter, parseEvent, type LiveState } from "./live";
+import { applyLive, countGroups, matchesFilter, parseEvent, type LiveState, aheadOf, expectedOf } from "./live";
 import type { Finding } from "./types";
 
 function finding(seq: number, category: Finding["category"]): Finding {
   return { seq, category, label: `f${seq}`, summary: "s", evidence: [{ source: "x" }], confidence: "observed", time: "2026-11-28T00:00:00Z" };
 }
 
-const queued: LiveState = { status: "queued", queuePosition: 2, waitSeconds: 240, steps: 0, spentUsd: 0, activity: undefined, findings: [] };
+const queued: LiveState = { status: "queued", expected: undefined, ahead: [], queuePosition: 2, waitSeconds: 240, steps: 0, spentUsd: 0, activity: undefined, findings: [] };
 
 describe("applyLive", () => {
   it("tracks queue position, status and steps", () => {
@@ -49,5 +49,36 @@ describe("groups", () => {
     expect(countGroups(list)).toEqual({ own: 1, third: 2, perm: 1, risk: 1 });
     expect(list.filter((item) => matchesFilter(item, "third")).map((item) => item.seq)).toEqual([2, 3]);
     expect(list.filter((item) => matchesFilter(item, "all"))).toHaveLength(5);
+  });
+});
+
+describe("expected time and the queue ahead", () => {
+  it("takes them from a status event and drops what is malformed", () => {
+    const event = parseEvent("status", JSON.stringify({
+      status: "queued", queue_position: 2, wait_seconds: 150, steps: 0, spent_usd: 0,
+      expected: { low: 90, high: 180, measured: true },
+      ahead: [
+        { kind: "apk", low: 30, high: 90, running: true },
+        { kind: "<script>", low: 30, high: 90, running: false },
+        { kind: "elf", low: 500, high: 90, running: false },
+        { kind: "elf", low: "1", high: 90 },
+        null,
+        { kind: "ipa", low: 180, high: 600, running: false },
+      ],
+    }));
+    expect(event?.kind).toBe("status");
+    if (event?.kind !== "status") return;
+    expect(event.data.expected).toEqual({ low: 90, high: 180, measured: true });
+    expect(event.data.ahead).toEqual([
+      { kind: "apk", low: 30, high: 90, running: true, overdue: false },
+      { kind: "ipa", low: 180, high: 600, running: false, overdue: false },
+    ]);
+  });
+
+  it("treats a missing or empty range as unknown", () => {
+    expect(expectedOf({ low: 0, high: 0, measured: false })).toBeUndefined();
+    expect(expectedOf(undefined)).toBeUndefined();
+    expect(aheadOf("nope")).toEqual([]);
+    expect(aheadOf(Array.from({ length: 30 }, () => ({ kind: "apk", low: 1, high: 2, running: false })))).toHaveLength(8);
   });
 });

@@ -1,6 +1,12 @@
 {
+  "ahead": [],
   "created_at": "2026-11-28T08:11:57.2Z",
   "error": "worker restarted while the job was running",
+  "expected": {
+    "high": 0,
+    "low": 0,
+    "measured": false
+  },
   "findings": [],
   "finished_at": "2026-11-28T08:13:57.385Z",
   "id": "4e071eb6d8123bf10ffca487f7c985bd",

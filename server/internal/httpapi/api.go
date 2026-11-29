@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"rea-anything/server/internal/estimate"
 	"rea-anything/server/internal/keys"
 	"rea-anything/server/internal/queue"
 	"rea-anything/server/internal/remote"
@@ -38,6 +39,8 @@ type API struct {
 	TrustedIPHeader string
 	TrustedProxies  []netip.Prefix
 	WorkerLanes     int
+
+	ranges rangeCache
 }
 
 type uploadView struct {
@@ -65,25 +68,27 @@ type jobUploadView struct {
 }
 
 type jobView struct {
-	ID            string          `json:"id"`
-	Mine          bool            `json:"mine"`
-	TakenDown     bool            `json:"taken_down"`
-	KeySource     string          `json:"key_source,omitempty"`
-	Upload        jobUploadView   `json:"upload"`
-	Status        string          `json:"status"`
-	Visibility    string          `json:"visibility"`
-	QueuePosition int             `json:"queue_position"`
-	WaitSeconds   int             `json:"wait_seconds"`
-	Error         string          `json:"error,omitempty"`
-	Report        string          `json:"report,omitempty"`
-	Steps         int             `json:"steps"`
-	SpentUSD      float64         `json:"spent_usd"`
-	CreatedAt     time.Time       `json:"created_at"`
-	StartedAt     *time.Time      `json:"started_at,omitempty"`
-	FinishedAt    *time.Time      `json:"finished_at,omitempty"`
-	Redactions    int             `json:"redactions"`
-	Overview      json.RawMessage `json:"overview,omitempty"`
-	Findings      []store.Finding `json:"findings"`
+	ID            string           `json:"id"`
+	Mine          bool             `json:"mine"`
+	TakenDown     bool             `json:"taken_down"`
+	KeySource     string           `json:"key_source,omitempty"`
+	Upload        jobUploadView    `json:"upload"`
+	Status        string           `json:"status"`
+	Visibility    string           `json:"visibility"`
+	QueuePosition int              `json:"queue_position"`
+	WaitSeconds   int              `json:"wait_seconds"`
+	Expected      estimate.Range   `json:"expected"`
+	Ahead         []estimate.Ahead `json:"ahead"`
+	Error         string           `json:"error,omitempty"`
+	Report        string           `json:"report,omitempty"`
+	Steps         int              `json:"steps"`
+	SpentUSD      float64          `json:"spent_usd"`
+	CreatedAt     time.Time        `json:"created_at"`
+	StartedAt     *time.Time       `json:"started_at,omitempty"`
+	FinishedAt    *time.Time       `json:"finished_at,omitempty"`
+	Redactions    int              `json:"redactions"`
+	Overview      json.RawMessage  `json:"overview,omitempty"`
+	Findings      []store.Finding  `json:"findings"`
 }
 
 type errorView struct {
@@ -389,9 +394,11 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		expires := uploaded.ExpiresAt.UTC()
 		file.Filename, file.ExpiresAt, keySource = uploaded.Filename, &expires, job.KeySource
 	}
+	view := a.outlookOf(r.Context(), job, uploaded.Kind, uploaded.Size)
 	a.respond(w, http.StatusOK, jobView{
+		Expected: view.Expected, Ahead: view.Ahead,
 		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,
-		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position, WaitSeconds: a.expectedWait(r.Context(), position),
+		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position, WaitSeconds: view.Wait,
 		Error: job.Error, Report: job.Report, Steps: job.Steps, SpentUSD: job.SpentUSD,
 		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: findings,
 		Redactions: job.Redactions, Overview: json.RawMessage(job.Overview),

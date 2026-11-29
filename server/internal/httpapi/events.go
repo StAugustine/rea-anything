@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
+	"reflect"
 	"strconv"
+	"sync"
 	"time"
 
+	"rea-anything/server/internal/estimate"
 	"rea-anything/server/internal/store"
 )
 
@@ -23,12 +25,14 @@ func DefaultEventSettings() EventSettings {
 }
 
 type statusEvent struct {
-	Status        string  `json:"status"`
-	QueuePosition int     `json:"queue_position"`
-	WaitSeconds   int     `json:"wait_seconds"`
-	Steps         int     `json:"steps"`
-	SpentUSD      float64 `json:"spent_usd"`
-	Error         string  `json:"error,omitempty"`
+	Status        string           `json:"status"`
+	QueuePosition int              `json:"queue_position"`
+	WaitSeconds   int              `json:"wait_seconds"`
+	Expected      estimate.Range   `json:"expected"`
+	Ahead         []estimate.Ahead `json:"ahead"`
+	Steps         int              `json:"steps"`
+	SpentUSD      float64          `json:"spent_usd"`
+	Error         string           `json:"error,omitempty"`
 }
 
 type eventStream struct {
@@ -82,7 +86,15 @@ func (a *API) snapshot(ctx context.Context, id string) (statusEvent, error) {
 	if err != nil {
 		return statusEvent{}, err
 	}
-	return statusEvent{Status: job.Status, QueuePosition: position, WaitSeconds: a.expectedWait(ctx, position), Steps: job.Steps, SpentUSD: job.SpentUSD, Error: job.Error}, nil
+	uploaded, err := a.Store.GetUpload(ctx, job.UploadID)
+	if err != nil {
+		return statusEvent{}, err
+	}
+	view := a.outlookOf(ctx, job, uploaded.Kind, uploaded.Size)
+	return statusEvent{
+		Status: job.Status, QueuePosition: position, WaitSeconds: view.Wait, Expected: view.Expected, Ahead: view.Ahead,
+		Steps: job.Steps, SpentUSD: job.SpentUSD, Error: job.Error,
+	}, nil
 }
 
 func (a *API) pump(ctx context.Context, stream *eventStream, jobID string, lastSeq int) error {
@@ -101,7 +113,7 @@ func (a *API) pump(ctx context.Context, stream *eventStream, jobID string, lastS
 		if err != nil {
 			return err
 		}
-		if !sentStatus || current != previous {
+		if !sentStatus || !reflect.DeepEqual(current, previous) {
 			if err := stream.send("status", "", current); err != nil {
 				return err
 			}
@@ -170,29 +182,84 @@ func (a *API) streamJob(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-const (
-	recentRuns        = 20
-	waitRoundingSecs  = 30
-	runningJobPortion = 0.5
-)
+const recentRuns = 40
 
-func (a *API) expectedWait(ctx context.Context, position int) int {
-	if position <= 0 {
-		return 0
+type outlook struct {
+	Wait     int
+	Expected estimate.Range
+	Ahead    []estimate.Ahead
+}
+
+const rangeKeptFor = time.Minute
+
+type rangeCache struct {
+	mu    sync.Mutex
+	known map[estimate.Bucket]keptRange
+}
+
+type keptRange struct {
+	value estimate.Range
+	at    time.Time
+}
+
+func (c *rangeCache) get(bucket estimate.Bucket, now time.Time) (estimate.Range, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	kept, ok := c.known[bucket]
+	return kept.value, ok && now.Sub(kept.at) < rangeKeptFor && !now.Before(kept.at)
+}
+
+func (c *rangeCache) put(bucket estimate.Bucket, value estimate.Range, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.known == nil {
+		c.known = map[estimate.Bucket]keptRange{}
 	}
-	typical, err := a.Store.TypicalRunSeconds(ctx, recentRuns)
-	if err != nil || typical <= 0 {
-		return 0
+	c.known[bucket] = keptRange{value: value, at: now}
+}
+
+func (a *API) rangeLookup(ctx context.Context) func(estimate.Bucket) estimate.Range {
+	return func(bucket estimate.Bucket) estimate.Range {
+		now := a.Now()
+		if found, ok := a.ranges.get(bucket, now); ok {
+			return found
+		}
+		above, upTo := estimate.SizeBounds(bucket.Tier)
+		seconds, err := a.Store.RunSeconds(ctx, bucket.Kind, above, upTo, recentRuns)
+		if err != nil {
+			a.Log.Printf("run times for %s: %v", bucket.Kind, err)
+			return estimate.Default(bucket)
+		}
+		found := estimate.FromSamples(bucket, seconds)
+		a.ranges.put(bucket, found, now)
+		return found
 	}
-	running, err := a.Store.RunningJobs(ctx)
+}
+
+func (a *API) outlookOf(ctx context.Context, job store.Job, kind string, size int64) outlook {
+	if terminal(job.Status) {
+		return outlook{Ahead: []estimate.Ahead{}}
+	}
+	lookup := a.rangeLookup(ctx)
+	view := outlook{Expected: lookup(estimate.BucketOf(kind, size)), Ahead: []estimate.Ahead{}}
+	if job.Status != store.StatusQueued || job.Visibility != store.VisibilityPrivate {
+		return view
+	}
+	waiting, err := a.Store.QueueAhead(ctx, job.ID)
 	if err != nil {
-		return 0
+		a.Log.Printf("queue ahead of %s: %v", job.ID, err)
+		return view
 	}
-	lanes := max(a.WorkerLanes, 1)
-	ahead := float64(position-1) + runningJobPortion*float64(min(running, lanes))
-	if ahead == 0 {
-		return 0
+	now := a.Now()
+	tasks := make([]estimate.Task, 0, len(waiting))
+	for _, item := range waiting {
+		task := estimate.Task{Kind: item.Kind, Size: item.Size, Running: item.Running}
+		if item.Running {
+			task.Elapsed = max(int(now.Sub(item.StartedAt).Seconds()), 0)
+		}
+		tasks = append(tasks, task)
 	}
-	seconds := ahead * typical / float64(lanes)
-	return int(math.Ceil(seconds/waitRoundingSecs)) * waitRoundingSecs
+	view.Wait = estimate.Wait(tasks, a.WorkerLanes, lookup)
+	view.Ahead = estimate.Listed(tasks, lookup)
+	return view
 }

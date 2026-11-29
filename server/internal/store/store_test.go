@@ -608,3 +608,64 @@ func TestTakedownFollowsTheSampleAndCanBeRestored(t *testing.T) {
 		t.Fatalf("second restore: %v", err)
 	}
 }
+
+func TestQueueAheadListsRunningThenEarlierQueuedAndRunTimesStayInTheirBucket(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	big := Upload{ID: "big", Owner: "owner-b", SHA256: "big", Filename: "b", Kind: "elf", Size: 50 << 20, Path: "/data/big", CreatedAt: base, ExpiresAt: base.Add(time.Hour)}
+	if err := s.CreateUpload(ctx, big); err != nil {
+		t.Fatal(err)
+	}
+	seedUpload(t, s, "small", base.Add(time.Hour))
+	seedJob(t, s, "done", "small", base)
+	seedJob(t, s, "running", "big", base.Add(time.Second))
+	seedJob(t, s, "second", "small", base.Add(2*time.Second))
+	seedJob(t, s, "third", "big", base.Add(3*time.Second))
+	seedJob(t, s, "later", "small", base.Add(4*time.Second))
+	if _, err := s.ClaimNextJob(ctx, base.Add(10*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishJob(ctx, "done", Result{Status: StatusCompleted, Report: "r"}, base.Add(130*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	started := base.Add(140 * time.Second)
+	if _, err := s.ClaimNextJob(ctx, started); err != nil {
+		t.Fatal(err)
+	}
+	ahead, err := s.QueueAhead(ctx, "third")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ahead) != 2 || !ahead[0].Running || ahead[0].Kind != "elf" || ahead[0].Size != 50<<20 || !ahead[0].StartedAt.Equal(started) || ahead[1].Running || ahead[1].Kind != "apk" {
+		t.Fatalf("running first, then what queued earlier, never the job itself or later ones: %+v", ahead)
+	}
+	for _, id := range []string{"running", "done", "missing"} {
+		if none, err := s.QueueAhead(ctx, id); err != nil || len(none) != 0 {
+			t.Fatalf("%s is not queued, so nothing is ahead of it: %+v %v", id, none, err)
+		}
+	}
+	if err := s.FinishJob(ctx, "running", Result{Status: "timeout", Error: "ran out of time"}, started.Add(900*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ClaimNextJob(ctx, started); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishJob(ctx, "second", Result{Status: StatusFailed, Error: "x"}, started.Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if slow, err := s.RunSeconds(ctx, "elf", 40<<20, 1<<62, 10); err != nil || len(slow) != 1 || slow[0] != 900 {
+		t.Fatalf("a run that hit a limit is the slowest kind of run and belongs in the history: %v %v", slow, err)
+	}
+	small, err := s.RunSeconds(ctx, "apk", -1, 8<<20, 10)
+	if err != nil || len(small) != 1 || small[0] != 120 {
+		t.Fatalf("%v %v", small, err)
+	}
+	for _, miss := range []struct {
+		kind        string
+		above, upTo int64
+	}{{"elf", -1, 8 << 20}, {"apk", 8 << 20, 40 << 20}} {
+		if got, err := s.RunSeconds(ctx, miss.kind, miss.above, miss.upTo, 10); err != nil || len(got) != 0 {
+			t.Fatalf("another kind or size tier has its own history: %v %v", got, err)
+		}
+	}
+}

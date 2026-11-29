@@ -1,6 +1,12 @@
 {
+  "ahead": [],
   "created_at": "2026-11-28T08:11:57.2Z",
   "error": "the supplied model key is no longer available",
+  "expected": {
+    "high": 0,
+    "low": 0,
+    "measured": false
+  },
   "findings": [],
   "finished_at": "2026-11-28T08:13:57.385Z",
   "id": "fecbf914af9ef4b690790dbe9b87744b",

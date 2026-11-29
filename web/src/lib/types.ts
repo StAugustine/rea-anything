@@ -96,6 +96,8 @@ export interface Job {
   visibility: Visibility;
   queue_position: number;
   wait_seconds?: number;
+  expected?: ExpectedRange;
+  ahead?: AheadTask[];
   error?: string;
   report?: string;
   steps: number;
@@ -131,10 +133,26 @@ export interface ActivityEvent {
   calls: number;
 }
 
+export interface ExpectedRange {
+  low: number;
+  high: number;
+  measured: boolean;
+}
+
+export interface AheadTask {
+  kind: string;
+  low: number;
+  high: number;
+  running: boolean;
+  overdue: boolean;
+}
+
 export interface StatusEvent {
   status: JobStatus;
   queue_position: number;
   wait_seconds?: number;
+  expected?: ExpectedRange;
+  ahead?: AheadTask[];
   steps: number;
   spent_usd: number;
   error?: string;

@@ -1,6 +1,12 @@
 {
+  "ahead": [],
   "created_at": "2026-11-28T11:49:19.687Z",
   "error": "model pricing could not be confirmed, so the analysis was not started",
+  "expected": {
+    "high": 0,
+    "low": 0,
+    "measured": false
+  },
   "findings": [],
   "finished_at": "2026-11-28T11:49:20.81Z",
   "id": "e644dea97ccb75553816a272b3844df9",

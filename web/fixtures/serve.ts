@@ -97,6 +97,8 @@ function statusOf(job: Json): Json {
     status: job["status"],
     queue_position: job["queue_position"],
     wait_seconds: job["wait_seconds"] ?? 0,
+    expected: job["expected"] ?? { low: 0, high: 0, measured: false },
+    ahead: job["ahead"] ?? [],
     steps: job["steps"],
     spent_usd: job["spent_usd"],
   };
@@ -108,6 +110,8 @@ function isTerminal(job: Json): boolean {
   return job["status"] !== "queued" && job["status"] !== "running";
 }
 
+const liveExpected = { low: 90, high: 180, measured: false };
+
 function liveFrames(source: Json, id: string): Json[] {
   const total = findingsOf(source);
   const waiting = without(source, ["overview", "report", "started_at", "finished_at"]);
@@ -117,11 +121,13 @@ function liveFrames(source: Json, id: string): Json[] {
     status: "queued",
     queue_position: position,
     wait_seconds: position * liveWaitSeconds,
+    expected: liveExpected,
+    ahead: Array.from({ length: position }, (_, index) => ({ kind: index === 0 ? "elf" : "apk", low: index === 0 ? 60 : 90, high: 180, running: index === 0, overdue: false })),
     steps: 0,
     spent_usd: 0,
     findings: [],
   }));
-  const started = { ...without(source, ["overview", "report", "finished_at"]), id, status: "running" };
+  const started = { ...without(source, ["overview", "report", "finished_at"]), id, status: "running", expected: liveExpected };
   const steps = Number(source["steps"]);
   const spent = Number(source["spent_usd"]);
   const growing = Array.from({ length: total.length + 1 }, (_, count) => ({

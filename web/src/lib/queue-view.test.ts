@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { deletionText, flowSteps, keySourceText, orbitTurns, queueStep, queueWords, shortHash, waitedText } from "./queue-view";
+import { aheadRows, dotSize, rangeText, typicalText, deletionText, flowSteps, keySourceText, orbitTurns, queueStep, queueWords, shortHash, waitedText } from "./queue-view";
 
 describe("queue page wording", () => {
   it("says where you stand and how long, without inventing a number", () => {
-    expect(queueWords(3, 240)).toEqual({ headline: "你排在第 3 位。", sub: "前面还有 2 个任务，预计约 4 分钟后开始。", ahead: 2, eta: "约 4 分钟后开始" });
-    expect(queueWords(2, 0)).toEqual({ headline: "你排在第 2 位。", sub: "前面还有 1 个任务。", ahead: 1, eta: "" });
-    expect(queueWords(1, 45)).toEqual({ headline: "下一个就是你。", sub: "沙箱一空出来，地图就开始生长。", ahead: 0, eta: "约 1 分钟后开始" });
+    expect(queueWords(3, 240)).toEqual({ headline: "你排在第 3 位。", sub: "前面还有 2 个任务在排队，预计约 4 分钟后开始。", ahead: 2, eta: "约 4 分钟后开始", typical: "" });
+    expect(queueWords(2, 0)).toEqual({ headline: "你排在第 2 位。", sub: "前面还有 1 个任务在排队。", ahead: 1, eta: "", typical: "" });
+    expect(queueWords(1, 45)).toEqual({ headline: "下一个就是你。", sub: "沙箱一空出来，地图就开始生长。", ahead: 0, eta: "约 1 分钟后开始", typical: "" });
     expect(queueWords(1, 0).eta).toBe("马上开始");
     expect(queueWords(0, 0).headline).toBe("下一个就是你。");
     expect(queueWords(1, 45).sub).not.toMatch(/前面/);
@@ -52,5 +52,43 @@ describe("queue page wording", () => {
     expect(keySourceText(undefined)).toBe("");
     expect(shortHash("fbe2fa19b05adc4d1335f7a2456c138b8483b643746c45dee6c6fb14ca7a6db8")).toBe("fbe2fa19…a6db8");
     expect(shortHash("abc")).toBe("abc");
+  });
+});
+
+describe("expected ranges", () => {
+  it("writes a range in minutes and never a countdown", () => {
+    expect(rangeText(90, 180)).toBe("1.5–3 分钟");
+    expect(rangeText(180, 600)).toBe("3–10 分钟");
+    expect(rangeText(30, 60)).toBe("不到 1 分钟");
+    expect(rangeText(0, 90)).toBe("0.5–1.5 分钟");
+    expect(rangeText(120, 120)).toBe("约 2 分钟");
+    expect(rangeText(0, 0)).toBe("");
+    expect(rangeText(Number.NaN, 60)).toBe("");
+  });
+
+  it("says whether the range was measured and when the whole map is likely", () => {
+    expect(typicalText({ low: 90, high: 180, measured: false }, 0)).toBe("这类文件一般要 1.5–3 分钟，大约 2 分钟后能看到完整地图。");
+    expect(typicalText({ low: 90, high: 180, measured: true }, 810)).toBe("这类文件最近通常要 1.5–3 分钟，大约 16 分钟后能看到完整地图。");
+    expect(typicalText(undefined, 300)).toBe("");
+    expect(typicalText({ low: 0, high: 0, measured: false }, 300)).toBe("");
+    expect(queueWords(3, 240, { low: 90, high: 180, measured: false }).typical).toContain("1.5–3 分钟");
+    expect(queueWords(3, 240, undefined, 1).sub).toBe("前面还有 2 个任务在排队，1 个正在分析，预计约 4 分钟后开始。");
+    expect(queueWords(1, 60, undefined, 1).sub).toContain("正在分析的那个一结束");
+  });
+
+  it("lists what is ahead with a dot that grows with the expected time", () => {
+    const rows = aheadRows([
+      { kind: "elf", low: 60, high: 480, running: true, overdue: false },
+      { kind: "apk", low: 90, high: 180, running: false, overdue: false },
+      { kind: "apk", low: 30, high: 30, running: true, overdue: true },
+    ]);
+    expect(rows.map((row) => row.time)).toEqual(["正在分析，还剩 1–8 分钟", "预计 1.5–3 分钟", "正在分析，比同类慢一些，还在跑"]);
+    expect(rows.map((row) => row.running)).toEqual([true, false, true]);
+    expect(rows[0]?.name).toBe("Linux 程序");
+    expect(new Set(rows.map((row) => row.key)).size).toBe(3);
+    expect(dotSize(60)).toBeLessThan(dotSize(480));
+    expect(dotSize(480)).toBeLessThan(dotSize(1200));
+    expect(dotSize(99999)).toBe(dotSize(1200));
+    expect(dotSize(-5)).toBe(8);
   });
 });

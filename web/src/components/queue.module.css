@@ -197,14 +197,16 @@
 
 .ahead,
 .self {
+  --dot: 12px;
   position: absolute;
   left: 50%;
   top: 0;
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
+  width: var(--dot);
+  height: var(--dot);
+  margin: calc(var(--dot) / -2) 0 0 calc(var(--dot) / -2);
   border-radius: 50%;
-  transform-origin: 6px calc(min(210px, 50cqw) + 6px);
+  box-sizing: border-box;
+  transform-origin: calc(var(--dot) / 2) calc(min(210px, 50cqw) + var(--dot) / 2);
 }
 
 .orbit {
@@ -217,13 +219,92 @@
 }
 
 .self {
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
+  --dot: 14px;
   background: var(--accent);
   box-shadow: 0 0 0 6px var(--accent-halo);
-  transform-origin: 7px calc(min(210px, 50cqw) + 7px);
   transform: rotate(var(--turn));
+}
+
+.aheadRunning {
+  background: transparent;
+  border: 2px solid var(--text-off);
+}
+
+.typical {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+
+.aheadList {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aheadTitle {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: var(--text-note);
+}
+
+.aheadRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-1);
+  border-radius: 12px;
+  background: var(--panel-3);
+}
+
+.aheadRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.aheadRow + .aheadRow {
+  border-top: 1px solid var(--border-1);
+}
+
+.aheadMark {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background: var(--text-off);
+}
+
+.aheadMark.aheadRunning {
+  background: transparent;
+}
+
+.aheadName {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.aheadTime {
+  margin-left: auto;
+  color: var(--text-3);
+  text-align: right;
+}
+
+.aheadMore {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-note);
 }
 
 .block {

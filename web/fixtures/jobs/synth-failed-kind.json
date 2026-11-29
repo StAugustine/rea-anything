@@ -1,6 +1,12 @@
 {
+  "ahead": [],
   "created_at": "2026-11-28T08:11:57.2Z",
   "error": "this file type cannot be analyzed yet",
+  "expected": {
+    "high": 0,
+    "low": 0,
+    "measured": false
+  },
   "findings": [],
   "finished_at": "2026-11-28T08:13:57.385Z",
   "id": "042ef65906178d76958b6062cff461ff",

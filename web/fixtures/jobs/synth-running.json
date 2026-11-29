@@ -1,5 +1,11 @@
 {
+  "ahead": [],
   "created_at": "2026-11-28T08:11:57.2Z",
+  "expected": {
+    "high": 180,
+    "low": 90,
+    "measured": false
+  },
   "findings": [
     {
       "category": "identity",

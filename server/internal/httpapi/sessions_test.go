@@ -151,43 +151,103 @@ func TestUploadSessionsAreAdmittedAndBoundedLikeUploads(t *testing.T) {
 	}
 }
 
+type waitView struct {
+	QueuePosition int `json:"queue_position"`
+	WaitSeconds   int `json:"wait_seconds"`
+	Expected      struct {
+		Low      int  `json:"low"`
+		High     int  `json:"high"`
+		Measured bool `json:"measured"`
+	} `json:"expected"`
+	Ahead []struct {
+		Kind    string `json:"kind"`
+		Low     int    `json:"low"`
+		High    int    `json:"high"`
+		Running bool   `json:"running"`
+	} `json:"ahead"`
+}
+
+func (f *fixture) waitOf(t *testing.T, token, id string) waitView {
+	t.Helper()
+	_, data := f.do(t, http.MethodGet, "/api/jobs/"+id, token, "", nil)
+	var view waitView
+	if err := json.Unmarshal(data, &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Ahead == nil {
+		t.Fatalf("ahead must be a list, never null: %s", data)
+	}
+	return view
+}
+
 func TestQueuedJobIsToldRoughlyHowLongItWillWait(t *testing.T) {
 	f := newFixture(t)
+	ctx := context.Background()
 	first := f.upload(t, "")
-	waitOf := func(token, id string) (int, int) {
-		_, data := f.do(t, http.MethodGet, "/api/jobs/"+id, token, "", nil)
-		var job struct {
-			QueuePosition int `json:"queue_position"`
-			WaitSeconds   int `json:"wait_seconds"`
-		}
-		if err := json.Unmarshal(data, &job); err != nil {
-			t.Fatal(err)
-		}
-		return job.QueuePosition, job.WaitSeconds
+	alone := f.waitOf(t, first.OwnerToken, first.JobID)
+	if alone.QueuePosition != 1 || alone.WaitSeconds != 0 || len(alone.Ahead) != 0 {
+		t.Fatalf("nothing is ahead of the only job: %+v", alone)
 	}
-	if position, wait := waitOf(first.OwnerToken, first.JobID); position != 1 || wait != 0 {
-		t.Fatalf("with no history there is nothing to estimate from: %d %d", position, wait)
+	if alone.Expected.Low != 90 || alone.Expected.High != 180 || alone.Expected.Measured {
+		t.Fatalf("with no history the range is the starting value for the kind: %+v", alone.Expected)
 	}
-	started := time.Now()
-	if _, err := f.api.Store.ClaimNextJob(context.Background(), started); err != nil {
+	started := f.api.Now()
+	if _, err := f.api.Store.ClaimNextJob(ctx, started); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.api.Store.FinishJob(context.Background(), first.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, started.Add(100*time.Second)); err != nil {
-		t.Fatal(err)
+	second, third := f.upload(t, ""), f.upload(t, "")
+	behindRunning := f.waitOf(t, second.OwnerToken, second.JobID)
+	if behindRunning.QueuePosition != 1 || behindRunning.WaitSeconds != 150 || len(behindRunning.Ahead) != 1 || !behindRunning.Ahead[0].Running || behindRunning.Ahead[0].Kind != "apk" {
+		t.Fatalf("the running job is what the head of the queue waits for: %+v", behindRunning)
 	}
-	if _, wait := waitOf(first.OwnerToken, first.JobID); wait != 0 {
-		t.Fatalf("a finished job is not waiting: %d", wait)
-	}
-	second, third, fourth := f.upload(t, ""), f.upload(t, ""), f.upload(t, "")
-	_, head := waitOf(second.OwnerToken, second.JobID)
-	positionThird, waitThird := waitOf(third.OwnerToken, third.JobID)
-	positionFourth, waitFourth := waitOf(fourth.OwnerToken, fourth.JobID)
-	if head != 0 || positionThird != 2 || positionFourth != 3 || waitThird != 120 || waitFourth != 210 {
-		t.Fatalf("head %d, third %d at %d, fourth %d at %d", head, waitThird, positionThird, waitFourth, positionFourth)
+	behindBoth := f.waitOf(t, third.OwnerToken, third.JobID)
+	if behindBoth.QueuePosition != 2 || behindBoth.WaitSeconds != 270 || len(behindBoth.Ahead) != 2 || behindBoth.Ahead[1].Running {
+		t.Fatalf("one running and one queued ahead: %+v", behindBoth)
 	}
 	f.api.WorkerLanes = 2
-	if _, halved := waitOf(fourth.OwnerToken, fourth.JobID); halved >= waitFourth {
-		t.Fatalf("two lanes must shorten the estimate: %d then %d", waitFourth, halved)
+	if spare := f.waitOf(t, second.OwnerToken, second.JobID); spare.WaitSeconds != 0 {
+		t.Fatalf("a free sandbox means no wait: %+v", spare)
+	}
+	if shorter := f.waitOf(t, third.OwnerToken, third.JobID); shorter.WaitSeconds >= behindBoth.WaitSeconds {
+		t.Fatalf("two lanes must shorten the estimate: %d then %d", behindBoth.WaitSeconds, shorter.WaitSeconds)
+	}
+	f.api.WorkerLanes = 1
+	if err := f.api.Store.FinishJob(ctx, first.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, started.Add(100*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	done := f.waitOf(t, first.OwnerToken, first.JobID)
+	if done.WaitSeconds != 0 || done.Expected.High != 0 || len(done.Ahead) != 0 {
+		t.Fatalf("a finished job is not waiting and has nothing to expect: %+v", done)
+	}
+	if one := f.waitOf(t, third.OwnerToken, third.JobID); one.Expected.Measured || one.WaitSeconds != 150 {
+		t.Fatalf("one finished run is not enough history: %+v", one)
+	}
+}
+
+func TestExpectedRangeComesFromFinishedRunsOfTheSameKind(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	at := f.api.Now()
+	for _, seconds := range []int{300, 310, 320, 330, 600} {
+		done := f.upload(t, "")
+		if _, err := f.api.Store.ClaimNextJob(ctx, at); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.api.Store.FinishJob(ctx, done.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, at.Add(time.Duration(seconds)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	failed := f.upload(t, "")
+	if _, err := f.api.Store.ClaimNextJob(ctx, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.FinishJob(ctx, failed.JobID, store.Result{Status: store.StatusFailed, Error: "x"}, at.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	waiting := f.upload(t, "")
+	view := f.waitOf(t, waiting.OwnerToken, waiting.JobID)
+	if !view.Expected.Measured || view.Expected.Low != 330 || view.Expected.High != 600 {
+		t.Fatalf("median and ninetieth percentile of completed runs only: %+v", view.Expected)
 	}
 }
 

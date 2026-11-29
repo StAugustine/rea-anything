@@ -1,6 +1,12 @@
 {
+  "ahead": [],
   "created_at": "2026-11-28T16:59:27.179Z",
   "error": "the analysis sandbox failed",
+  "expected": {
+    "high": 0,
+    "low": 0,
+    "measured": false
+  },
   "findings": [
     {
       "category": "identity",

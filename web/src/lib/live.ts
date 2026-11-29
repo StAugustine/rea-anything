@@ -1,10 +1,12 @@
 import { groupOfCategory, type Group } from "./map";
-import type { ActivityEvent, Finding, Job, JobStatus, StatusEvent } from "./types";
+import type { ActivityEvent, AheadTask, ExpectedRange, Finding, Job, JobStatus, StatusEvent } from "./types";
 
 export interface LiveState {
   status: JobStatus;
   queuePosition: number;
   waitSeconds: number;
+  expected: ExpectedRange | undefined;
+  ahead: AheadTask[];
   steps: number;
   spentUsd: number;
   activity: ActivityEvent | undefined;
@@ -21,11 +23,41 @@ export function initialLive(job: Job): LiveState {
     status: job.status,
     queuePosition: job.queue_position,
     waitSeconds: job.wait_seconds ?? 0,
+    expected: expectedOf(job.expected),
+    ahead: aheadOf(job.ahead),
     steps: job.steps,
     spentUsd: job.spent_usd,
     activity: undefined,
     findings: job.findings,
   };
+}
+
+const kindName = /^[a-z0-9]{1,16}$/;
+const mostAhead = 8;
+
+function seconds(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+export function expectedOf(value: unknown): ExpectedRange | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const candidate = value as Partial<ExpectedRange>;
+  const low = seconds(candidate.low);
+  const high = seconds(candidate.high);
+  if (low === undefined || high === undefined || high <= 0 || low > high) return undefined;
+  return { low, high, measured: candidate.measured === true };
+}
+
+export function aheadOf(value: unknown): AheadTask[] {
+  if (!Array.isArray(value)) return [];
+  const tasks: AheadTask[] = [];
+  for (const item of value.slice(0, mostAhead)) {
+    const range = expectedOf(item);
+    const kind = (item as Partial<AheadTask> | null)?.kind;
+    if (range === undefined || typeof kind !== "string" || !kindName.test(kind)) continue;
+    tasks.push({ kind, low: range.low, high: range.high, running: (item as Partial<AheadTask>).running === true, overdue: (item as Partial<AheadTask>).overdue === true });
+  }
+  return tasks;
 }
 
 export function applyLive(state: LiveState, event: LiveEvent): LiveState {
@@ -36,6 +68,8 @@ export function applyLive(state: LiveState, event: LiveEvent): LiveState {
       status: event.data.status,
       queuePosition: event.data.queue_position,
       waitSeconds: event.data.wait_seconds ?? 0,
+      expected: event.data.expected,
+      ahead: event.data.ahead ?? [],
       steps: event.data.steps,
       spentUsd: event.data.spent_usd,
       activity: running ? state.activity : undefined,
@@ -65,7 +99,10 @@ export function parseEvent(kind: "status" | "finding" | "activity", raw: string)
       const candidate = data as Partial<StatusEvent>;
       if (typeof candidate.status !== "string" || typeof candidate.queue_position !== "number") return undefined;
       const wait = typeof candidate.wait_seconds === "number" && candidate.wait_seconds > 0 ? candidate.wait_seconds : 0;
-      return { kind, data: { status: candidate.status, queue_position: candidate.queue_position, wait_seconds: wait, steps: candidate.steps ?? 0, spent_usd: candidate.spent_usd ?? 0 } };
+      const status: StatusEvent = { status: candidate.status, queue_position: candidate.queue_position, wait_seconds: wait, ahead: aheadOf(candidate.ahead), steps: candidate.steps ?? 0, spent_usd: candidate.spent_usd ?? 0 };
+      const expected = expectedOf(candidate.expected);
+      if (expected !== undefined) status.expected = expected;
+      return { kind, data: status };
     }
     const candidate = data as Partial<Finding>;
     if (typeof candidate.seq !== "number" || typeof candidate.label !== "string" || typeof candidate.category !== "string" || !Array.isArray(candidate.evidence)) {

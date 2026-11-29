@@ -1,5 +1,33 @@
 {
+  "ahead": [
+    {
+      "high": 30,
+      "kind": "elf",
+      "low": 30,
+      "overdue": true,
+      "running": true
+    },
+    {
+      "high": 180,
+      "kind": "apk",
+      "low": 90,
+      "overdue": false,
+      "running": false
+    },
+    {
+      "high": 600,
+      "kind": "ipa",
+      "low": 180,
+      "overdue": false,
+      "running": false
+    }
+  ],
   "created_at": "2026-11-28T08:11:57.2Z",
+  "expected": {
+    "high": 180,
+    "low": 90,
+    "measured": false
+  },
   "findings": [],
   "id": "877967d2d608d4d2747120d7e12a9835",
   "key_source": "platform",
@@ -18,5 +46,5 @@
     "size": 1342270
   },
   "visibility": "private",
-  "wait_seconds": 240
+  "wait_seconds": 540
 }

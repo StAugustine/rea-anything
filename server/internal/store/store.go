@@ -418,6 +418,57 @@ func (s *Store) TypicalRunSeconds(ctx context.Context, recent int) (seconds floa
 	return float64(durations[len(durations)/2]) / 1000, nil
 }
 
+type Waiting struct {
+	Kind      string
+	Size      int64
+	Running   bool
+	StartedAt time.Time
+}
+
+func (s *Store) RunSeconds(ctx context.Context, kind string, aboveBytes, upToBytes int64, recent int) (seconds []int, err error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT j.finished_at - j.started_at FROM jobs j JOIN uploads u ON u.id = j.upload_id
+		 WHERE j.status NOT IN (?, ?, ?) AND u.kind = ? AND u.size > ? AND u.size <= ?
+		 AND j.started_at IS NOT NULL AND j.finished_at IS NOT NULL AND j.finished_at > j.started_at
+		 ORDER BY j.finished_at DESC LIMIT ?`, StatusQueued, StatusRunning, StatusFailed, kind, aboveBytes, upToBytes, recent)
+	if err != nil {
+		return nil, fmt.Errorf("run times by kind: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var millisTaken int64
+		if err := rows.Scan(&millisTaken); err != nil {
+			return nil, fmt.Errorf("read run time: %w", err)
+		}
+		seconds = append(seconds, int(millisTaken/1000))
+	}
+	return seconds, rows.Err()
+}
+
+func (s *Store) QueueAhead(ctx context.Context, id string) (ahead []Waiting, err error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT u.kind, u.size, q.status = ?, COALESCE(q.started_at, 0)
+		 FROM jobs me JOIN jobs q ON q.id != me.id JOIN uploads u ON u.id = q.upload_id
+		 WHERE me.id = ? AND me.status = ? AND (q.status = ? OR (q.status = ?
+		 AND (q.created_at < me.created_at OR (q.created_at = me.created_at AND q.id < me.id))))
+		 ORDER BY q.status = ? DESC, q.created_at, q.id`,
+		StatusRunning, id, StatusQueued, StatusRunning, StatusQueued, StatusRunning)
+	if err != nil {
+		return nil, fmt.Errorf("queue ahead: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var item Waiting
+		var started int64
+		if err := rows.Scan(&item.Kind, &item.Size, &item.Running, &started); err != nil {
+			return nil, fmt.Errorf("read queue ahead: %w", err)
+		}
+		item.StartedAt = time.UnixMilli(started).UTC()
+		ahead = append(ahead, item)
+	}
+	return ahead, rows.Err()
+}
+
 func (s *Store) RunningJobs(ctx context.Context) (int, error) {
 	var running int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM jobs WHERE status = ?`, StatusRunning).Scan(&running); err != nil {

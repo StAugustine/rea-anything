@@ -86,15 +86,19 @@ export function synthesize(read: Read): Record<string, Json> {
     error,
     ...changes,
   });
-  const waiting = (position: number, seconds: number): Json => ({
+  const expected = { low: 90, high: 180, measured: false };
+  const waiting = (position: number, seconds: number, ahead: Json[]): Json => ({
     ...without(unstarted, ["finished_at"]),
     status: "queued",
     queue_position: position,
     wait_seconds: seconds,
+    expected,
+    ahead,
   });
   const running = (count: number): Json => ({
     ...without(unfinished, ["finished_at"]),
     status: "running",
+    expected,
     findings: renumbered(all.slice(0, count), startedAt),
     steps: count === 0 ? 1 : count,
     spent_usd: count === 0 ? 0.0004 : 0.0061,
@@ -107,8 +111,12 @@ export function synthesize(read: Read): Record<string, Json> {
     "synth-findings-20": withFindings(20),
     "synth-findings-40": withFindings(40),
     "synth-findings-60": withFindings(60),
-    "synth-queued": waiting(3, 240),
-    "synth-queued-next": waiting(1, 45),
+    "synth-queued": waiting(3, 540, [
+      { kind: "elf", low: 30, high: 30, running: true, overdue: true },
+      { kind: "apk", low: 90, high: 180, running: false, overdue: false },
+      { kind: "ipa", low: 180, high: 600, running: false, overdue: false },
+    ]),
+    "synth-queued-next": waiting(1, 60, [{ kind: "apk", low: 30, high: 90, running: true, overdue: false }]),
     "synth-running": running(6),
     "synth-running-empty": running(0),
     "synth-budget-run": stopped("budget_exceeded", "run budget exceeded", 14),

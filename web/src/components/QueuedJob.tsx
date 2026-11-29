@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { deleteJob } from "@/lib/api";
 import { formatBytes, initialOf, kindName } from "@/lib/format";
 import type { LiveState } from "@/lib/live";
-import { deletionText, flowSteps, keySourceText, orbitTurns, queueStep, queueWords, shortHash, waitedText } from "@/lib/queue-view";
+import { aheadRows, deletionText, dotSize, flowSteps, keySourceText, orbitTurns, queueStep, queueWords, shortHash, waitedText } from "@/lib/queue-view";
 import type { Job } from "@/lib/types";
 import { deleteErrorText } from "./DeleteJob";
 import styles from "./queue.module.css";
@@ -43,8 +43,11 @@ export function QueuedJob({ job, live }: { job: Job; live: LiveState }) {
   }
 
   const fileName = job.upload.filename ?? "应用";
-  const words = queueWords(live.queuePosition, live.waitSeconds);
-  const turns = orbitTurns(Math.min(words.ahead, mostDots));
+  const rows = aheadRows(live.ahead);
+  const words = queueWords(live.queuePosition, live.waitSeconds, live.expected, rows.filter((row) => row.running).length);
+  const dots = rows.length > 0 ? rows.slice(0, mostDots) : Array.from({ length: Math.min(words.ahead, mostDots) }, () => undefined);
+  const turns = orbitTurns(dots.length);
+  const selfSize = live.expected ? dotSize(live.expected.high) : undefined;
   const source = keySourceText(job.key_source);
   const waited = now === undefined ? "" : waitedText(job.created_at, now);
 
@@ -111,10 +114,17 @@ export function QueuedJob({ job, live }: { job: Job; live: LiveState }) {
             <span className={styles.ringOuter} />
             <span className={styles.ringInner} />
             <span className={styles.spin}>
-              {turns.ahead.map((turn) => (
-                <span key={turn} className={styles.ahead} style={{ "--turn": `${turn}turn` } as CSSProperties} />
-              ))}
-              <span className={styles.self} style={{ "--turn": `${turns.self}turn` } as CSSProperties} />
+              {turns.ahead.map((turn, index) => {
+                const row = dots[index];
+                return (
+                  <span
+                    key={turn}
+                    className={`${styles.ahead} ${row?.running ? styles.aheadRunning : ""}`}
+                    style={{ "--turn": `${turn}turn`, ...(row ? { "--dot": `${row.size}px` } : {}) } as CSSProperties}
+                  />
+                );
+              })}
+              <span className={styles.self} style={{ "--turn": `${turns.self}turn`, ...(selfSize ? { "--dot": `${selfSize}px` } : {}) } as CSSProperties} />
             </span>
             <span className={styles.block}>
               <span className={styles.blockInitial}>{initialOf(fileName)}</span>
@@ -126,9 +136,26 @@ export function QueuedJob({ job, live }: { job: Job; live: LiveState }) {
               {words.headline}
             </h1>
             <p className={styles.sub}>{words.sub}</p>
+            {words.typical ? <p className={styles.typical}>{words.typical}</p> : null}
           </div>
+          {rows.length > 0 ? (
+            <section className={styles.aheadList} aria-label="排在前面的任务">
+              <h2 className={styles.aheadTitle}>轮到你之前</h2>
+              <ol className={styles.aheadRows}>
+                {rows.map((row) => (
+                  <li key={row.key} className={styles.aheadRow}>
+                    <span className={`${styles.aheadMark} ${row.running ? styles.aheadRunning : ""}`} aria-hidden="true" />
+                    <span className={styles.aheadName}>{row.name}</span>
+                    <span className={styles.aheadTime}>{row.time}</span>
+                  </li>
+                ))}
+              </ol>
+              {words.ahead > rows.filter((row) => !row.running).length ? <p className={styles.aheadMore}>只列出最前面的几个。</p> : null}
+              <p className={styles.aheadMore}>点越大，预计越久；空心的正在分析。时间是按同类文件估的，不是倒计时。</p>
+            </section>
+          ) : null}
           <ul className={styles.legend} aria-hidden="true">
-            {words.ahead > 0 ? (
+            {dots.length > 0 ? (
               <li>
                 <span className={styles.legendAhead} />
                 排在前面的任务
@@ -205,7 +232,7 @@ export function QueuedJob({ job, live }: { job: Job; live: LiveState }) {
         </span>
         <span className={styles.barRule} aria-hidden="true" />
         <span className={styles.barText}>
-          {words.ahead > 0 ? `前面 ${words.ahead} 个任务` : "下一个就是你"}
+          {words.ahead > 0 ? `前面 ${words.ahead} 个在排队` : "排队的里面你是第一个"}
           {source ? ` · ${source}` : ""}
         </span>
         <span className={styles.barTime}>{[waited, words.eta].filter((part) => part !== "").join(" · ")}</span>

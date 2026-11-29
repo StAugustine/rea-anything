@@ -1,4 +1,5 @@
-import { waitText } from "./format";
+import { platformOf, waitText } from "./format";
+import type { AheadTask, ExpectedRange } from "./types";
 
 export const flowSteps = ["上传", "校验", "排队", "沙箱", "分析", "脱敏", "完成"] as const;
 export const queueStep = 2;
@@ -8,20 +9,79 @@ export interface QueueWords {
   sub: string;
   ahead: number;
   eta: string;
+  typical: string;
 }
 
-export function queueWords(position: number, waitSeconds: number): QueueWords {
+function minutes(seconds: number): string {
+  return String(Math.round(seconds / 30) / 2);
+}
+
+export function rangeText(low: number, high: number): string {
+  if (!Number.isFinite(low) || !Number.isFinite(high) || high <= 0) return "";
+  if (high <= 60) return "不到 1 分钟";
+  if (low >= high) return `约 ${minutes(high)} 分钟`;
+  return `${minutes(Math.max(low, 30))}–${minutes(high)} 分钟`;
+}
+
+export function typicalText(expected: ExpectedRange | undefined, waitSeconds: number): string {
+  if (expected === undefined) return "";
+  const range = rangeText(expected.low, expected.high);
+  if (range === "") return "";
+  const basis = expected.measured ? "这类文件最近通常要" : "这类文件一般要";
+  const whole = Math.max(1, Math.round((Math.max(waitSeconds, 0) + (expected.low + expected.high) / 2) / 60));
+  return `${basis} ${range}，大约 ${whole} 分钟后能看到完整地图。`;
+}
+
+function joined(prefix: string, range: string): string {
+  if (range === "") return "";
+  return /^\d/.test(range) ? `${prefix} ${range}` : `${prefix}${range}`;
+}
+
+export interface AheadRow {
+  key: string;
+  name: string;
+  time: string;
+  running: boolean;
+  size: number;
+}
+
+const smallestDot = 8;
+const largestDot = 16;
+const longestShown = 1200;
+
+export function dotSize(high: number): number {
+  const share = Math.min(Math.max(high, 0), longestShown) / longestShown;
+  return Math.round(smallestDot + (largestDot - smallestDot) * Math.sqrt(share));
+}
+
+export function aheadRows(ahead: readonly AheadTask[]): AheadRow[] {
+  return ahead.map((task, index) => {
+    const range = rangeText(task.low, task.high);
+    return {
+      key: `${index}-${task.kind}`,
+      name: platformOf(task.kind),
+      time: task.overdue ? "正在分析，比同类慢一些，还在跑" : joined(task.running ? "正在分析，还剩" : "预计", range),
+      running: task.running,
+      size: dotSize(task.high),
+    };
+  });
+}
+
+export function queueWords(position: number, waitSeconds: number, expected?: ExpectedRange, running = 0): QueueWords {
+  const busy = running > 0 ? `，${running} 个正在分析` : "";
+  const typical = typicalText(expected, waitSeconds);
   const place = Math.max(1, Math.floor(position));
   const ahead = place - 1;
   const wait = waitText(waitSeconds).replace("大约还要等 ", "");
   if (ahead === 0) {
-    return { headline: "下一个就是你。", sub: "沙箱一空出来，地图就开始生长。", ahead, eta: wait ? `约 ${wait}后开始` : "马上开始" };
+    return { headline: "下一个就是你。", sub: running > 0 ? "排队的里面你是第一个。正在分析的那个一结束，地图就开始生长。" : "沙箱一空出来，地图就开始生长。", ahead, eta: wait ? `约 ${wait}后开始` : "马上开始", typical };
   }
   return {
     headline: `你排在第 ${place} 位。`,
-    sub: wait ? `前面还有 ${ahead} 个任务，预计约 ${wait}后开始。` : `前面还有 ${ahead} 个任务。`,
+    sub: wait ? `前面还有 ${ahead} 个任务在排队${busy}，预计约 ${wait}后开始。` : `前面还有 ${ahead} 个任务在排队${busy}。`,
     ahead,
     eta: wait ? `约 ${wait}后开始` : "",
+    typical,
   };
 }
 

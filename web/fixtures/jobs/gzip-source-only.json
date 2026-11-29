@@ -1,6 +1,12 @@
 {
+  "ahead": [],
   "created_at": "2026-11-28T15:56:49.237Z",
   "error": "the archive holds source code, not a compiled program; this service analyzes compiled programs",
+  "expected": {
+    "high": 0,
+    "low": 0,
+    "measured": false
+  },
   "findings": [],
   "finished_at": "2026-11-28T15:56:50.169Z",
   "id": "2b4388d6ee62be31429f76a4f777e45b",
