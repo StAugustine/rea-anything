@@ -291,7 +291,7 @@ func failureCode(err error) string {
 	case errors.Is(err, ErrUnsupported), errors.Is(err, ErrNotMachO):
 		return "unsupported"
 	case errors.Is(err, ErrUnsafePath), errors.Is(err, ErrUnsafeLink), errors.Is(err, ErrUnsafeType), errors.Is(err, ErrThroughLink),
-		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal), errors.Is(err, ErrBadPackage), errors.Is(err, ErrBadASAR), errors.Is(err, ErrBadJar), errors.Is(err, ErrBadBundle), errors.Is(err, ErrBadDiskImage), errors.Is(err, ErrBadVolume), errors.Is(err, ErrBadCompound), errors.Is(err, ErrBadMSI), errors.Is(err, ErrBadCabinet), errors.Is(err, ErrBadSevenZip), errors.Is(err, ErrBadNSIS):
+		errors.Is(err, ErrDuplicate), errors.Is(err, ErrTooDeep), errors.Is(err, ErrTooManyWraps), errors.Is(err, ErrBadUniversal), errors.Is(err, ErrBadPackage), errors.Is(err, ErrBadASAR), errors.Is(err, ErrBadJar), errors.Is(err, ErrBadBundle), errors.Is(err, ErrBadDiskImage), errors.Is(err, ErrBadVolume), errors.Is(err, ErrBadCompound), errors.Is(err, ErrBadMSI), errors.Is(err, ErrBadCabinet), errors.Is(err, ErrBadSevenZip), errors.Is(err, ErrBadNSIS), errors.Is(err, ErrBadInno):
 		return "unsafe"
 	}
 	return "failed"

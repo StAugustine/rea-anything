@@ -243,12 +243,17 @@ func nsisParse(header []byte, most int) (nsisHeader, error) {
 			}
 			name = path.Clean(name)
 			taken[third] = true
-			if folded := strings.ToLower(name); named[folded] {
-				parsed.alternates++
-				continue
-			} else {
-				named[folded] = true
+			plain := name
+			for other := 2; named[strings.ToLower(name)]; other++ {
+				if other > most {
+					return parsed, fmt.Errorf("%w: more than %d", ErrTooManyFiles, most)
+				}
+				name = "$alternative" + strconv.Itoa(other) + "/" + plain
 			}
+			if name != plain {
+				parsed.alternates++
+			}
+			named[strings.ToLower(name)] = true
 			parsed.files = append(parsed.files, nsisFile{name: name, offset: third})
 			if len(parsed.files) > most {
 				return parsed, fmt.Errorf("%w: more than %d", ErrTooManyFiles, most)
@@ -431,7 +436,7 @@ func (e *extractor) nsisInstaller(file *os.File, at int64) error {
 	}
 	e.manifest.Package = &Package{Format: FormatNSIS, Architecture: "Windows", Depends: []string{}, Scripts: []Script{}, Findings: []Finding{{
 		Category: "behavior", Label: "NSIS 安装器里的文件", Confidence: "observed",
-		Summary:  clip(fmt.Sprintf("这是一个 NSIS 安装器（%s），安装脚本里登记了 %d 个要释放的文件。这里只读出了文件与它们的目标目录，没有执行安装脚本，也没有解读其中的注册表、快捷方式等其它指令。以 $ 加数字开头的目录是安装器的内部变量（比如临时的插件目录），不是安装位置。另有 %d 个文件与已取出的文件装到同一路径（脚本按条件选其一），只取了先出现的那个。", method, len(e.manifest.Files), parsed.alternates), summaryRunes),
+		Summary:  clip(fmt.Sprintf("这是一个 NSIS 安装器（%s），安装脚本里登记了 %d 个要释放的文件。这里只读出了文件与它们的目标目录，没有执行安装脚本，也没有解读其中的注册表、快捷方式等其它指令。以 $ 加数字开头的目录是安装器的内部变量（比如临时的插件目录），不是安装位置。另有 %d 个文件与已取出的文件装到同一路径（脚本按条件选其一），放在 $alternative 开头的目录里。", method, len(e.manifest.Files), parsed.alternates), summaryRunes),
 		Evidence: []Evidence{{Source: "安装脚本的释放文件指令", Detail: clip("目标目录："+strings.Join(shown, "、"), summaryRunes)}},
 	}}}
 	return nil

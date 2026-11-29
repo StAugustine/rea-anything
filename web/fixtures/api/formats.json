@@ -66,7 +66,7 @@
     },
     {
       "kind": "inno",
-      "support": "unsupported"
+      "support": "full"
     },
     {
       "kind": "macho",

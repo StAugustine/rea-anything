@@ -151,10 +151,10 @@ func TestNSISInstallersOfEachLayoutAreUnpacked(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if manifest.Format != FormatNSIS || len(manifest.Files) != 4 || manifest.Package == nil || !strings.Contains(manifest.Package.Findings[0].Summary, "另有 1 个文件") {
+		if manifest.Format != FormatNSIS || len(manifest.Files) != 5 || manifest.Package == nil || !strings.Contains(manifest.Package.Findings[0].Summary, "另有 1 个文件") {
 			t.Fatalf("%s: %+v", name, manifest)
 		}
-		for path, want := range map[string]string{"tool.exe": "MZprogram. ", "docs/guide.txt": "how to use it\n", "license.txt": "terms\n", "$26/System.dll": "a plugin"} {
+		for path, want := range map[string]string{"tool.exe": "MZprogram. ", "docs/guide.txt": "how to use it\n", "license.txt": "terms\n", "$26/System.dll": "a plugin", "$alternative2/tool.exe": "the same destination"} {
 			got, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(path)))
 			if err != nil || !strings.HasPrefix(string(got), want) {
 				t.Fatalf("%s: %s: %q %v", name, path, got, err)
@@ -240,7 +240,7 @@ func TestRealNSISInstallerYieldsItsProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	choice, err := Choose(out, manifest.Files)
-	if err != nil || len(manifest.Files) != 253 || choice.Primary.Kind != KindPE || choice.Primary.Path != "notepad++.exe" || choice.Primary.Size != 8935408 {
+	if err != nil || len(manifest.Files) != 254 || choice.Primary.Kind != KindPE || choice.Primary.Path != "notepad++.exe" || choice.Primary.Size != 8935408 {
 		t.Fatalf("%d files, %+v %v", len(manifest.Files), choice.Primary, err)
 	}
 	program, err := os.ReadFile(filepath.Join(out, "notepad++.exe"))

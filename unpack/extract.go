@@ -438,6 +438,10 @@ func Extract(archivePath, outDir string, limits Limits) (manifest Manifest, err 
 	case read >= 2 && string(magic[:2]) == "MZ" && nsisOffset(file, fileSize(file)) >= 0:
 		e.manifest.Layers = append(e.manifest.Layers, FormatNSIS)
 		err = e.nsisInstaller(file, nsisOffset(file, fileSize(file)))
+	case read >= 2 && string(magic[:2]) == "MZ" && innoFound(file):
+		e.manifest.Layers = append(e.manifest.Layers, FormatInno)
+		data, files, _ := innoTable(file, fileSize(file))
+		err = e.innoInstaller(file, data, files)
 	case read >= len(xarMagic) && string(magic[:len(xarMagic)]) == xarMagic:
 		e.manifest.Layers = append(e.manifest.Layers, FormatPKG)
 		err = e.xarArchive(file)
@@ -472,4 +476,9 @@ func fileSize(file *os.File) int64 {
 		return 0
 	}
 	return info.Size()
+}
+
+func innoFound(file *os.File) bool {
+	_, _, found := innoTable(file, fileSize(file))
+	return found
 }

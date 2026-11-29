@@ -24,7 +24,8 @@
     "dmg",
     "msi",
     "7z",
-    "nsis"
+    "nsis",
+    "inno"
   ],
   "links": true,
   "max_upload_bytes": 524288000,

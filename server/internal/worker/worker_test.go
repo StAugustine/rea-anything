@@ -511,7 +511,7 @@ func TestKindWithoutAProfileFailsBeforeSpendingAnything(t *testing.T) {
 	h := newHarness(t, box)
 	ctx := context.Background()
 	now := time.Now()
-	upload := store.Upload{ID: "native", Owner: "o", SHA256: "n", Filename: "tool", Kind: "inno", Size: 3, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	upload := store.Upload{ID: "native", Owner: "o", SHA256: "n", Filename: "tool", Kind: "aab", Size: 3, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
 	if err := h.worker.Store.CreateUpload(ctx, upload); err != nil {
 		t.Fatal(err)
 	}
@@ -663,7 +663,7 @@ func TestArchiveProblemsEndTheJobBeforeAnyModelSpend(t *testing.T) {
 		"unknown code":          {[]string{`{"error":"x","code":"something_new"}`}, 1, "the archive could not be unpacked safely"},
 		"crashed":               {[]string{"panic: boom"}, 2, "the archive could not be unpacked safely"},
 		"no output":             {nil, 0, "the archive could not be unpacked safely"},
-		"kind without profile":  {[]string{`{"choice":{"primary":{"kind":"inno","size":10}}}`}, 0, "the main program in the archive is a inno file, which cannot be analyzed yet"},
+		"kind without profile":  {[]string{`{"choice":{"primary":{"kind":"aab","size":10}}}`}, 0, "the main program in the archive is a aab file, which cannot be analyzed yet"},
 		"war inside not yet":    {[]string{`{"choice":{"primary":{"kind":"war","size":11}}}`}, 0, "the main program in the archive is a war file, which cannot be analyzed yet"},
 		"kind the server never": {[]string{`{"choice":{"primary":{"kind":"<script>alert(1)</script>","size":10}}}`}, 0, "the archive contains no program that can be analyzed"},
 	}

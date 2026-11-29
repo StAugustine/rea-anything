@@ -18,15 +18,6 @@ describe("unsupportedText", () => {
     expect(text).toContain("目前支持：Android 安装包（APK）、Android 拆分包（XAPK）。");
   });
 
-  it("explains that an installer has to be unpacked before its program can be analyzed", () => {
-    for (const kind of ["inno"]) {
-      const text = unsupportedText(kind, ["pe", "zip"]);
-      expect(text).toContain("Windows 安装程序");
-      expect(text).toContain("只能看到安装器的外壳");
-      expect(text).toContain("主程序 exe 单独上传");
-    }
-  });
-
   it("tells the uploader when the server has no room, without blaming the file", () => {
     const text = uploadErrorText(new ApiError(507, "storage is nearly full; try again later"));
     expect(text).toContain("存储空间快满了");
