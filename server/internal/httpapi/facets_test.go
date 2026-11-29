@@ -106,8 +106,8 @@ func TestPublicMapsCanBeNarrowedByWhatTheyHoldAndSearchedByCodeLocation(t *testi
 		t.Fatalf("a map with no findings is neither inferred nor all observed: %+v", all)
 	}
 	narrowed := f.facets(t, "has=network")
-	if narrowed.Total != 1 || narrowed.Has["permission"] != 1 || narrowed.Kinds["apk"] != 1 {
-		t.Fatalf("the total follows the chosen conditions, each condition's own count does not: %+v", narrowed)
+	if narrowed.Total != 1 || narrowed.Has["permission"] != 0 || narrowed.Has["network"] != 1 || narrowed.Has["inferred"] != 1 || narrowed.Has["observed"] != 0 || narrowed.Kinds["apk"] != 1 {
+		t.Fatalf("each condition's count is what choosing it as well would leave, and a chosen one shows the current total: %+v", narrowed)
 	}
 	byOrigin := f.facets(t, "origin=example.Main")
 	if byOrigin.Total != 2 || byOrigin.Has["network"] != 1 || byOrigin.Has["permission"] != 1 {

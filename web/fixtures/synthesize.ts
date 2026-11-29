@@ -59,7 +59,7 @@ function sorted(value: unknown): unknown {
 }
 
 export function synthesize(read: Read): Record<string, Json> {
-  const completed = read(base);
+  const completed = without(read(base), ["app"]);
   const startedAt = String(completed["started_at"]);
   const all = pooledFindings(read);
   const unfinished = without(completed, ["overview", "report"]);
@@ -106,7 +106,30 @@ export function synthesize(read: Read): Record<string, Json> {
   const upload = completed["upload"] as Json;
   const overview = completed["overview"] as Json;
 
+  const app = read(base)["app"] as Json;
+  const appKey = (signer: string): string => `android:${String(app["identifier"])}:${signer}`;
+  const appId = (key: string): string => createHash("sha256").update(key).digest("hex").slice(0, 32);
+  const otherSigner = "b2".repeat(32);
+  const daysBefore = (iso: unknown, days: number): string => new Date(Date.parse(String(iso)) - days * 86_400_000).toISOString();
+
   const variants: Record<string, Json> = {
+    "synth-app-older": {
+      ...withFindings(12),
+      app: { ...app, version: "3.4", build: "34" },
+      created_at: daysBefore(completed["created_at"], 30),
+      started_at: daysBefore(completed["started_at"], 30),
+      finished_at: daysBefore(completed["finished_at"], 30),
+    },
+    "synth-app-other-key": {
+      ...withFindings(8),
+      app: { ...app, version: "9.9", build: "99", signer: otherSigner, id: appId(appKey(otherSigner)) },
+      finished_at: daysBefore(completed["finished_at"], 3),
+    },
+    "synth-app-unverified": {
+      ...withFindings(6),
+      app: { ...without(app, ["signer"]), version: "3.5-mod", build: "35", verified: false, id: appId(`unverified:${identifier("synth-app-unverified")}`) },
+      finished_at: daysBefore(completed["finished_at"], 1),
+    },
     "synth-findings-5": withFindings(5),
     "synth-findings-20": withFindings(20),
     "synth-findings-40": withFindings(40),

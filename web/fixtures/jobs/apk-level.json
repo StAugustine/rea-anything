@@ -1,5 +1,14 @@
 {
   "ahead": [],
+  "app": {
+    "build": "35",
+    "id": "79fbfef7e44789a01b4c6e91e2256f9a",
+    "identifier": "org.woheller69.level",
+    "platform": "android",
+    "signer": "234ebfa74fee9820292966977748b6d95cd75b4fcb1eed381d8648b36e14f5ca",
+    "verified": true,
+    "version": "3.5"
+  },
   "created_at": "2026-11-28T08:11:57.2Z",
   "expected": {
     "high": 0,

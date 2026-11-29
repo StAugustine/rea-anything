@@ -663,7 +663,13 @@ func (s *Store) PublicFacets(ctx context.Context, filter PublicFilter) (facets F
 	where, args = filter.base(true, false)
 	columns := make([]string, 0, len(HasNames))
 	for _, name := range HasNames {
-		columns = append(columns, `COALESCE(SUM(CASE WHEN `+hasConditions[name]+` THEN 1 ELSE 0 END), 0)`)
+		together := hasConditions[name]
+		for _, chosen := range filter.Has {
+			if condition, ok := hasConditions[chosen]; ok && chosen != name {
+				together += ` AND ` + condition
+			}
+		}
+		columns = append(columns, `COALESCE(SUM(CASE WHEN `+together+` THEN 1 ELSE 0 END), 0)`)
 	}
 	counts := make([]int, len(HasNames))
 	targets := make([]any, len(HasNames))

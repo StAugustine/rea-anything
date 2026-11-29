@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"rea-anything/server/internal/appid"
 	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/keys"
 	"rea-anything/server/internal/origin"
@@ -750,6 +751,7 @@ func TestInterfaceFixtureHasTheShapeTheAPIServes(t *testing.T) {
 		Report   string          `json:"report"`
 		Overview json.RawMessage `json:"overview"`
 		Findings []store.Finding `json:"findings"`
+		App      json.RawMessage `json:"app"`
 	}
 	var fixtureShape any
 	if err := errors.Join(json.Unmarshal(data, &fixtureJob), json.Unmarshal(data, &fixtureShape)); err != nil {
@@ -768,6 +770,13 @@ func TestInterfaceFixtureHasTheShapeTheAPIServes(t *testing.T) {
 		}
 	}
 	if err := f.api.Store.SetOverview(ctx, created.JobID, string(fixtureJob.Overview)); err != nil {
+		t.Fatal(err)
+	}
+	app, err := appid.Accept(fixtureJob.App, created.JobID)
+	if err != nil {
+		t.Fatalf("the fixture's app must pass the same validation as one from the prepare step: %v", err)
+	}
+	if err := f.api.Store.SetJobApp(ctx, created.JobID, app, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.api.Store.FinishJob(ctx, created.JobID, store.Result{Status: store.StatusCompleted, Report: fixtureJob.Report, SpentUSD: 0.01, Steps: 3}, time.Now()); err != nil {

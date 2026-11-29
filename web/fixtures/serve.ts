@@ -69,6 +69,26 @@ function publicView(job: Json): Json {
   };
 }
 
+function originKeys(job: Json): Set<string> {
+  const keys = new Set<string>();
+  for (const finding of findingsOf(job)) {
+    for (const evidence of (finding["evidence"] ?? []) as Json[]) {
+      const origin = evidence["origin"] as Json | undefined;
+      if (origin !== undefined && typeof origin["key"] === "string") keys.add(`${String(origin["kind"])}:${origin["key"]}`);
+    }
+  }
+  return keys;
+}
+
+const hasChecks: Record<string, (job: Json) => boolean> = {
+  network: (job) => findingsOf(job).some((finding) => finding["category"] === "network"),
+  third_party: (job) => findingsOf(job).some((finding) => finding["category"] === "third_party"),
+  permission: (job) => findingsOf(job).some((finding) => finding["category"] === "permission"),
+  notable: (job) => findingsOf(job).some((finding) => finding["category"] === "risk" || finding["category"] === "packer"),
+  inferred: (job) => findingsOf(job).some((finding) => finding["confidence"] !== "observed"),
+  observed: (job) => findingsOf(job).length > 0 && findingsOf(job).every((finding) => finding["confidence"] === "observed"),
+};
+
 function listing(job: Json, visibility: unknown, mine = false): Json {
   const overview = (job["overview"] ?? {}) as Json;
   const upload = job["upload"] as Json;
@@ -80,7 +100,14 @@ function listing(job: Json, visibility: unknown, mine = false): Json {
     size: upload["size"],
     categories: findingsOf(job).map((finding) => finding["category"]),
     created_at: job["created_at"],
+    origins: originKeys(job).size,
+    inferred: findingsOf(job).filter((finding) => finding["confidence"] !== "observed").length,
   };
+  const app = job["app"] as Json | undefined;
+  if (app !== undefined) {
+    entry["app_id"] = app["id"];
+    if (typeof app["version"] === "string") entry["version"] = app["version"];
+  }
   if (typeof overview["app_name"] === "string") entry["app_name"] = overview["app_name"];
   if (typeof overview["headline"] === "string") entry["headline"] = overview["headline"];
   if (typeof job["finished_at"] === "string") entry["finished_at"] = job["finished_at"];
@@ -243,16 +270,95 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     return { jobs: empty ? [] : entries.slice(0, limit) };
   };
 
-  const publicList = (request: IncomingMessage, url: URL): Json => {
+  const matching = (url: URL, withKinds: boolean, withHas: boolean): Json[] => {
     const query = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+    const origin = (url.searchParams.get("origin") ?? "").trim().toLowerCase();
     const kinds = (url.searchParams.get("kind") ?? "").split(",").filter((kind) => kind !== "");
-    const entries = [...jobs.values()]
+    const has = (url.searchParams.get("has") ?? "").split(",").filter((name) => name !== "");
+    const seen = new Set<unknown>();
+    return [...jobs.values()]
       .filter(published)
+      .filter((job) => (seen.has(job["id"]) ? false : seen.add(job["id"]) !== undefined))
+      .filter((job) => !withKinds || kinds.length === 0 || kinds.includes(String((job["upload"] as Json)["kind"])))
+      .filter((job) => {
+        const overview = (job["overview"] ?? {}) as Json;
+        return query === "" || `${String(overview["app_name"] ?? "")} ${String((job["upload"] as Json)["kind"])}`.toLowerCase().includes(query);
+      })
+      .filter((job) => origin === "" || [...originKeys(job)].some((key) => key.toLowerCase().includes(origin)))
+      .filter((job) => !withHas || has.every((name) => hasChecks[name]?.(job) === true));
+  };
+
+  const publicList = (request: IncomingMessage, url: URL): Json => {
+    const entries = matching(url, true, true)
       .map((job) => listing(job, "public"))
-      .filter((entry) => kinds.length === 0 || kinds.includes(String(entry["kind"])))
-      .filter((entry) => query === "" || `${String(entry["app_name"] ?? "")} ${String(entry["kind"])}`.toLowerCase().includes(query))
       .sort((a, b) => String(b["finished_at"]).localeCompare(String(a["finished_at"])));
     return listed(request, url, entries);
+  };
+
+  const publicFacets = (url: URL): Json => {
+    const kinds: Record<string, number> = {};
+    for (const job of matching(url, false, true)) {
+      const kind = String((job["upload"] as Json)["kind"]);
+      kinds[kind] = (kinds[kind] ?? 0) + 1;
+    }
+    const base = matching(url, true, false);
+    const chosen = (url.searchParams.get("has") ?? "").split(",").filter((name) => name !== "");
+    const has = Object.fromEntries(
+      Object.entries(hasChecks).map(([name, check]) => [name, base.filter((job) => check(job) && chosen.every((other) => other === name || hasChecks[other]?.(job) === true)).length]),
+    );
+    return { total: empty ? 0 : matching(url, true, true).length, kinds: empty ? {} : kinds, has: empty ? Object.fromEntries(Object.keys(hasChecks).map((name) => [name, 0])) : has };
+  };
+
+  const appGroups = (): Map<string, Json[]> => {
+    const groups = new Map<string, Json[]>();
+    const seen = new Set<unknown>();
+    for (const job of jobs.values()) {
+      const app = job["app"] as Json | undefined;
+      if (!published(job) || app === undefined || seen.has(job["id"])) continue;
+      seen.add(job["id"]);
+      const id = String(app["id"]);
+      groups.set(id, [...(groups.get(id) ?? []), job]);
+    }
+    for (const group of groups.values()) group.sort((a, b) => String(b["finished_at"]).localeCompare(String(a["finished_at"])));
+    return groups;
+  };
+
+  const appSummary = (group: Json[]): Json => {
+    const newest = group[0] as Json;
+    const app = newest["app"] as Json;
+    const summary: Json = { id: app["id"], platform: app["platform"], identifier: app["identifier"], verified: app["verified"] === true, versions: group.length, latest_at: newest["finished_at"] };
+    if (typeof app["signer"] === "string") summary["signer"] = app["signer"];
+    if (typeof app["team"] === "string") summary["team"] = app["team"];
+    return summary;
+  };
+
+  const release = (job: Json): Json => {
+    const app = job["app"] as Json;
+    const entry = listing(job, "public");
+    if (typeof app["build"] === "string") entry["build"] = app["build"];
+    return entry;
+  };
+
+  const appList = (url: URL): Json => {
+    const query = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+    const platform = url.searchParams.get("platform") ?? "";
+    const apps = [...appGroups().values()]
+      .filter((group) => platform === "" || (group[0] as Json)["app"] !== undefined && ((group[0] as Json)["app"] as Json)["platform"] === platform)
+      .filter((group) => query === "" || String(((group[0] as Json)["app"] as Json)["identifier"]).toLowerCase().includes(query))
+      .sort((a, b) => String((b[0] as Json)["finished_at"]).localeCompare(String((a[0] as Json)["finished_at"])))
+      .map((group) => ({ ...appSummary(group), latest: release(group[0] as Json) }));
+    return { apps: empty ? [] : apps };
+  };
+
+  const appDetail = (id: string): Json | undefined => {
+    const groups = appGroups();
+    const group = groups.get(id);
+    if (group === undefined || empty) return undefined;
+    const summary = appSummary(group);
+    const others = [...groups.values()]
+      .map(appSummary)
+      .filter((other) => other["id"] !== id && other["platform"] === summary["platform"] && other["identifier"] === summary["identifier"]);
+    return { ...summary, releases: group.map(release), others };
   };
 
   const mineList = (request: IncomingMessage, url: URL): Json => {
@@ -339,6 +445,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     }
     const job = /^\/api\/jobs\/([A-Za-z0-9-]+)$/.exec(path);
     const events = /^\/api\/jobs\/([A-Za-z0-9-]+)\/events$/.exec(path);
+    const app = /^\/api\/apps\/([0-9a-f]{32})$/.exec(path);
     if (path === "/healthz") {
       response.writeHead(200, { "Content-Type": "text/plain" });
       response.end("ok\n");
@@ -346,6 +453,13 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
       send(response, 200, formats);
     } else if (path === "/api/queue") {
       send(response, 200, { ...intake, queued: empty ? 0 : liveQueue.length });
+    } else if (path === "/api/public/facets") {
+      send(response, 200, publicFacets(url));
+    } else if (path === "/api/apps") {
+      send(response, 200, appList(url));
+    } else if (app?.[1] !== undefined) {
+      const found = appDetail(app[1]);
+      send(response, found === undefined ? 404 : 200, found ?? { error: "app not found" });
     } else if (path === "/api/public") {
       send(response, 200, publicList(request, url));
     } else if (path === "/api/mine") {

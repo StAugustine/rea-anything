@@ -98,6 +98,7 @@ export interface Job {
   wait_seconds?: number;
   expected?: ExpectedRange;
   ahead?: AheadTask[];
+  app?: AppIdentity;
   error?: string;
   report?: string;
   steps: number;
@@ -124,6 +125,42 @@ export interface Listing {
   error?: string;
   taken_down?: boolean;
   limited?: boolean;
+  origins?: number;
+  inferred?: number;
+  app_id?: string;
+  version?: string;
+  build?: string;
+}
+
+export interface AppIdentity {
+  id: string;
+  platform: string;
+  identifier: string;
+  verified: boolean;
+  signer?: string;
+  team?: string;
+  version?: string;
+  build?: string;
+}
+
+export interface AppSummary extends AppIdentity {
+  versions: number;
+  latest_at: string;
+}
+
+export interface AppCard extends AppSummary {
+  latest?: Listing;
+}
+
+export interface AppDetail extends AppSummary {
+  releases: Listing[];
+  others: AppSummary[];
+}
+
+export interface Facets {
+  total: number;
+  kinds: Record<string, number>;
+  has: Record<string, number>;
 }
 
 export interface ActivityEvent {
