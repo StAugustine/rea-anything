@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"rea-anything/server/internal/origin"
 	"rea-anything/server/internal/store"
 )
 
@@ -164,4 +165,38 @@ func showStats(ctx context.Context, args []string, stderr io.Writer) error {
 	table := tabwriter.NewWriter(report, 0, 4, 2, ' ', 0)
 	_, writeErr := io.WriteString(table, strings.Join(rows, "\n")+"\n")
 	return errors.Join(writeErr, table.Flush(), db.Close())
+}
+
+func fillOrigins(ctx context.Context, args []string, stderr io.Writer) error {
+	flags := flag.NewFlagSet("origins", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dbPath := flags.String("db", "data/app.db", "SQLite database path")
+	all := flags.Bool("all", false, "recompute every origin, not only the missing ones; use after the rules change")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	db, err := store.Open(ctx, *dbPath)
+	if err != nil {
+		return err
+	}
+	entries := 0
+	findings, err := db.RewriteEvidence(ctx, func(evidence []store.Evidence) bool {
+		touched := false
+		for index := range evidence {
+			item := &evidence[index]
+			place := origin.Normalize(item.Source)
+			if item.Origin != nil && (!*all || *item.Origin == place) {
+				continue
+			}
+			item.Origin = &place
+			entries++
+			touched = true
+		}
+		return touched
+	})
+	if err != nil {
+		return errors.Join(err, db.Close())
+	}
+	_, writeErr := fmt.Fprintf(report, "origins written for %d evidence entries in %d findings\n", entries, findings)
+	return errors.Join(writeErr, db.Close())
 }

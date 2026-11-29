@@ -659,3 +659,55 @@ func (s *Store) Restore(ctx context.Context, id string) (sha256 string, err erro
 	})
 	return sha256, err
 }
+
+type storedEvidence struct {
+	jobID    string
+	seq      int
+	evidence []Evidence
+}
+
+func (s *Store) RewriteEvidence(ctx context.Context, rewrite func([]Evidence) bool) (changed int, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin evidence rewrite: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, tx.Rollback())
+		}
+	}()
+	rows, err := tx.QueryContext(ctx, `SELECT job_id, seq, evidence FROM findings ORDER BY job_id, seq`)
+	if err != nil {
+		return 0, fmt.Errorf("read evidence: %w", err)
+	}
+	var pending []storedEvidence
+	for rows.Next() {
+		var item storedEvidence
+		var encoded string
+		if err := rows.Scan(&item.jobID, &item.seq, &encoded); err != nil {
+			return 0, errors.Join(fmt.Errorf("scan evidence: %w", err), rows.Close())
+		}
+		if err := json.Unmarshal([]byte(encoded), &item.evidence); err != nil {
+			return 0, errors.Join(fmt.Errorf("decode evidence of %s #%d: %w", item.jobID, item.seq, err), rows.Close())
+		}
+		if rewrite(item.evidence) {
+			pending = append(pending, item)
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return 0, fmt.Errorf("read evidence: %w", err)
+	}
+	for _, item := range pending {
+		encoded, err := json.Marshal(item.evidence)
+		if err != nil {
+			return 0, fmt.Errorf("encode evidence: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE findings SET evidence = ? WHERE job_id = ? AND seq = ?`, string(encoded), item.jobID, item.seq); err != nil {
+			return 0, fmt.Errorf("write evidence of %s #%d: %w", item.jobID, item.seq, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit evidence rewrite: %w", err)
+	}
+	return len(pending), nil
+}

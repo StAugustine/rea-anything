@@ -57,6 +57,7 @@ func commands() map[string]command {
 		"restore":  moderate("restore", "sample %s may be published again; its jobs stay private until their owners publish them", restore),
 		"jobs":     listJobs,
 		"stats":    showStats,
+		"origins":  fillOrigins,
 		"backup":   archive("backup", "write an encrypted snapshot of the database to -out", backup.Create),
 		"recover":  archive("recover", "rebuild the database at -db from the encrypted backup at -out; refuses to overwrite", recoverDatabase),
 	}

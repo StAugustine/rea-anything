@@ -151,6 +151,7 @@ api 在单独的监听地址上提供 Prometheus 文本格式的 `/metrics`（`-
 - 回滚：compose 里的镜像 tag 改回上一个 commit。数据库 schema 目前只增不改，回滚安全；以后有破坏性迁移要先备份。
 - CI 的工作流在仓库里，但只能手动触发（账单问题），而且一次都没在 GitHub 的机器上跑过。上线前要么给它加上 `push` / `pull_request` 触发并跑通一次，要么约定发布前本地跑 `tools/check.sh`、`tools/e2e.sh`、`tools/e2e-formats.sh`。
 - 运维命令在 api 镜像里：`server takedown -job <id>` / `server restore -job <id>`（下架与撤销）、`server jobs`、`server stats`、`server backup` / `server recover`（后两个由 `tools/backup.sh`、`tools/restore.sh` 包着用）。
+- 从没有「出处」的版本升级上来（M18 之前）：升级后跑一次 `server origins`，给库里已有的证据补上出处；重复运行无害。以后归一规则有改动时用 `server origins -all` 重算。不跑也不影响分析与读取，只是旧报告的证据图内圈是空的。
 
 ## 上线前必须补的代码
 

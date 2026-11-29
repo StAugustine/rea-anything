@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"rea-anything/server/internal/origin"
 	"rea-anything/server/internal/store"
 )
 
@@ -114,5 +115,75 @@ func TestStatsCommandSummarizesTheDatabase(t *testing.T) {
 	empty, err := captured(t, "stats", "-db", filepath.Join(t.TempDir(), "new.db"))
 	if err != nil || !strings.Contains(strings.Join(strings.Fields(empty), " "), "queued 0") {
 		t.Fatalf("%q %v", empty, err)
+	}
+}
+
+func TestOriginsCommandFillsMissingOnesAndRecomputesOnRequest(t *testing.T) {
+	path := seeded(t)
+	ctx := context.Background()
+	db, err := store.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := origin.Origin{Kind: origin.KindOther, Key: origin.OtherKey}
+	older := store.Finding{Category: "component", Label: "a", Summary: "s", Confidence: "observed", CreatedAt: time.Now(), Evidence: []store.Evidence{
+		{Source: "a.b.Level#onCreate", Detail: "kept as it is"},
+		{Source: "AndroidManifest.xml"},
+	}}
+	newer := store.Finding{Category: "component", Label: "b", Summary: "s", Confidence: "observed", CreatedAt: time.Now(), Evidence: []store.Evidence{
+		{Source: "inspect_binary_hardening rows[2]", Origin: &stale},
+	}}
+	for _, item := range []store.Finding{older, newer} {
+		if _, err := db.AddFinding(ctx, "done", item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	read := func() []store.Finding {
+		t.Helper()
+		db, err := store.Open(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		findings, err := db.Findings(ctx, "done", 0)
+		if err != nil || len(findings) != 2 {
+			t.Fatalf("%+v %v", findings, err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return findings
+	}
+
+	out, err := captured(t, "origins", "-db", path)
+	if err != nil || !strings.Contains(out, "2 evidence entries in 1 findings") {
+		t.Fatalf("%q %v", out, err)
+	}
+	filled := read()
+	first := filled[0].Evidence
+	if *first[0].Origin != (origin.Origin{Kind: origin.KindClass, Key: "a.b.Level"}) || *first[1].Origin != (origin.Origin{Kind: origin.KindFile, Key: "AndroidManifest.xml"}) {
+		t.Fatalf("%+v %+v", first[0].Origin, first[1].Origin)
+	}
+	if first[0].Source != "a.b.Level#onCreate" || first[0].Detail != "kept as it is" || filled[0].Label != "a" {
+		t.Fatalf("the rest of the finding must not change: %+v", filled[0])
+	}
+	if *filled[1].Evidence[0].Origin != stale {
+		t.Fatalf("an existing origin is left alone without -all: %+v", filled[1].Evidence[0].Origin)
+	}
+
+	out, err = captured(t, "origins", "-db", path)
+	if err != nil || !strings.Contains(out, "0 evidence entries in 0 findings") {
+		t.Fatalf("a second run must change nothing: %q %v", out, err)
+	}
+
+	out, err = captured(t, "origins", "-db", path, "-all")
+	if err != nil || !strings.Contains(out, "1 evidence entries in 1 findings") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if got := *read()[1].Evidence[0].Origin; got != (origin.Origin{Kind: origin.KindCheck, Key: "inspect_binary_hardening"}) {
+		t.Fatalf("%+v", got)
 	}
 }
