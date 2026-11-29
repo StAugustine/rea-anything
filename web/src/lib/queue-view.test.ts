@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { deletionText, flowSteps, keySourceText, orbitTurns, queueStep, queueWords, shortHash, waitedText } from "./queue-view";
+
+describe("queue page wording", () => {
+  it("says where you stand and how long, without inventing a number", () => {
+    expect(queueWords(3, 240)).toEqual({ headline: "你排在第 3 位。", sub: "前面还有 2 个任务，预计约 4 分钟后开始。", ahead: 2, eta: "约 4 分钟后开始" });
+    expect(queueWords(2, 0)).toEqual({ headline: "你排在第 2 位。", sub: "前面还有 1 个任务。", ahead: 1, eta: "" });
+    expect(queueWords(1, 45)).toEqual({ headline: "下一个就是你。", sub: "沙箱一空出来，地图就开始生长。", ahead: 0, eta: "约 1 分钟后开始" });
+    expect(queueWords(1, 0).eta).toBe("马上开始");
+    expect(queueWords(0, 0).headline).toBe("下一个就是你。");
+    expect(queueWords(1, 45).sub).not.toMatch(/前面/);
+  });
+
+  it("puts the queue third of seven steps", () => {
+    expect(flowSteps).toHaveLength(7);
+    expect(flowSteps[queueStep]).toBe("排队");
+  });
+
+  it("counts the wait coarsely so the page does not tick every second", () => {
+    const start = "2026-11-28T08:00:00Z";
+    const at = (seconds: number) => Date.parse(start) + seconds * 1000;
+    expect(waitedText(start, at(42))).toBe("已等不到 1 分钟");
+    expect(waitedText(start, at(150))).toBe("已等 2 分钟");
+    expect(waitedText(start, at(3 * 3600 + 5))).toBe("已等 3 小时");
+    expect(waitedText(start, at(2 * 86400))).toBe("已等 2 天");
+    expect(waitedText(start, at(-5))).toBe("");
+    expect(waitedText("nonsense", at(5))).toBe("");
+  });
+
+  it("says when the original file goes, from the time the server gave", () => {
+    const now = Date.parse("2026-11-28T08:00:00Z");
+    expect(deletionText("2026-11-28T14:00:00Z", now)).toBe("约 6 小时后");
+    expect(deletionText("2026-11-28T08:20:00Z", now)).toBe("约 20 分钟后");
+    expect(deletionText("2026-12-05T08:00:00Z", now)).toBe("约 7 天后");
+    expect(deletionText("2026-11-28T07:00:00Z", now)).toBe("分析结束后删除");
+    expect(deletionText(undefined, now)).toBe("到期自动删除");
+    expect(deletionText("soon", now)).toBe("到期自动删除");
+  });
+
+  it("puts the tasks ahead first from the top of the orbit and you after them", () => {
+    expect(orbitTurns(2)).toEqual({ ahead: [0, 0.25], self: 0.5 });
+    expect(orbitTurns(0)).toEqual({ ahead: [], self: 0 });
+    const crowded = orbitTurns(7);
+    expect(crowded.ahead).toHaveLength(7);
+    expect(crowded.self).toBeCloseTo(7 / 8);
+    expect(new Set([...crowded.ahead, crowded.self]).size).toBe(8);
+  });
+
+  it("names the key source and shortens the hash", () => {
+    expect(keySourceText("platform")).toBe("平台额度");
+    expect(keySourceText("user")).toBe("你的密钥");
+    expect(keySourceText(undefined)).toBe("");
+    expect(shortHash("fbe2fa19b05adc4d1335f7a2456c138b8483b643746c45dee6c6fb14ca7a6db8")).toBe("fbe2fa19…a6db8");
+    expect(shortHash("abc")).toBe("abc");
+  });
+});

@@ -24,12 +24,14 @@
   --accent-line: #6a2c12;
   --accent-line-strong: #a8401a;
   --accent-wash: rgba(255, 91, 31, 0.08);
+  --accent-halo: rgba(255, 91, 31, 0.16);
   --group-own: #f2f2f0;
   --group-out: #ff5b1f;
   --group-perm: #8e8c85;
   --state-wait: #9a9a96;
   --state-run: #ff5b1f;
   --state-done: #3dd68c;
+  --state-done-soft: #5be3a0;
   --state-early: #f5b83d;
   --state-none: #f2594b;
   --shadow: rgba(0, 0, 0, 0.5);

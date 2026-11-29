@@ -1,0 +1,215 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { deleteJob } from "@/lib/api";
+import { formatBytes, initialOf, kindName } from "@/lib/format";
+import type { LiveState } from "@/lib/live";
+import { deletionText, flowSteps, keySourceText, orbitTurns, queueStep, queueWords, shortHash, waitedText } from "@/lib/queue-view";
+import type { Job } from "@/lib/types";
+import { deleteErrorText } from "./DeleteJob";
+import styles from "./queue.module.css";
+import { Logo, WorkspaceMenu } from "./Site";
+
+const tickMs = 20_000;
+const mostDots = 8;
+
+export function QueuedJob({ job, live }: { job: Job; live: LiveState }) {
+  const router = useRouter();
+  const [now, setNow] = useState<number>();
+  const [copied, setCopied] = useState<"" | "done" | "failed">("");
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const timer = window.setInterval(update, tickMs);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!toggled.current) return;
+    (confirming ? confirmButton : cancelButton).current?.focus();
+  }, [confirming]);
+
+  function ask(next: boolean) {
+    toggled.current = true;
+    setConfirming(next);
+  }
+
+  const fileName = job.upload.filename ?? "应用";
+  const words = queueWords(live.queuePosition, live.waitSeconds);
+  const turns = orbitTurns(Math.min(words.ahead, mostDots));
+  const source = keySourceText(job.key_source);
+  const waited = now === undefined ? "" : waitedText(job.created_at, now);
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied("done");
+    } catch {
+      setCopied("failed");
+    }
+  }
+
+  async function cancel() {
+    setBusy(true);
+    setError("");
+    try {
+      await deleteJob(job.id);
+      router.push("/");
+    } catch (failure) {
+      setError(deleteErrorText(failure));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.top}>
+        <div className={styles.identity}>
+          <Logo />
+          <span className={styles.rule} aria-hidden="true" />
+          <span className={styles.fileName}>{fileName}</span>
+          <span className={styles.fileMeta}>
+            {formatBytes(job.upload.size)} · {shortHash(job.upload.sha256)}
+          </span>
+        </div>
+        <div className={styles.topRight}>
+          <span className={styles.pill}>
+            <span className={styles.pillDot} aria-hidden="true" />
+            排队中 · 第 {Math.max(live.queuePosition, 1)} 位
+          </span>
+          <WorkspaceMenu />
+        </div>
+      </header>
+
+      <nav aria-label="进度" className={styles.flow}>
+        <ol className={styles.flowList}>
+          {flowSteps.map((step, index) => (
+            <li key={step} className={styles.flowItem} aria-current={index === queueStep ? "step" : undefined}>
+              <span className={`${styles.flowStep} ${index < queueStep ? styles.flowDone : ""} ${index === queueStep ? styles.flowNow : ""}`}>
+                <span className={styles.flowMark} aria-hidden="true">
+                  {index < queueStep ? "✓" : index + 1}
+                </span>
+                {step}
+              </span>
+              {index < flowSteps.length - 1 ? <span className={`${styles.flowBar} ${index < queueStep ? styles.flowBarDone : ""}`} aria-hidden="true" /> : null}
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <div className={styles.body}>
+        <main className={styles.main}>
+          <div className={styles.orbit} aria-hidden="true">
+            <span className={styles.ringOuter} />
+            <span className={styles.ringInner} />
+            <span className={styles.spin}>
+              {turns.ahead.map((turn) => (
+                <span key={turn} className={styles.ahead} style={{ "--turn": `${turn}turn` } as CSSProperties} />
+              ))}
+              <span className={styles.self} style={{ "--turn": `${turns.self}turn` } as CSSProperties} />
+            </span>
+            <span className={styles.block}>
+              <span className={styles.blockInitial}>{initialOf(fileName)}</span>
+              <span className={styles.blockName}>{fileName}</span>
+            </span>
+          </div>
+          <div className={styles.words}>
+            <h1 className={styles.headline} aria-live="polite">
+              {words.headline}
+            </h1>
+            <p className={styles.sub}>{words.sub}</p>
+          </div>
+          <ul className={styles.legend} aria-hidden="true">
+            {words.ahead > 0 ? (
+              <li>
+                <span className={styles.legendAhead} />
+                排在前面的任务
+              </li>
+            ) : null}
+            <li>
+              <span className={styles.legendSelf} />
+              你
+            </li>
+          </ul>
+        </main>
+
+        <aside className={styles.aside}>
+          <span className={styles.eyebrow}>等的时候</span>
+
+          <section className={styles.card}>
+            <h2 className={styles.cardTitle}>可以先关掉页面</h2>
+            <p className={styles.cardText}>轮到你之后会自动开始。这个链接和「我的地图」里都能找回它。</p>
+            <div className={styles.actions}>
+              <button type="button" className={styles.outline} onClick={() => void copyLink()}>
+                复制链接
+              </button>
+              <span className={styles.note} role="status">
+                {copied === "done" ? "已复制" : copied === "failed" ? "没能复制，请手动复制地址栏里的链接" : ""}
+              </span>
+            </div>
+          </section>
+
+          <section className={`${styles.card} ${styles.cardPlain}`}>
+            <h2 className={styles.cardTitle}>文件已收到</h2>
+            <dl className={styles.receipt}>
+              <dt>类型</dt>
+              <dd>{kindName(job.upload.kind)}</dd>
+              <dt>大小</dt>
+              <dd>{formatBytes(job.upload.size)}</dd>
+              <dt>sha256</dt>
+              <dd className={styles.hash}>{job.upload.sha256}</dd>
+              <dt>删除于</dt>
+              <dd>{now === undefined ? "到期自动删除" : deletionText(job.upload.expires_at, now)}</dd>
+            </dl>
+          </section>
+
+          {job.mine ? (
+            confirming ? (
+              <div className={styles.confirm} role="group" aria-label="确认取消">
+                <p className={styles.cardText}>排队取消。没有别的分析在用这个文件的话，原始文件立刻删除，找不回来。</p>
+                <div className={styles.actions}>
+                  <button type="button" className={styles.danger} disabled={busy} ref={confirmButton} onClick={() => void cancel()}>
+                    {busy ? "正在删除…" : "确认取消并删除"}
+                  </button>
+                  <button type="button" className={styles.outline} disabled={busy} onClick={() => ask(false)}>
+                    继续排队
+                  </button>
+                </div>
+                {error ? (
+                  <p className={styles.error} role="alert">
+                    {error}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <button type="button" className={styles.cancel} ref={cancelButton} onClick={() => ask(true)}>
+                取消并删除文件
+              </button>
+            )
+          ) : null}
+        </aside>
+      </div>
+
+      <footer className={styles.bar}>
+        <span className={styles.barState}>
+          <span className={styles.pillDot} aria-hidden="true" />
+          排队中
+        </span>
+        <span className={styles.barRule} aria-hidden="true" />
+        <span className={styles.barText}>
+          {words.ahead > 0 ? `前面 ${words.ahead} 个任务` : "下一个就是你"}
+          {source ? ` · ${source}` : ""}
+        </span>
+        <span className={styles.barTime}>{[waited, words.eta].filter((part) => part !== "").join(" · ")}</span>
+      </footer>
+    </div>
+  );
+}

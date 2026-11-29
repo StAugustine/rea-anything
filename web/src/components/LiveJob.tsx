@@ -11,6 +11,7 @@ import type { MapSelection } from "./EvidenceMap";
 import { FindingDetail } from "./FindingDetail";
 import { FindingsView } from "./FindingsView";
 import { OriginDetail } from "./OriginDetail";
+import { QueuedJob } from "./QueuedJob";
 import { RetryJob } from "./RetryJob";
 import styles from "./job.module.css";
 import { Header, WorkspaceMenu, siteStyles } from "./Site";
@@ -157,6 +158,8 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const playing = finished ? replaying : !paused;
   const toggleLabel = finished ? "重播" : paused ? "继续跟随" : "暂停跟随";
 
+  if (live.status === "queued") return <QueuedJob job={job} live={live} />;
+
   return (
     <div className={styles.page}>
       <Header>
@@ -196,7 +199,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
             findings={shown}
             initial={initialOf(name)}
             name={fileLabel}
-            phase={live.status === "queued" ? "queue" : live.status === "running" ? "running" : "idle"}
+            phase={live.status === "running" ? "running" : "idle"}
             ahead={Math.max(live.queuePosition - 1, 0)}
             settled={finished}
             label={`证据图，已出现 ${shownCount} 条发现`}
@@ -213,7 +216,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
             <OriginDetail key={origin.id} origin={origin} findings={shown} onPick={selectFinding} onClose={() => selectFinding(undefined)} />
           ) : (
             <div className={styles.card}>
-              <span className={styles.feedTitle}>{live.status === "queued" ? "轮到你之前" : "刚刚发现"}</span>
+              <span className={styles.feedTitle}>刚刚发现</span>
               {feed.map((item) => (
                 <button key={item.seq} type="button" className={styles.feedItem} onClick={() => selectFinding(item.seq)}>
                   <span className={styles.feedDot} style={{ background: colorOfGroup(groupOfCategory(item.category)) }} aria-hidden="true" />
@@ -226,12 +229,6 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
               <span className={styles.hint}>{feed.length === 0 ? "发现会一条一条出现在这里。" : "点地图上的任意节点，看它的证据。"}</span>
             </div>
           )}
-
-          {live.status === "queued" ? (
-            <div className={`${styles.card} ${styles.cardDark}`}>
-              <span className={styles.darkText}>可以先关掉这个页面。之后从首页的「我的地图」回来，就能看到进度和结果。</span>
-            </div>
-          ) : null}
 
           {finished ? (
             <div className={`${styles.card} ${styles.cardDark}`}>

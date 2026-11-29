@@ -1,0 +1,66 @@
+import { waitText } from "./format";
+
+export const flowSteps = ["上传", "校验", "排队", "沙箱", "分析", "脱敏", "完成"] as const;
+export const queueStep = 2;
+
+export interface QueueWords {
+  headline: string;
+  sub: string;
+  ahead: number;
+  eta: string;
+}
+
+export function queueWords(position: number, waitSeconds: number): QueueWords {
+  const place = Math.max(1, Math.floor(position));
+  const ahead = place - 1;
+  const wait = waitText(waitSeconds).replace("大约还要等 ", "");
+  if (ahead === 0) {
+    return { headline: "下一个就是你。", sub: "沙箱一空出来，地图就开始生长。", ahead, eta: wait ? `约 ${wait}后开始` : "马上开始" };
+  }
+  return {
+    headline: `你排在第 ${place} 位。`,
+    sub: wait ? `前面还有 ${ahead} 个任务，预计约 ${wait}后开始。` : `前面还有 ${ahead} 个任务。`,
+    ahead,
+    eta: wait ? `约 ${wait}后开始` : "",
+  };
+}
+
+const minute = 60_000;
+const hour = 60 * minute;
+const day = 24 * hour;
+
+export function waitedText(createdAt: string, now: number): string {
+  const started = Date.parse(createdAt);
+  if (!Number.isFinite(started) || now < started) return "";
+  const elapsed = now - started;
+  if (elapsed < minute) return "已等不到 1 分钟";
+  if (elapsed < hour) return `已等 ${Math.floor(elapsed / minute)} 分钟`;
+  if (elapsed < day) return `已等 ${Math.floor(elapsed / hour)} 小时`;
+  return `已等 ${Math.floor(elapsed / day)} 天`;
+}
+
+export function deletionText(expiresAt: string | undefined, now: number): string {
+  const at = expiresAt === undefined ? Number.NaN : Date.parse(expiresAt);
+  if (!Number.isFinite(at)) return "到期自动删除";
+  if (at <= now) return "分析结束后删除";
+  const left = at - now;
+  if (left < hour) return `约 ${Math.max(1, Math.round(left / minute))} 分钟后`;
+  if (left < 2 * day) return `约 ${Math.round(left / hour)} 小时后`;
+  return `约 ${Math.round(left / day)} 天后`;
+}
+
+export function orbitTurns(ahead: number): { ahead: number[]; self: number } {
+  const shown = Math.max(0, Math.floor(ahead));
+  const step = 1 / Math.max(shown + 1, 4);
+  return { ahead: Array.from({ length: shown }, (_, index) => index * step), self: shown * step };
+}
+
+export function keySourceText(source: string | undefined): string {
+  if (source === "user") return "你的密钥";
+  if (source === "platform") return "平台额度";
+  return "";
+}
+
+export function shortHash(sha256: string): string {
+  return sha256.length > 16 ? `${sha256.slice(0, 8)}…${sha256.slice(-5)}` : sha256;
+}
