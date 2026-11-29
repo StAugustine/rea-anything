@@ -148,7 +148,7 @@ function Apps({ apps }: { apps: readonly AppCard[] }) {
         const name = app.latest?.app_name ?? app.identifier;
         return (
           <li key={app.id}>
-            <Link className={styles.app} href={app.latest ? `/jobs/${app.latest.id}/report` : "/maps"}>
+            <Link className={styles.app} href={`/apps/${app.id}`}>
               <span className={styles.thumb} aria-hidden="true">
                 <OrbitMap items={(app.latest?.categories ?? []).map((category) => ({ category }))} initial={initialOf(name)} label="" whole />
               </span>
@@ -158,7 +158,7 @@ function Apps({ apps }: { apps: readonly AppCard[] }) {
                 <span className={styles.appFacts}>
                   <span className={`${styles.badge} ${app.verified ? styles.badgeVerified : ""}`}>{app.verified ? "签名密钥已验证" : "未验证"}</span>
                   <span>
-                    {platformOf(app.latest?.kind ?? (app.platform === "ios" ? "ipa" : "apk"))} · {app.versions} 次公开的分析{app.latest?.version ? ` · 最新的是 ${app.latest.version}` : ""}
+                    {platformOf(app.latest?.kind ?? (app.platform === "ios" ? "ipa" : "apk"))} · {app.versions} 次公开的分析{app.latest?.version ? ` · 最近分析的是 ${app.latest.version}` : ""}
                   </span>
                 </span>
                 <span className={styles.appNote}>

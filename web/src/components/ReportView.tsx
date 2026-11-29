@@ -161,7 +161,17 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
           </span>
           <span className={styles.appText}>
             <span className={styles.appName}>{name}</span>
-            <span className={styles.appMeta}>{meta.join(" · ")}</span>
+            <span className={styles.appMeta}>
+              {meta.join(" · ")}
+              {job.app && job.visibility === "public" && !job.taken_down ? (
+                <>
+                  {" · "}
+                  <Link className={styles.appLink} href={`/apps/${job.app.id}?v=${job.id}`}>
+                    这个应用的各个版本
+                  </Link>
+                </>
+              ) : null}
+            </span>
           </span>
         </div>
         <h1 className={styles.headline}>{headline}</h1>

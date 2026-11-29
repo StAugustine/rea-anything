@@ -37,6 +37,10 @@ export function inOrder(first: Job, second: Job): [Job, Job] {
 
 export function compareJobs(first: Job, second: Job): Comparison {
   const [older, newer] = inOrder(first, second);
+  return compareReleases(older, newer);
+}
+
+export function compareReleases(older: Job, newer: Job): Comparison {
   const changes: CategoryChange[] = [];
   let added = 0;
   let removed = 0;

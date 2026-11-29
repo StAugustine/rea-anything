@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareJobs, compareLink, labelKey, sameFile } from "./compare";
+import { compareJobs, compareLink, compareReleases, labelKey, sameFile } from "./compare";
 import type { Category, Finding, Job } from "./types";
 
 function finding(seq: number, category: Category, label: string): Finding {
@@ -70,5 +70,18 @@ describe("compareJobs", () => {
 describe("compareLink", () => {
   it("encodes both ids", () => {
     expect(compareLink("a b", "c/d")).toBe("/compare?a=a%20b&b=c%2Fd");
+  });
+});
+
+describe("compareReleases", () => {
+  it("keeps the order it is given, whichever was analysed first", () => {
+    const earlier = job("a", "2026-01-01T00:00:00Z", "aa", [finding(1, "network", "Calls home")]);
+    const later = job("b", "2026-02-01T00:00:00Z", "bb", [finding(1, "permission", "Camera")]);
+    const forward = compareReleases(earlier, later);
+    const backward = compareReleases(later, earlier);
+    expect([forward.older.id, forward.newer.id]).toEqual(["a", "b"]);
+    expect([backward.older.id, backward.newer.id]).toEqual(["b", "a"]);
+    expect(backward.changes.find((change) => change.category === "network")?.added.map((item) => item.label)).toEqual(["Calls home"]);
+    expect(backward.changes.find((change) => change.category === "permission")?.removed.map((item) => item.label)).toEqual(["Camera"]);
   });
 });

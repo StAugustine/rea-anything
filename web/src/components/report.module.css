@@ -438,3 +438,9 @@ details[open] > .expertSummary .expertTitle::after {
   font-size: 14px;
   color: var(--text-note);
 }
+
+.appLink {
+  display: inline-block;
+  padding: 14px 0;
+  margin: -14px 0;
+}
