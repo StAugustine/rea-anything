@@ -503,6 +503,7 @@
   "steps": 17,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T09:16:48.825Z",
     "filename": "jq-windows-amd64.exe",
     "kind": "pe",
     "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",

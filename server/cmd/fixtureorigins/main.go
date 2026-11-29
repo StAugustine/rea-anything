@@ -8,9 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	"rea-anything/server/internal/origin"
 )
+
+const assumedRetention = 6 * time.Hour
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -21,7 +24,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: fixtureorigins DIR (rewrites every job JSON in DIR so each evidence entry carries its origin)")
+		return errors.New("usage: fixtureorigins DIR (rewrites every job JSON in DIR so each evidence entry carries its origin and each owner view says when the file expires)")
 	}
 	paths, err := filepath.Glob(filepath.Join(args[0], "*.json"))
 	if err != nil {
@@ -40,6 +43,22 @@ func run(args []string) error {
 	return nil
 }
 
+func fillExpiry(job map[string]any) {
+	upload, _ := job["upload"].(map[string]any)
+	created, _ := job["created_at"].(string)
+	if mine, _ := job["mine"].(bool); !mine || upload == nil {
+		return
+	}
+	if _, present := upload["expires_at"]; present {
+		return
+	}
+	at, err := time.Parse(time.RFC3339Nano, created)
+	if err != nil {
+		return
+	}
+	upload["expires_at"] = at.Add(assumedRetention).UTC().Format(time.RFC3339Nano)
+}
+
 func rewrite(path string) (bool, error) {
 	before, err := os.ReadFile(path)
 	if err != nil {
@@ -51,6 +70,7 @@ func rewrite(path string) (bool, error) {
 	if err := decoder.Decode(&job); err != nil {
 		return false, err
 	}
+	fillExpiry(job)
 	findings, _ := job["findings"].([]any)
 	for _, finding := range findings {
 		fields, _ := finding.(map[string]any)

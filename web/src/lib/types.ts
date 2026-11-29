@@ -81,6 +81,7 @@ export interface Overview {
 export interface JobUpload {
   sha256: string;
   filename?: string;
+  expires_at?: string;
   kind: string;
   size: number;
 }

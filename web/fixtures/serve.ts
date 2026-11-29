@@ -65,7 +65,7 @@ function publicView(job: Json): Json {
     ...without(job, ["key_source"]),
     mine: false,
     visibility: "public",
-    upload: without(job["upload"] as Json, ["filename"]),
+    upload: without(job["upload"] as Json, ["filename", "expires_at"]),
   };
 }
 

@@ -57,10 +57,11 @@ type createdView struct {
 }
 
 type jobUploadView struct {
-	SHA256   string `json:"sha256"`
-	Filename string `json:"filename,omitempty"`
-	Kind     string `json:"kind"`
-	Size     int64  `json:"size"`
+	SHA256    string     `json:"sha256"`
+	Filename  string     `json:"filename,omitempty"`
+	Kind      string     `json:"kind"`
+	Size      int64      `json:"size"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 type jobView struct {
@@ -385,7 +386,8 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 	file := jobUploadView{SHA256: uploaded.SHA256, Kind: uploaded.Kind, Size: uploaded.Size}
 	keySource := ""
 	if mine {
-		file.Filename, keySource = uploaded.Filename, job.KeySource
+		expires := uploaded.ExpiresAt.UTC()
+		file.Filename, file.ExpiresAt, keySource = uploaded.Filename, &expires, job.KeySource
 	}
 	a.respond(w, http.StatusOK, jobView{
 		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,

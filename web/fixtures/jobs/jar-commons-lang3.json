@@ -265,6 +265,7 @@
   "steps": 12,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T09:22:47.171Z",
     "filename": "commons-lang3-3.14.0.jar",
     "kind": "jar",
     "sha256": "7b96bf3ee68949abb5bc465559ac270e0551596fa34523fddf890ec418dde13c",

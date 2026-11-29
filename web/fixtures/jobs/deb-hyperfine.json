@@ -443,6 +443,7 @@
   "steps": 21,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T09:31:30.184Z",
     "filename": "hyperfine_2.0.0_amd64.deb",
     "kind": "deb",
     "sha256": "880ba127c51c7b9debde2d830fe27dedbfc92cf2885edd44f7dfbe2152f72afe",

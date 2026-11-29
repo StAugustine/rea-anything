@@ -136,7 +136,7 @@ export function synthesize(read: Read): Record<string, Json> {
       ...without(completed, ["key_source"]),
       mine: false,
       visibility: "public",
-      upload: without(upload, ["filename"]),
+      upload: without(upload, ["filename", "expires_at"]),
     },
     "synth-limited": {
       ...completed,

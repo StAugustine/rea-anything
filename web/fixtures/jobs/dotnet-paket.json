@@ -707,6 +707,7 @@
   "steps": 13,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T09:20:01.282Z",
     "filename": "paket.bootstrapper.exe",
     "kind": "dotnet",
     "sha256": "484bb1c96928f46b383eb2c322ac6de68e0132e4f0ee2cf4272a7ae3dc2bcf78",

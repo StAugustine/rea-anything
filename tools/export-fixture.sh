@@ -25,7 +25,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-sqlite3 -readonly "$source_db" ".backup '$work/app.db'"
+sqlite3 "$source_db" ".backup '$work/app.db'"
 
 token="$(openssl rand -hex 32)"
 owner="$(printf '%s' "$token" | openssl dgst -sha256 -r | cut -d' ' -f1)"

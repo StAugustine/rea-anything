@@ -427,6 +427,7 @@
   "steps": 12,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T09:36:19.26Z",
     "filename": "jq-linux-amd64",
     "kind": "elf",
     "sha256": "5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5",

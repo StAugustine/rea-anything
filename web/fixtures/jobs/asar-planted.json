@@ -363,6 +363,7 @@
   "steps": 29,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T19:25:28.535Z",
     "filename": "planted-notes.asar",
     "kind": "asar",
     "sha256": "cc3bd27d8e40937cc873016727d46a0ab7b3b2e80ecc64c9deba0c0a4a0d3529",

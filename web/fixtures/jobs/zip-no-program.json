@@ -14,6 +14,7 @@
   "steps": 0,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T12:22:11.191Z",
     "filename": "empty.zip",
     "kind": "zip",
     "sha256": "bc0e035206bde1008567d1e649357750214b4d4233e477903882e0677a112c8c",

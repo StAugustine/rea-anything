@@ -581,6 +581,7 @@
   "steps": 15,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T09:24:21.897Z",
     "filename": "iSH.ipa",
     "kind": "ipa",
     "sha256": "74b22a209340c5dc6e94975d8c07e4814ae2299dfe0b62cfa22640090d80f36c",

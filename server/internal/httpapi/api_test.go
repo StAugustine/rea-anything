@@ -433,12 +433,15 @@ func TestOwnerPublishesAndPublicViewHidesOwnerDetails(t *testing.T) {
 	if mine.Visibility != store.VisibilityPublic || !mine.Mine || mine.Upload.Filename != "app.apk" || mine.KeySource != store.KeyPlatform {
 		t.Fatalf("%+v", mine)
 	}
+	if mine.Upload.ExpiresAt == nil || !mine.Upload.ExpiresAt.After(time.Now()) {
+		t.Fatalf("the owner must be told when the original file goes: %+v", mine.Upload)
+	}
 	_, data = f.do(t, http.MethodGet, path, "", "", nil)
 	var public jobView
 	if err := json.Unmarshal(data, &public); err != nil {
 		t.Fatal(err)
 	}
-	if public.Mine || public.Upload.Filename != "" || public.KeySource != "" || public.Upload.SHA256 == "" || public.Upload.Size == 0 {
+	if public.Mine || public.Upload.Filename != "" || public.Upload.ExpiresAt != nil || public.KeySource != "" || public.Upload.SHA256 == "" || public.Upload.Size == 0 {
 		t.Fatalf("public view %+v", public)
 	}
 	if resp, _ := f.postJSON(t, path+"/visibility", created.OwnerToken, `{"visibility":"private"}`); resp.StatusCode != http.StatusOK {

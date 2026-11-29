@@ -376,6 +376,7 @@
   "steps": 9,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T16:59:27.177Z",
     "filename": "Cicada-1.10.1-macOS-AppleSilicon.zip",
     "kind": "zip",
     "sha256": "0a90cb47ebb907e5a4dd66cc59641e5e89834abe50ace6b29f00ed12c39711ff",

@@ -347,6 +347,7 @@
   "steps": 10,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T11:35:52.791Z",
     "filename": "jq-universal",
     "kind": "macho",
     "sha256": "12a05b7dad1fa83945ad105702dad45d5983ca313a955a25eccfda34fbc8f41a",

@@ -429,6 +429,7 @@
   "steps": 22,
   "taken_down": false,
   "upload": {
+    "expires_at": "2026-11-29T15:56:55.441Z",
     "filename": "Cicada-1.10.1-Android.apk",
     "kind": "apk",
     "sha256": "9a688b20df92a9345b482e78fc145226e932f4e1d8f40500bad788916986bb31",

@@ -223,7 +223,7 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 | 到步数上限 | 提前收尾 | `step_limit`（`error` 形如 `reached 40 steps`） | 分析步数到了上限，已经找到的发现都保留了 | 看已有结果 · 重新分析 |
 | 到用量上限 | 提前收尾 | `token_limit`（`reached N tokens`） | 模型用量到了上限，已经找到的发现都保留了 | 看已有结果 · 重新分析 |
 | 超时 | 提前收尾 | `timeout`（`exceeded 10m0s`，时长取自 `error`，不写死） | 分析超过了时间上限，已经停下；找到的发现都保留了 | 看已有结果 · 重新分析 |
-| 中途出错但有结果 | 提前收尾 | `failed` 且已有发现（`the analysis sandbox failed`、`the analysis stopped because of an internal error`、`the worker was stopped during the analysis`） | 分析中途停了，已经找到的 N 个发现都保留了 | 看已有结果 · 再试一次 |
+| 中途出错但有结果 | 提前收尾 | `failed` 且已有发现（`the analysis sandbox failed`、`the analysis stopped because of an internal error`、`the worker was stopped during the analysis`、`worker restarted while the job was running`） | 分析中途停了，已经找到的 N 个发现都保留了 | 看已有结果 · 再试一次 |
 | 中途出错没有结果 | 没有结果 | 同上三句，没有发现 | 分析没能跑起来，没有产生花费以外的结果 | 再试一次 |
 | 今天的平台额度用完 | 没有结果 | `budget_exceeded`，`error` 以 `today's platform budget is used up` 开头 | 今天的免费额度用完了，这次没有开始 | 用我的密钥 · 明天再试 |
 | 平台额度用尽 | 没有结果 | `budget_exceeded`，`error` 是 `the platform budget is exhausted` | 平台额度已经用尽，这次没有开始 | 用我的密钥 |
@@ -299,14 +299,14 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 | --- | --- | --- |
 | 只有 Android，「.apk · 最大 100 MB」 | 十几种格式，上限 500MB，另有「认得但不分析」的类型 | 文案取自 `GET /api/formats` 与 `/formats` 页，不写死 |
 | 平台标签与筛选里 iOS、Windows、macOS「还不支持 / 即将支持」 | 都已接入 | 平台列表按实际有数据的类型生成，去掉「还不支持」与「需要这个平台，告诉我们」 |
-| 「24 小时后删除」 | 6 小时 | 页脚、首页、排队回执都按接口给的时间写 |
+| 「24 小时后删除」 | 6 小时 | 页脚、首页、排队回执都按接口给的时间写 | 属主看任务详情时 `upload.expires_at` 给出这个文件确切的删除时间（M20 加的），排队回执用它；别人看不到 |
 | 上传只有拖放与选择文件 | 另有 GitHub release 链接、分片上传与断点续传 | 首页上传区保留链接输入框与续传进度，换成新样式 |
 | 8 个簇 | 16 个类别 | 见「簇与三组」 |
 | 证据来源是 `类#方法` | 各种格式各有形状 | 见「代码位置」 |
 | 状态卡 13 张 | 任务有 8 种 `status`，再按 `error`、发现条数、`limitations`、`taken_down`、`activity` 细分成 25 张卡；另有 8 类上传时的拒绝 | 见「B7 状态全集」的两张表，以表为准 |
 | 「现在在读什么」 | SSE 有 `status`、`finding`、`done`，M18 起多一个 `activity`：`{tool, symbol?, in_flight, calls}` | `tool` 只会是该类型白名单里的工具名、`emit_finding`、`write_overview` 或 `other`，前端映射成固定短语（与「检查项的中文名」同一张表）；`symbol` 只取 `procedure`、`class_name` 两个参数，且要通过严格标识符校验、脱敏器不认；不透传其余参数。任务一结束这条状态就删掉，任务详情与导出里没有它 |
-| 花费与用时是示意数字 | 任务详情里有没有逐步的花费与步数待核对 | M20 核对；拿不到的字段不显示，不编数字 |
-| 「取消并删除文件」要新接口 | `DELETE /api/jobs/{id}` 已支持排队中的任务（只有运行中会拒绝） | 直接用；删除是否连原始文件一起删要在 M20 核对 |
+| 花费与用时是示意数字 | 任务详情与 `status` 事件里有步数（`steps`）与花费（`spent_usd`），每走一步更新一次；用时由 `started_at` 到现在或到 `finished_at` 算。**单次花费上限接口不给**（它是 worker 的启动参数，api 进程不知道） | 进度栏显示步数、用时、花费三项，花费后面不跟「/ 上限」；到上限时由状态卡说明，不写具体金额 |
+| 「取消并删除文件」要新接口 | `DELETE /api/jobs/{id}` 对排队中的任务直接可用（只有运行中会拒绝）；没有别的任务引用同一个原始文件时，文件与上传记录当场一起删掉（接口测试的最后一步核对的正是这个） | 直接用。确认框里写「排队取消，原始文件立刻删除」 |
 | 排队预计时间、同文件去重、重试、广场搜索与分页、版本对比、导出 | 都已有接口 | 只换界面 |
 | 站内举报 | 举报走预填的 GitHub issue | 两种页脚的举报入口都指过去 |
 | 「归为同一个应用的依据：包名一致，签名证书尚未校验」 | 没有任何聚合 | M22：只对 APK 与 IPA 做；其余类型在广场里按每次分析展示 |
