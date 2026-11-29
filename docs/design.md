@@ -125,7 +125,7 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 
 1. 一条 `source` 里写了几处（用 ` / `、`；`、` + ` 隔开，379 条里有 47 条）：只取第一处。
 2. `路径.js:行号`（也认 mjs、cjs、ts、jsx、tsx、html）→ `file`，键是冒号前的路径。
-3. 开头是一个路径（含 `/`，或以 xml、plist、json、MF 等结尾的单个文件名）→ `file`，键是路径；`/tmp/prepared/` 开头的是准备阶段放好的主程序，键固定为「主程序」，不把沙箱里的路径带出来。
+3. 开头是一个路径（含 `/`，或以 xml、plist、json、MF 等结尾的单个文件名）→ `file`，键是路径；`/tmp/prepared/app/` 下面的是准备阶段解出的应用自己的文件，键是去掉这个前缀之后的包内路径；其余 `/tmp/prepared/` 开头的是准备阶段放好的主程序，键固定为「主程序」，不把沙箱里的路径带出来。路径里出现 `..` 的不当成位置，归 `other`。
 4. 开头是蛇形命名的工具名或表名（`inspect_elf_notes`、`search_strings`、`user_strings`、`member_refs`…）→ `check`，键是这个名字。例外：`procedure_pseudo_code`、`analyze_function`、`procedure_callers`、`call_edges` 四个后面跟着地址或限定名时，分别归到 `function`（键是小写的地址）或 `class`。
 5. `类型::方法`（ObjC / Swift / C++）→ `class`，键是 `::` 前面的类型名。
 6. `FUN_…`、`sub_…`（反编译器起的名字）→ `function`。

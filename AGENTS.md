@@ -64,6 +64,7 @@
 │       ├── sandbox/  # 沙箱创建、执行、回收
 │       ├── profile/  # 每种文件类型一份分析配置：工具白名单、任务、上限；与 runner/profiles/ 一一对应
 │       ├── worker/   # 领取任务、按类型选配置、熔断、驱动沙箱、finding 校验入库
+│       ├── origin/   # 把证据的 `source`（模型写的自由文本）按形状归一成出处：类、文件、函数、检查项、其他；纯函数，结果只当数据用，规则与样例在 `docs/design.md`「代码位置」
 │       ├── finding/  # finding 校验（与 mcp-findings 同一套规则，服务端边界再校验一次）
 │       ├── httpapi/  # HTTP 接口与匿名属主令牌
 │       ├── redact/   # 结果脱敏
