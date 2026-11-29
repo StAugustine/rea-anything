@@ -69,7 +69,7 @@ function publicView(job: Json): Json {
   };
 }
 
-function listing(job: Json, visibility: unknown): Json {
+function listing(job: Json, visibility: unknown, mine = false): Json {
   const overview = (job["overview"] ?? {}) as Json;
   const upload = job["upload"] as Json;
   const entry: Json = {
@@ -84,6 +84,11 @@ function listing(job: Json, visibility: unknown): Json {
   if (typeof overview["app_name"] === "string") entry["app_name"] = overview["app_name"];
   if (typeof overview["headline"] === "string") entry["headline"] = overview["headline"];
   if (typeof job["finished_at"] === "string") entry["finished_at"] = job["finished_at"];
+  if (mine) {
+    if (typeof job["error"] === "string") entry["error"] = job["error"];
+    if (job["taken_down"] === true) entry["taken_down"] = true;
+    if (Array.isArray(overview["limitations"]) && overview["limitations"].length > 0) entry["limited"] = true;
+  }
   return entry;
 }
 
@@ -195,7 +200,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     if (!isOwner(request)) return { jobs: [] };
     const entries = [...jobs.values()]
       .filter((job) => job["mine"] === true)
-      .map((job) => listing(job, job["visibility"]))
+      .map((job) => listing(job, job["visibility"], true))
       .sort((a, b) => String(b["created_at"]).localeCompare(String(a["created_at"])));
     return listed(request, url, entries);
   };

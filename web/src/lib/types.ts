@@ -119,6 +119,9 @@ export interface Listing {
   categories: Category[];
   created_at: string;
   finished_at?: string;
+  error?: string;
+  taken_down?: boolean;
+  limited?: boolean;
 }
 
 export interface ActivityEvent {

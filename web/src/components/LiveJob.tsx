@@ -9,13 +9,14 @@ import { otherOriginId } from "@/lib/evidence-layout";
 import { originId } from "@/lib/origin-names";
 import { clockText, eyebrowText, filterOptions, headlineOf, matchesView, readingText, spendText, statusName, toneOf, type ViewFilter } from "@/lib/progress";
 import { shortHash } from "@/lib/queue-view";
+import { stateCard } from "@/lib/state-card";
 import { isTerminal, type Finding, type Job } from "@/lib/types";
 import type { MapSelection } from "./EvidenceMap";
 import { FindingsView } from "./FindingsView";
 import { FindingInspector, OriginInspector } from "./Inspector";
 import { QueuedJob } from "./QueuedJob";
-import { RetryJob } from "./RetryJob";
 import { Logo, WorkspaceMenu } from "./Site";
+import { StateCard } from "./StateCard";
 import styles from "./workbench.module.css";
 
 const feedSize = 4;
@@ -125,6 +126,20 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const until = finished ? Date.parse(job.finished_at ?? "") : now;
   const elapsed = until === undefined || Number.isNaN(until) ? "" : clockText(job.started_at, until);
   const originCount = citing.size;
+  const lastAt = Date.parse(live.findings.at(-1)?.time ?? job.started_at ?? "");
+  const quietSeconds = now === undefined || Number.isNaN(lastAt) ? 0 : Math.max(0, Math.floor((now - lastAt) / 1000));
+  const card = stateCard({
+    status: live.status,
+    error: job.error,
+    findings: total,
+    origins: originCount,
+    limitations: job.overview?.limitations,
+    takenDown: job.taken_down,
+    activity: live.activity,
+    quietSeconds,
+    mine: job.mine,
+    visibility: job.visibility,
+  });
 
   async function copyLink() {
     try {
@@ -271,27 +286,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
             />
           ) : (
             <>
-              {finished ? (
-                <section className={`${styles.stateCard} ${styles[`state_${tone}`]}`}>
-                  <span className={styles.stateLabel}>
-                    <span className={`${styles.stateDot} ${styles[`dot_${tone}`]}`} aria-hidden="true" />
-                    {statusName(live.status)}
-                  </span>
-                  <p className={styles.stateTitle}>
-                    {total === 0
-                      ? "分析没能跑起来，没有产生发现。"
-                      : `${live.status === "completed" ? "地图画完了" : "分析提前结束，已经找到的都保留了"}：${total} 个发现，${originCount} 处出处${job.redactions > 0 ? `，${job.redactions} 处敏感信息已隐去` : ""}。`}
-                  </p>
-                  <div className={styles.stateActions}>
-                    {total > 0 ? (
-                      <Link href={`/jobs/${job.id}/report`} className={styles.primary}>
-                        整理成报告
-                      </Link>
-                    ) : null}
-                    {live.status !== "completed" && job.mine ? <RetryJob jobId={job.id} /> : null}
-                  </div>
-                </section>
-              ) : null}
+              <StateCard card={card} jobId={job.id} mine={job.mine} />
               {finished && total === 0 ? null : (
               <section className={styles.feed}>
                 <span className={styles.eyebrow}>{finished ? "最后几条发现" : "刚刚发现"}</span>

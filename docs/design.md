@@ -219,12 +219,12 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 | 整理中 | 进行中 | `running`，`activity.tool` 是 `write_overview` | 正在整理报告，并隐去密钥和个人信息 | — |
 | 完成 | 完成 | `completed`，没有 `limitations` | 地图画完了：N 个发现，M 处出处 | 整理成报告 · 公开这张地图 |
 | 完成但结果有限 | 提前收尾 | `completed`，`limitations` 非空（加了壳、被混淆、被加密、只看了一部分） | 地图画完了，但这个应用〈原因〉，结果有限 | 看结果 · 看哪里没读到 |
-| 到单次花费上限 | 提前收尾 | `budget_exceeded`，`error` 是 `run budget exceeded` | 到了单次的花费上限，已经找到的 N 个发现都保留了 | 看已有结果 · 用我的密钥重跑 |
+| 到单次花费上限 | 提前收尾 | `budget_exceeded`，`error` 是 `run budget exceeded` | 到了单次的花费上限，已经找到的 N 个发现都保留了（单次上限对平台额度与自带密钥相同，所以不建议「换密钥重跑」） | 看已有结果 · 再试一次 |
 | 到步数上限 | 提前收尾 | `step_limit`（`error` 形如 `reached 40 steps`） | 分析步数到了上限，已经找到的发现都保留了 | 看已有结果 · 重新分析 |
 | 到用量上限 | 提前收尾 | `token_limit`（`reached N tokens`） | 模型用量到了上限，已经找到的发现都保留了 | 看已有结果 · 重新分析 |
 | 超时 | 提前收尾 | `timeout`（`exceeded 10m0s`，时长取自 `error`，不写死） | 分析超过了时间上限，已经停下；找到的发现都保留了 | 看已有结果 · 重新分析 |
-| 中途出错但有结果 | 提前收尾 | `failed` 且已有发现（`the analysis sandbox failed`、`the analysis stopped because of an internal error`、`the worker was stopped during the analysis`、`worker restarted while the job was running`） | 分析中途停了，已经找到的 N 个发现都保留了 | 看已有结果 · 再试一次 |
-| 中途出错没有结果 | 没有结果 | 同上三句，没有发现 | 分析没能跑起来，没有产生花费以外的结果 | 再试一次 |
+| 中途出错但有结果 | 提前收尾 | `failed` 且已有发现（`the analysis sandbox failed`、`the analysis stopped because of an internal error`、`the worker was stopped during the analysis`、`worker restarted while the job was running`） | 分析中途停了，已经找到的 N 个发现都保留了（同样不断言原因） | 看已有结果 · 再试一次 |
+| 中途出错没有结果 | 没有结果 | 同上几句，没有发现 | 分析中途停了，没有产生发现（说明里写：原因没有记下，可能是这一侧的故障、文件让工具出错、或自带的密钥不可用；可能已有少量花费） | 再试一次 |
 | 今天的平台额度用完 | 没有结果 | `budget_exceeded`，`error` 以 `today's platform budget is used up` 开头 | 今天的免费额度用完了，这次没有开始 | 用我的密钥 · 明天再试 |
 | 平台额度用尽 | 没有结果 | `budget_exceeded`，`error` 是 `the platform budget is exhausted` | 平台额度已经用尽，这次没有开始 | 用我的密钥 |
 | 无法确认价格 | 没有结果 | `failed`，`error` 以 `model pricing could not be confirmed` 或 `spend tracking is unavailable` 开头 | 没能确认模型的价格，为了不乱花钱没有开始 | 再试一次 |
@@ -238,7 +238,7 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 | 其他失败 | 没有结果或提前收尾 | `failed`，`error` 不在上面任何一行 | 分析没有完成（有发现时加「已经找到的都保留了」） | 再试一次 |
 | 已下架 | 没有结果 | `taken_down` 为真（叠加在上面任何一张之上，只对属主显示；别人看到的是 404） | 这份报告因举报已被下架，不能再公开 | 了解原因（举报流程） |
 
-规则：任何不是 `completed` 的结束状态，只要已有发现，就用「提前收尾」的色调并写明发现保留了；没有发现才用「没有结果」。`error` 认不出来时落到「其他失败」，不把后端的英文句子直接显示给用户。
+规则：任何不是 `completed` 的结束状态，只要已有发现，就用「提前收尾」的色调并写明发现保留了；没有发现才用「没有结果」。卡片不说它不知道的事：中途停下的原因后端没有记，就不写「不是你的文件有问题」；完成的卡按「谁在看、是否已公开」写谁能看到；列表里拿不到排位、活动与受限原因，就只写笼统的一句。`error` 认不出来时落到「其他失败」，不把后端的英文句子直接显示给用户。
 
 **没有任务的情况**（上传时就被拒，状态卡之外，在上传区原地提示；文案已在 `web/src/lib/api.ts` 的 `uploadErrorText`、`linkErrorText`、`retryErrorText` 里）：
 

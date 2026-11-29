@@ -4,16 +4,19 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchMine } from "@/lib/api";
 import { compareLink } from "@/lib/compare";
-import { formatDate, platformOf, stoppedReason } from "@/lib/format";
+import { formatDate, platformOf } from "@/lib/format";
+import { stateCard, type StateCard } from "@/lib/state-card";
 import { isTerminal, type Listing } from "@/lib/types";
 import { DeleteJob } from "./DeleteJob";
 import styles from "./pages.module.css";
 
-function statusText(item: Listing): string {
-  if (item.status === "queued") return "排队中";
-  if (item.status === "running") return "分析中";
-  if (item.status === "completed") return item.visibility === "public" ? "已公开" : "仅自己";
-  return stoppedReason(item.status) ?? "已结束";
+function cardOf(item: Listing): StateCard {
+  return stateCard({ status: item.status, error: item.error, findings: item.categories.length, takenDown: item.taken_down, limited: item.limited, mine: true, visibility: item.visibility, live: false });
+}
+
+function statusText(item: Listing, card: StateCard): string {
+  if (item.status === "completed" && !item.taken_down) return `${item.limited ? "结果有限 · " : ""}${item.visibility === "public" ? "已公开" : "仅自己"}`;
+  return card.label;
 }
 
 export function MineList() {
@@ -57,15 +60,16 @@ export function MineList() {
           )}
         </p>
       ) : null}
-      {items?.map((item) => (
+      {items?.map((item) => ({ item, card: cardOf(item) })).map(({ item, card }) => (
         <div key={item.id} className={styles.rowWrap}>
           <Link href={isTerminal(item.status) ? `/jobs/${item.id}/report` : `/jobs/${item.id}`} className={styles.row}>
             <span className={styles.rowText}>
               <span className={styles.rowName}>{item.app_name ?? "还没有名字"}</span>
-              <span className={styles.rowLine}>{item.headline ?? `${item.categories.length} 个发现`}</span>
+              <span className={styles.rowLine}>{item.status === "completed" && !item.taken_down && item.headline ? item.headline : card.title}</span>
             </span>
             <span className={styles.rowMeta}>
-              {platformOf(item.kind)} · {formatDate(item.created_at)} · {statusText(item)}
+              <span className={`${styles.rowDot} ${styles[`rowDot_${card.tone}`]}`} aria-hidden="true" />
+              {platformOf(item.kind)} · {formatDate(item.created_at)} · {statusText(item, card)}
             </span>
           </Link>
           {isTerminal(item.status) ? (

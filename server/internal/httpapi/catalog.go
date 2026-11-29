@@ -34,6 +34,9 @@ type listingView struct {
 	Categories []string   `json:"categories"`
 	CreatedAt  time.Time  `json:"created_at"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Error      string     `json:"error,omitempty"`
+	TakenDown  bool       `json:"taken_down,omitempty"`
+	Limited    bool       `json:"limited,omitempty"`
 }
 
 type listView struct {
@@ -41,25 +44,30 @@ type listView struct {
 	Next string        `json:"next,omitempty"`
 }
 
-func toListing(item store.Listing) listingView {
+func toListing(item store.Listing, mine bool) listingView {
 	var overview struct {
-		AppName  string `json:"app_name"`
-		Headline string `json:"headline"`
+		AppName     string            `json:"app_name"`
+		Headline    string            `json:"headline"`
+		Limitations []json.RawMessage `json:"limitations"`
 	}
 	if item.Job.Overview != "" {
 		if err := json.Unmarshal([]byte(item.Job.Overview), &overview); err != nil {
-			overview.AppName, overview.Headline = "", ""
+			overview.AppName, overview.Headline, overview.Limitations = "", "", nil
 		}
 	}
 	categories := item.Categories
 	if categories == nil {
 		categories = []string{}
 	}
-	return listingView{
+	view := listingView{
 		ID: item.Job.ID, Status: item.Job.Status, Visibility: item.Job.Visibility,
 		AppName: overview.AppName, Headline: overview.Headline, Kind: item.Kind, Size: item.Size,
 		Categories: categories, CreatedAt: item.Job.CreatedAt, FinishedAt: item.Job.FinishedAt,
 	}
+	if mine {
+		view.Error, view.TakenDown, view.Limited = item.Job.Error, item.Job.TakenDown, len(overview.Limitations) > 0
+	}
+	return view
 }
 
 func listLimit(r *http.Request) int {
@@ -78,7 +86,7 @@ func (a *API) respondList(w http.ResponseWriter, items []store.Listing, err erro
 	}
 	views := make([]listingView, 0, len(items))
 	for _, item := range items {
-		views = append(views, toListing(item))
+		views = append(views, toListing(item, true))
 	}
 	a.respond(w, http.StatusOK, listView{Jobs: views})
 }
@@ -139,7 +147,7 @@ func (a *API) listPublic(w http.ResponseWriter, r *http.Request) {
 	}
 	views := make([]listingView, 0, len(items))
 	for _, item := range items {
-		views = append(views, toListing(item))
+		views = append(views, toListing(item, false))
 	}
 	a.respond(w, http.StatusOK, listView{Jobs: views, Next: next})
 }

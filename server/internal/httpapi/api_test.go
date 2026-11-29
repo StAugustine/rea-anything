@@ -792,3 +792,53 @@ func TestInterfaceFixtureHasTheShapeTheAPIServes(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnListSaysHowEachJobEndedAndThePublicListDoesNot(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	failed := f.upload(t, "")
+	if _, err := f.api.Store.ClaimNextJob(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.FinishJob(ctx, failed.JobID, store.Result{Status: store.StatusFailed, Error: "the archive contains no program that can be analyzed"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	limited := f.upload(t, failed.OwnerToken)
+	if _, err := f.api.Store.ClaimNextJob(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.SetOverview(ctx, limited.JobID, `{"app_name":"Packed","headline":"h","limitations":[{"kind":"packed","detail":"d"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.api.Store.FinishJob(ctx, limited.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if resp, _ := f.postJSON(t, "/api/jobs/"+limited.JobID+"/visibility", failed.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
+		t.Fatal(resp.StatusCode)
+	}
+
+	_, data := f.do(t, http.MethodGet, "/api/mine", failed.OwnerToken, "", nil)
+	var mine struct {
+		Jobs []struct {
+			ID        string `json:"id"`
+			Error     string `json:"error"`
+			Limited   bool   `json:"limited"`
+			TakenDown bool   `json:"taken_down"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal(data, &mine); err != nil || len(mine.Jobs) != 2 {
+		t.Fatalf("%s %v", data, err)
+	}
+	byID := map[string]int{mine.Jobs[0].ID: 0, mine.Jobs[1].ID: 1}
+	if got := mine.Jobs[byID[failed.JobID]]; got.Error != "the archive contains no program that can be analyzed" || got.Limited {
+		t.Fatalf("%+v", got)
+	}
+	if got := mine.Jobs[byID[limited.JobID]]; got.Error != "" || !got.Limited || got.TakenDown {
+		t.Fatalf("%+v", got)
+	}
+
+	_, data = f.do(t, http.MethodGet, "/api/public", "", "", nil)
+	if strings.Contains(string(data), `"error"`) || strings.Contains(string(data), `"limited"`) || strings.Contains(string(data), `"taken_down"`) {
+		t.Fatalf("the public list must not say how a job ended: %s", data)
+	}
+}

@@ -120,6 +120,12 @@ export function synthesize(read: Read): Record<string, Json> {
     "synth-step-limit": { ...stopped("step_limit", "reached 40 steps", 22), steps: 40 },
     "synth-token-limit": stopped("token_limit", "reached 2000000 tokens", 18),
     "synth-failed-internal": refused("the analysis stopped because of an internal error"),
+    "synth-failed-restarted": refused("worker restarted while the job was running"),
+    "synth-failed-stopped": stopped("failed", "the worker was stopped during the analysis", 9),
+    "synth-failed-spend": refused("spend tracking is unavailable, so the analysis was not started"),
+    "synth-failed-kind": refused("this file type cannot be analyzed yet"),
+    "synth-failed-unknown": refused("a failure this page has never heard of"),
+    "synth-budget-exhausted": { ...unstarted, status: "budget_exceeded", error: "the platform budget is exhausted" },
     "synth-failed-key": refused("the supplied model key is no longer available", { key_source: "user" }),
     "synth-failed-expired": refused("the uploaded file is no longer available"),
     "synth-failed-too-large": refused("the archive unpacks to more than the allowed size", {

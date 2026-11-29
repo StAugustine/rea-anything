@@ -561,8 +561,14 @@
 }
 
 .state_early {
-  border-color: var(--caution-line);
-  background: var(--caution-bg);
+  border-color: var(--early-line);
+  background: var(--early-bg);
+}
+
+.stateWords {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .state_none {
@@ -575,6 +581,7 @@
   align-items: center;
   gap: 8px;
   font-size: 12px;
+  font-weight: 600;
   color: var(--text-2);
 }
 
@@ -617,16 +624,41 @@
 
 .stateTitle {
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.45;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.stateBody {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-3);
 }
 
 .stateActions {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
+}
+
+.outlineLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border-4);
+  color: var(--text);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.outlineLink:hover {
+  border-color: var(--text);
+  color: var(--text-bright);
 }
 
 .feed {

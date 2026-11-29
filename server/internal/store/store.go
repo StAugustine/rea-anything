@@ -496,7 +496,7 @@ type Listing struct {
 
 func (s *Store) list(ctx context.Context, action, where, order string, args ...any) (listings []Listing, err error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT j.id, j.status, j.visibility, j.overview, j.created_at, j.finished_at, u.kind, u.size,
+		`SELECT j.id, j.status, j.visibility, j.overview, j.error, j.taken_down, j.created_at, j.finished_at, u.kind, u.size,
 		 COALESCE((SELECT group_concat(category, ',') FROM (SELECT category FROM findings f WHERE f.job_id = j.id ORDER BY seq)), '')
 		 FROM jobs j JOIN uploads u ON u.id = j.upload_id WHERE `+where+` ORDER BY `+order+` LIMIT ?`, args...)
 	if err != nil {
@@ -508,7 +508,7 @@ func (s *Store) list(ctx context.Context, action, where, order string, args ...a
 		var created int64
 		var finished sql.NullInt64
 		var categories string
-		if err := rows.Scan(&item.Job.ID, &item.Job.Status, &item.Job.Visibility, &item.Job.Overview, &created, &finished, &item.Kind, &item.Size, &categories); err != nil {
+		if err := rows.Scan(&item.Job.ID, &item.Job.Status, &item.Job.Visibility, &item.Job.Overview, &item.Job.Error, &item.Job.TakenDown, &created, &finished, &item.Kind, &item.Size, &categories); err != nil {
 			return nil, fmt.Errorf("%s: %w", action, err)
 		}
 		item.Job.CreatedAt, item.Job.FinishedAt = fromMillis(created), optionalTime(finished)
