@@ -90,6 +90,7 @@
   3. （已做）可缓存的页面不含属主信息：公开报告的 HTML 永远按匿名视角渲染（不带文件名、不带「仅自己 / 公开」和删除按钮），属主的控件由浏览器再请求一次 `/api/jobs/{id}` 后补上。所以缓存键不需要带 `rea_owner` cookie，属主拿到边缘缓存的页面也能正常操作。`x-rea-view` 请求头由 proxy 每次覆盖，客户端伪造无效。
 - SSE（`/api/jobs/{id}/events`）经 Cloudflare 可以用，但要确认不被缓冲。Cloudflare 对空闲连接 100 秒断开，现有事件流每 15 秒发一次心跳，够用。
 - 上传不再经过 Next：`edge` 把 `/api/` 的请求边收边转给 api，不缓冲。在 edge 前面再加的任何一层（Caddy、nginx）也必须关掉请求体缓冲，并把请求体上限放到 32MB 以上。
+- 按链接取文件（`REA_LINK_FETCH`，compose 里默认开；api 的 `-link-fetch`）：用户给一个 GitHub 发布页的文件下载链接，api 自己去取。这要求 **api 所在的机器能出网访问 `github.com`、`objects.githubusercontent.com`、`release-assets.githubusercontent.com` 的 443**；不想给 api 出网就把它关掉，网页上的输入框会随之消失。请求是同步的：服务器取完文件才回复，而 Cloudflare 对 100 秒内没有响应的请求会断开，所以经 Cloudflare 时它只适合服务器在 100 秒内取得完的文件（本机实测 118MB 用了 8 秒）；超时上限 `-link-timeout` 默认 10 分钟，同时下载数 `-link-concurrency` 默认 2。GitHub 调整文件域名时要跟着改白名单（`server/internal/remote`）。
 - 上传上限默认 500MB（`REA_MAX_UPLOAD_BYTES`）。浏览器对大文件走分片上传（`/api/uploads/sessions`，每片 32MB，可续传，会话 1 小时过期），所以 Cloudflare 免费版单请求 100MB 的限制不再卡住产品上限。不走分片的单次上传（`POST /api/uploads`，脚本和小文件用）仍受那 100MB 限制。
 - 限流：应用层已有（每属主同时 1 个、每天 3 个，每 IP 每小时 10 个，队列上限 50）。Cloudflare 再加一层对 `POST /api/uploads` 的速率规则。客户端 IP 的取法：最外层是 `edge`（Go 反向代理），它把自己看到的对端地址追加到 `X-Forwarded-For` 末尾，`/api/` 的请求不经过 Next 直接到 api；api 只在 TCP 对端属于 `-trusted-proxies` 时才读 `-trusted-ip-header`（默认 `X-Forwarded-For`），从右往左跳过可信代理，取第一个不可信地址。compose 里可信代理只有 edge 的固定地址（`REA_EDGE_ADDRESS`），不是整个网段——网关也在网段里，信任整段会让伪造的头生效。生产上在 edge 前面每加一层代理（Caddy、Cloudflare），都要把它的出口地址或网段加进 `-trusted-proxies`，否则所有人会共用那层代理的 IP。
 - 分享图里的中文字形要从 web 服务器访问 Google Fonts；生产上改成把字体文件打进镜像，去掉这条出网依赖。

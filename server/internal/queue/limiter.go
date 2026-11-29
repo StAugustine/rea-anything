@@ -42,6 +42,7 @@ type Request struct {
 	Owner       string
 	ClientIP    string
 	PlatformKey bool
+	IPCounted   bool
 }
 
 func DefaultLimits() Limits {
@@ -93,10 +94,16 @@ func (l *Limiter) Check(ctx context.Context, req Request) error {
 	return nil
 }
 
+func (l *Limiter) RecordAttempt(ctx context.Context, clientIP string) error {
+	return l.Store.RecordEvent(ctx, ipSubject(clientIP), l.Now())
+}
+
 func (l *Limiter) Record(ctx context.Context, req Request) error {
 	now := l.Now()
-	if err := l.Store.RecordEvent(ctx, ipSubject(req.ClientIP), now); err != nil {
-		return err
+	if !req.IPCounted {
+		if err := l.Store.RecordEvent(ctx, ipSubject(req.ClientIP), now); err != nil {
+			return err
+		}
 	}
 	if req.PlatformKey {
 		if err := l.Store.RecordEvent(ctx, ownerSubject(req.Owner), now); err != nil {

@@ -22,13 +22,13 @@ describe("acceptedText", () => {
 
 describe("fetchIntake", () => {
   it("reads the queue, accepted kinds and size limit", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ queued: 3, accepted: ["apk", "pe", 5], max_upload_bytes: 2048 })));
-    expect(await fetchIntake()).toEqual({ queued: 3, accepted: ["apk", "pe"], maxUploadBytes: 2048 });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ queued: 3, accepted: ["apk", "pe", 5], max_upload_bytes: 2048, links: true })));
+    expect(await fetchIntake()).toEqual({ queued: 3, accepted: ["apk", "pe"], maxUploadBytes: 2048, links: true });
   });
 
   it("falls back safely when an older server answers", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ queued: 1 })));
-    expect(await fetchIntake()).toEqual({ queued: 1, accepted: [], maxUploadBytes: defaultMaxUploadBytes });
+    expect(await fetchIntake()).toEqual({ queued: 1, accepted: [], maxUploadBytes: defaultMaxUploadBytes, links: false });
   });
 });
 

@@ -23,6 +23,7 @@ import (
 	"rea-anything/server/internal/keys"
 	"rea-anything/server/internal/profile"
 	"rea-anything/server/internal/queue"
+	"rea-anything/server/internal/remote"
 	"rea-anything/server/internal/sandbox"
 	"rea-anything/server/internal/store"
 	"rea-anything/server/internal/upload"
@@ -30,20 +31,22 @@ import (
 )
 
 const (
-	shutdownGrace     = 10 * time.Second
-	readHeaderTimeout = 10 * time.Second
-	staleJobReason    = "worker restarted while the job was running"
-	sweepInterval     = time.Minute
-	defaultMaxUpload  = 100 << 20
-	defaultMinFree    = 2 << 30
-	defaultUploadTTL  = 6 * time.Hour
-	pricingTimeout    = 30 * time.Second
-	pricingAttempts   = 3
-	pricingPause      = 2 * time.Second
-	keyVariable       = "ZENMUX_API_KEY"
-	sealVariable      = "REA_KEY_SEAL_SECRET"
-	backupKeyVariable = "REA_BACKUP_KEY"
-	userSpendCeiling  = 1_000_000
+	shutdownGrace      = 10 * time.Second
+	readHeaderTimeout  = 10 * time.Second
+	staleJobReason     = "worker restarted while the job was running"
+	sweepInterval      = time.Minute
+	defaultMaxUpload   = 100 << 20
+	defaultMinFree     = 2 << 30
+	defaultUploadTTL   = 6 * time.Hour
+	defaultLinkTimeout = 10 * time.Minute
+	defaultLinkSlots   = 2
+	pricingTimeout     = 30 * time.Second
+	pricingAttempts    = 3
+	pricingPause       = 2 * time.Second
+	keyVariable        = "ZENMUX_API_KEY"
+	sealVariable       = "REA_KEY_SEAL_SECRET"
+	backupKeyVariable  = "REA_BACKUP_KEY"
+	userSpendCeiling   = 1_000_000
 )
 
 type command func(ctx context.Context, args []string, stderr io.Writer) error
@@ -170,6 +173,9 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	flags.IntVar(&limits.OwnerActive, "owner-active", limits.OwnerActive, "platform-key jobs one owner may have queued or running")
 	flags.IntVar(&limits.OwnerDaily, "owner-daily", limits.OwnerDaily, "platform-key jobs one owner may start per day")
 	flags.IntVar(&limits.IPHourly, "ip-hourly", limits.IPHourly, "uploads one address may make per hour")
+	linkFetch := flags.Bool("link-fetch", false, "accept GitHub release download links and fetch the file from the server; needs outbound HTTPS to github.com and its file hosts")
+	linkTimeout := flags.Duration("link-timeout", defaultLinkTimeout, "longest one download from a link may take")
+	linkSlots := flags.Int("link-concurrency", defaultLinkSlots, "downloads from links running at once")
 	accept := flags.String("accept", string(filekind.APK), "comma-separated file kinds accepted for analysis")
 	trustedProxies := flags.String("trusted-proxies", "", "comma-separated addresses or CIDRs of proxies whose forwarding header is believed")
 	trustedIPHeader := flags.String("trusted-ip-header", httpapi.DefaultForwardedHeader, "forwarding header read from trusted proxies")
@@ -193,6 +199,9 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	if *maxUpload <= 0 || *uploadTTL <= 0 {
 		return errors.New("max-upload-bytes and upload-ttl must be positive")
+	}
+	if *linkTimeout <= 0 || *linkSlots <= 0 {
+		return errors.New("link-timeout and link-concurrency must be positive")
 	}
 	if *minFree < 0 {
 		return errors.New("min-free-bytes must not be negative")
@@ -221,6 +230,9 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 
 		TrustedIPHeader: *trustedIPHeader,
 		TrustedProxies:  proxies,
+	}
+	if *linkFetch {
+		api.Links = remote.New(*maxUpload, *linkTimeout, *linkSlots)
 	}
 	mux := newMux()
 	api.Routes(mux)

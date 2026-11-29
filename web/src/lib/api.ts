@@ -191,6 +191,37 @@ export async function uploadFile(file: File, modelKey: string, onProgress?: Prog
   return (await submitFile(file, modelKey, options)).jobId;
 }
 
+const releaseLink = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*\/releases\/download\/[^/?#\s]+\/[^/?#\s]+$/;
+
+export function isReleaseLink(value: string): boolean {
+  return value.length <= 2048 && releaseLink.test(value.trim());
+}
+
+export async function submitLink(link: string, modelKey: string, rerun = false): Promise<Submitted> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (modelKey !== "") headers["X-Model-Key"] = modelKey;
+  const response = await fetch(rerun ? "/api/uploads/links?rerun=1" : "/api/uploads/links", { method: "POST", headers, body: JSON.stringify({ url: link.trim() }) });
+  return submitted(await parse<Created>(response));
+}
+
+export function linkErrorText(error: unknown): string {
+  if (!(error instanceof ApiError)) return "没有取到文件，请检查网络后再试。";
+  switch (error.status) {
+    case 400:
+      return error.message.includes("key") ? "这把密钥的格式不对，或者服务器没有开启自带密钥。" : "只认 GitHub 发布页里的文件下载链接，形如 https://github.com/作者/仓库/releases/download/版本/文件名。";
+    case 404:
+      return "这台服务器没有开启按链接取文件，请直接上传。";
+    case 502:
+      return "没能从 GitHub 取到这个文件。请确认这个发布和文件存在，并且仓库是公开的。";
+    case 504:
+      return "下载花的时间太长了，过一会儿再试，或者直接上传文件。";
+    case 503:
+      return error.message.includes("download") ? "现在有别的下载在进行，半分钟后再试。" : "排队的人太多了，过一会儿再试。";
+    default:
+      return uploadErrorText(error);
+  }
+}
+
 export async function retryJob(id: string): Promise<string> {
   const created = await parse<Created>(await fetch(`/api/jobs/${encodeURIComponent(id)}/retry`, { method: "POST" }));
   return created.job_id;
@@ -241,14 +272,16 @@ export interface Intake {
   queued: number;
   accepted: string[];
   maxUploadBytes: number;
+  links: boolean;
 }
 
 export async function fetchIntake(): Promise<Intake> {
-  const body = await parse<{ queued?: unknown; accepted?: unknown; max_upload_bytes?: unknown }>(await fetch("/api/queue", { cache: "no-store" }));
+  const body = await parse<{ queued?: unknown; accepted?: unknown; max_upload_bytes?: unknown; links?: unknown }>(await fetch("/api/queue", { cache: "no-store" }));
   return {
     queued: typeof body.queued === "number" ? body.queued : 0,
     accepted: Array.isArray(body.accepted) ? body.accepted.filter((item): item is string => typeof item === "string") : [],
     maxUploadBytes: typeof body.max_upload_bytes === "number" && body.max_upload_bytes > 0 ? body.max_upload_bytes : defaultMaxUploadBytes,
+    links: body.links === true,
   };
 }
 

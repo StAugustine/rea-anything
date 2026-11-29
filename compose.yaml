@@ -47,6 +47,7 @@ services:
       - -min-free-bytes=${REA_MIN_FREE_BYTES:-2147483648}
       - -worker-lanes=${REA_CONCURRENCY:-1}
       - -metrics-addr=0.0.0.0:9090
+      - -link-fetch=${REA_LINK_FETCH:-true}
     environment:
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}
     volumes: ["${REA_DATA_DIR:?set REA_DATA_DIR to an absolute host path}:/data"]

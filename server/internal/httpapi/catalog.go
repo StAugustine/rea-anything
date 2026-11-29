@@ -209,6 +209,7 @@ type intakeView struct {
 	Queued         int      `json:"queued"`
 	Accepted       []string `json:"accepted"`
 	MaxUploadBytes int64    `json:"max_upload_bytes"`
+	Links          bool     `json:"links"`
 }
 
 func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
@@ -218,7 +219,7 @@ func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusInternalServerError, "queue could not be read")
 		return
 	}
-	a.respond(w, http.StatusOK, intakeView{Queued: queued, Accepted: a.Uploads.Accept.Names(), MaxUploadBytes: a.Uploads.MaxBytes})
+	a.respond(w, http.StatusOK, intakeView{Queued: queued, Accepted: a.Uploads.Accept.Names(), MaxUploadBytes: a.Uploads.MaxBytes, Links: a.Links != nil})
 }
 
 type formatView struct {

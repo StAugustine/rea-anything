@@ -106,6 +106,37 @@
   color: var(--muted);
 }
 
+.linkRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.linkRow label {
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.linkField {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.linkField input {
+  flex: 1 1 320px;
+  min-width: 0;
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 1px solid var(--card-border);
+  background: var(--card);
+  color: var(--ink);
+}
+
 .keyField {
   display: flex;
   flex-direction: column;

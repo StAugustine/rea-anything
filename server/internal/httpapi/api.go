@@ -14,6 +14,7 @@ import (
 
 	"rea-anything/server/internal/keys"
 	"rea-anything/server/internal/queue"
+	"rea-anything/server/internal/remote"
 	"rea-anything/server/internal/store"
 	"rea-anything/server/internal/upload"
 )
@@ -32,6 +33,7 @@ type API struct {
 	Events  EventSettings
 	Limiter *queue.Limiter
 	Sealer  *keys.Sealer
+	Links   *remote.Fetcher
 
 	TrustedIPHeader string
 	TrustedProxies  []netip.Prefix
@@ -100,6 +102,7 @@ func (a *API) unsupported(w http.ResponseWriter, rejected *upload.UnsupportedErr
 
 func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/uploads", a.createUpload)
+	mux.HandleFunc("POST /api/uploads/links", a.fetchUpload)
 	mux.HandleFunc("POST /api/uploads/sessions", a.beginUpload)
 	mux.HandleFunc("GET /api/uploads/sessions/{id}", a.uploadProgress)
 	mux.HandleFunc("PUT /api/uploads/sessions/{id}", a.appendUpload)

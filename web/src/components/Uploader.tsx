@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { defaultMaxUploadBytes, fetchIntake, submitFile, uploadErrorText, type Intake } from "@/lib/api";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import { defaultMaxUploadBytes, fetchIntake, isReleaseLink, linkErrorText, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
 import { acceptedText, formatBytes } from "@/lib/format";
 import styles from "@/app/home.module.css";
 import { siteStyles } from "./Site";
@@ -21,13 +21,16 @@ export function Uploader() {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const keyId = useId();
+  const linkId = useId();
+  const [link, setLink] = useState("");
+  const [fetching, setFetching] = useState(false);
   const [mode, setMode] = useState<Mode>("platform");
   const [modelKey, setModelKey] = useState("");
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<number | undefined>(undefined);
   const [error, setError] = useState("");
-  const [earlier, setEarlier] = useState<{ jobId: string; file: File } | undefined>(undefined);
+  const [earlier, setEarlier] = useState<{ jobId: string; again: () => void } | undefined>(undefined);
   const [intake, setIntake] = useState<Intake>();
   const depth = intake?.queued;
   const maxBytes = intake?.maxUploadBytes ?? defaultMaxUploadBytes;
@@ -65,7 +68,7 @@ export function Uploader() {
         onProgress: (done, total) => setSent(total > 0 ? Math.floor((done / total) * 100) : undefined),
       });
       if (result.reused) {
-        setEarlier({ jobId: result.jobId, file });
+        setEarlier({ jobId: result.jobId, again: () => void start(file, true) });
         setBusy(false);
         setSent(undefined);
         return;
@@ -76,6 +79,41 @@ export function Uploader() {
       setBusy(false);
       setSent(undefined);
     }
+  }
+
+  async function startLink(rerun = false) {
+    if (busy) return;
+    setEarlier(undefined);
+    if (!isReleaseLink(link)) {
+      setError("只认 GitHub 发布页里的文件下载链接，形如 https://github.com/作者/仓库/releases/download/版本/文件名。");
+      return;
+    }
+    if (mode === "own" && modelKey.trim().length < 16) {
+      setError("先填上你的 ZenMux 密钥，再取文件。");
+      return;
+    }
+    setBusy(true);
+    setFetching(true);
+    setError("");
+    try {
+      const result = await submitLink(link, mode === "own" ? modelKey.trim() : "", rerun);
+      if (result.reused) {
+        setEarlier({ jobId: result.jobId, again: () => void startLink(true) });
+        setBusy(false);
+        setFetching(false);
+        return;
+      }
+      router.push(`/jobs/${result.jobId}`);
+    } catch (failure) {
+      setError(linkErrorText(failure));
+      setBusy(false);
+      setFetching(false);
+    }
+  }
+
+  function onLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void startLink();
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
@@ -108,7 +146,7 @@ export function Uploader() {
           <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
         </svg>
         <span className={styles.dropText}>
-          <span className={styles.dropTitle}>{busy ? (sent === undefined ? "正在上传…" : `正在上传… ${sent}%`) : "把应用拖到这里"}</span>
+          <span className={styles.dropTitle}>{busy ? (fetching ? "正在从 GitHub 取文件…" : sent === undefined ? "正在上传…" : `正在上传… ${sent}%`) : "把应用拖到这里"}</span>
           <span className={styles.dropHint}>
             {intake ? acceptedText(intake.accepted, intake.maxUploadBytes) : "正在确认支持的格式…"} · <Link href="/formats">每种格式看什么</Link>
           </span>
@@ -118,6 +156,27 @@ export function Uploader() {
           选择文件
         </button>
       </div>
+
+      {intake?.links ? (
+        <form className={styles.linkRow} onSubmit={onLink}>
+          <label htmlFor={linkId}>或者给一个 GitHub 发布页的文件链接，由服务器去取</label>
+          <span className={styles.linkField}>
+            <input
+              id={linkId}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              value={link}
+              onChange={(event) => setLink(event.target.value)}
+              placeholder="https://github.com/作者/仓库/releases/download/版本/文件名"
+            />
+            <button type="submit" className={siteStyles.buttonDark} disabled={busy || link.trim() === ""}>
+              取文件并分析
+            </button>
+          </span>
+        </form>
+      ) : null}
 
       <div className={styles.keyRow}>
         <div role="group" aria-label="用哪把密钥" className={siteStyles.segmented}>
@@ -145,12 +204,12 @@ export function Uploader() {
       ) : null}
       {earlier ? (
         <div className={styles.earlier} role="status">
-          <span>这个文件你之前传过，已经有一份分析了。</span>
+          <span>这个文件你之前分析过，已经有一份结果了。</span>
           <span className={styles.earlierActions}>
             <Link className={siteStyles.buttonDark} href={`/jobs/${earlier.jobId}`}>
               看那一份
             </Link>
-            <button type="button" className={styles.earlierAgain} onClick={() => void start(earlier.file, true)}>
+            <button type="button" className={styles.earlierAgain} onClick={earlier.again}>
               重新分析一遍
             </button>
           </span>
