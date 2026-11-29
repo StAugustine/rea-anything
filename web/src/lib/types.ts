@@ -120,6 +120,13 @@ export interface Listing {
   finished_at?: string;
 }
 
+export interface ActivityEvent {
+  tool: string;
+  symbol?: string;
+  in_flight: boolean;
+  calls: number;
+}
+
 export interface StatusEvent {
   status: JobStatus;
   queue_position: number;

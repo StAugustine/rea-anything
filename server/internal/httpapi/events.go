@@ -87,6 +87,7 @@ func (a *API) snapshot(ctx context.Context, id string) (statusEvent, error) {
 
 func (a *API) pump(ctx context.Context, stream *eventStream, jobID string, lastSeq int) error {
 	var previous statusEvent
+	var shown store.Activity
 	sentStatus := false
 	lastWrite := a.Now()
 	ticker := time.NewTicker(a.Events.Poll)
@@ -114,6 +115,16 @@ func (a *API) pump(ctx context.Context, stream *eventStream, jobID string, lastS
 		}
 		if terminal(current.Status) {
 			return stream.send("done", "", current)
+		}
+		doing, known, err := a.Store.CurrentActivity(ctx, jobID)
+		if err != nil {
+			return err
+		}
+		if known && doing != shown {
+			if err := stream.send("activity", "", doing); err != nil {
+				return err
+			}
+			shown, lastWrite = doing, a.Now()
 		}
 		if a.Now().Sub(lastWrite) >= a.Events.Heartbeat {
 			if err := stream.heartbeat(); err != nil {

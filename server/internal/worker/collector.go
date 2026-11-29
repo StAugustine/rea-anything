@@ -30,6 +30,13 @@ type pendingCall struct {
 }
 
 type collector struct {
+	watch   func(tool string, input json.RawMessage, inFlight bool, calls int)
+	current string
+	calls   int
+
+	currentTool  string
+	currentInput json.RawMessage
+
 	pending  map[string]pendingCall
 	overview func(finding.Overview) error
 	accept   func(finding.Finding) error
@@ -59,11 +66,17 @@ func (c *collector) handle(line []byte) error {
 	}
 	switch event.Type {
 	case "tool_call":
+		c.current = event.CallID
+		c.observe(event.Tool, event.Input, true)
 		ours := event.Tool == findingTool || event.Tool == overviewTool
 		if ours && event.CallID != "" && len(c.pending) < maxPendingCalls {
 			c.pending[event.CallID] = pendingCall{tool: event.Tool, input: event.Input}
 		}
 	case "tool_result":
+		c.calls++
+		if event.CallID == c.current {
+			c.observe(c.currentTool, c.currentInput, false)
+		}
 		call, ok := c.pending[event.CallID]
 		if !ok {
 			return nil
@@ -83,6 +96,13 @@ func (c *collector) handle(line []byte) error {
 		c.report = truncateRunes(event.Text, maxReportRunes)
 	}
 	return nil
+}
+
+func (c *collector) observe(tool string, input json.RawMessage, inFlight bool) {
+	c.currentTool, c.currentInput = tool, input
+	if c.watch != nil {
+		c.watch(tool, input, inFlight, c.calls)
+	}
 }
 
 func (c *collector) settle(call pendingCall) error {

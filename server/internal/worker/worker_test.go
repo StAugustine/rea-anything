@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -829,5 +830,85 @@ func TestTwoLanesRunTwoJobsAtOnceAndKeepThemApart(t *testing.T) {
 	h.worker.Concurrency = maxConcurrency + 1
 	if err := h.worker.Run(context.Background()); err == nil {
 		t.Fatal("an absurd concurrency was accepted")
+	}
+}
+
+func reaCall(id, tool, input string) string {
+	return fmt.Sprintf(`{"type":"tool_call","callId":%q,"tool":"mcp__rea__%s","input":%s}`, id, tool, input)
+}
+
+func TestActivityNamesToolsAndSafeSymbolsAndNeverCarriesToolArguments(t *testing.T) {
+	const token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+	const planted = "AKIAIOSFODNN7EXAMPLE"
+	box := &fakeSandbox{lines: []string{
+		reaCall("t1", "inspect_android_class", `{"path":"/in/sample.apk","class_name":"org.example.Main"}`), result("t1", "completed"),
+		reaCall("t2", "search_android_classes", `{"query":"`+token+` hunter2-internal-host.corp"}`), result("t2", "completed"),
+		reaCall("t3", "inspect_android_class", `{"class_name":"`+token+`"}`), result("t3", "completed"),
+		reaCall("t4", "inspect_android_class", `{"class_name":"`+planted+`"}`), result("t4", "completed"),
+		reaCall("t5", "capture_process_scenario", `{"command":"`+token+`"}`), result("t5", "completed"),
+		call("t6", goodInput), result("t6", "completed"),
+		reaCall("t7", "inspect_android_class", `{"class_name":"org.example.Last"}`), result("t7", "completed"),
+		stepEvent, finalEvent,
+	}}
+	h := newHarness(t, box)
+	ctx := context.Background()
+	var seen []store.Activity
+	h.worker.Now = func() time.Time {
+		if current, known, err := h.worker.Store.CurrentActivity(ctx, "j1"); err == nil && known {
+			seen = append(seen, current)
+		}
+		return time.Now()
+	}
+	job := h.runOne(t, "j1")
+	if job.Status != store.StatusCompleted {
+		t.Fatalf("%+v", job)
+	}
+	want := map[store.Activity]bool{
+		{Tool: "inspect_android_class", Symbol: "org.example.Main", InFlight: true, Calls: 0}:  false,
+		{Tool: "inspect_android_class", Symbol: "org.example.Main", InFlight: false, Calls: 1}: false,
+		{Tool: "search_android_classes", InFlight: true, Calls: 1}:                             false,
+		{Tool: "inspect_android_class", InFlight: true, Calls: 2}:                              false,
+		{Tool: "other", InFlight: true, Calls: 4}:                                              false,
+		{Tool: "emit_finding", InFlight: true, Calls: 5}:                                       false,
+	}
+	for _, current := range seen {
+		if _, expected := want[current]; expected {
+			want[current] = true
+		}
+		for _, secret := range []string{token, planted, "hunter2", "capture_process_scenario", "/in/sample.apk"} {
+			if strings.Contains(current.Tool+" "+current.Symbol, secret) {
+				t.Errorf("%q reached the activity: %+v", secret, current)
+			}
+		}
+	}
+	for current, observed := range want {
+		if !observed {
+			t.Errorf("never saw %+v among %+v", current, seen)
+		}
+	}
+	if _, known, err := h.worker.Store.CurrentActivity(ctx, "j1"); err != nil || known {
+		t.Fatalf("activity must be gone once the job has ended: %v %v", known, err)
+	}
+	directory := filepath.Dir(h.sample)
+	var written []byte
+	for _, name := range []string{"app.db", "app.db-wal"} {
+		data, err := os.ReadFile(filepath.Join(directory, name))
+		if err != nil {
+			continue
+		}
+		written = append(written, data...)
+	}
+	if !bytes.Contains(written, []byte("WAKE_LOCK")) || !bytes.Contains(written, []byte("org.example.Main")) {
+		t.Fatal("the database files were not read: the stored finding and the safe symbol should be in them")
+	}
+	for _, secret := range []string{token, planted, "hunter2"} {
+		if bytes.Contains(written, []byte(secret)) {
+			t.Errorf("%q was written to the database files", secret)
+		}
+	}
+	for _, secret := range []string{token, planted, "hunter2"} {
+		if strings.Contains(h.logs.String(), secret) {
+			t.Errorf("%q reached the log: %s", secret, h.logs.String())
+		}
 	}
 }

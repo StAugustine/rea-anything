@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"path/filepath"
+	"rea-anything/server/internal/activity"
 	"sync"
 	"time"
 
@@ -236,6 +237,14 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 			w.Log.Printf("job %s: progress not recorded: %v", job.ID, err)
 		}
 	})
+	describe := activity.NewDescriber(chosen.Tools, redact.New(w.APIKey, creds.key).Text)
+	events.watch = func(tool string, input json.RawMessage, inFlight bool, calls int) {
+		seen := describe.Describe(tool, input)
+		current := store.Activity{Tool: seen.Tool, Symbol: seen.Symbol, InFlight: inFlight, Calls: calls}
+		if err := w.Store.SetActivity(detached, job.ID, current, w.Now()); err != nil {
+			w.Log.Printf("job %s: activity not recorded: %v", job.ID, err)
+		}
+	}
 	var outcome dshrun.Outcome
 	var streamErr error
 	exit, runErr := w.Sandbox.Run(runCtx, w.spec(job, chosen, path, creds.key, memory), func(stdout io.Reader) {

@@ -351,7 +351,10 @@ func (s *Store) FinishJob(ctx context.Context, id string, r Result, now time.Tim
 	result, err := s.db.ExecContext(ctx,
 		`UPDATE jobs SET status = ?, error = ?, report = ?, spent_usd = ?, steps = ?, redactions = ?, finished_at = ? WHERE id = ? AND status = ?`,
 		r.Status, r.Error, r.Report, r.SpentUSD, r.Steps, r.Redactions, millis(now), id, StatusRunning)
-	return expectOneRow(result, err, "finish job", ErrInvalidTransition)
+	if err := expectOneRow(result, err, "finish job", ErrInvalidTransition); err != nil {
+		return err
+	}
+	return s.ClearActivity(ctx, id)
 }
 
 func (s *Store) UpdateProgress(ctx context.Context, id string, steps int, spentUSD float64) error {
@@ -369,6 +372,9 @@ func (s *Store) FailRunningJobs(ctx context.Context, reason string, now time.Tim
 		StatusFailed, reason, millis(now), StatusRunning)
 	if err != nil {
 		return 0, fmt.Errorf("fail running jobs: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM job_activity`); err != nil {
+		return 0, fmt.Errorf("clear activity: %w", err)
 	}
 	return result.RowsAffected()
 }
@@ -574,6 +580,7 @@ func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) 
 	for _, statement := range []string{
 		`DELETE FROM findings WHERE job_id = ?`,
 		`DELETE FROM job_keys WHERE job_id = ?`,
+		`DELETE FROM job_activity WHERE job_id = ?`,
 		`DELETE FROM reports WHERE job_id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement, id); err != nil {

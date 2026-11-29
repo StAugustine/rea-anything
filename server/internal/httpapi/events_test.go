@@ -192,3 +192,45 @@ func TestStreamIsOwnerOnlyAndSendsHeartbeats(t *testing.T) {
 		next(t, events, "comment")
 	})
 }
+
+func TestStreamReportsWhatARunningJobIsDoingAndNothingAfterItEnds(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	ctx := context.Background()
+	if _, err := f.api.Store.ClaimNextJob(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	reading := store.Activity{Tool: "inspect_android_class", Symbol: "org.example.Main", InFlight: true, Calls: 3}
+	if err := f.api.Store.SetActivity(ctx, created.JobID, reading, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	withStream(t, f, created.JobID, created.OwnerToken, "", func(events <-chan sse, _ int) {
+		first := next(t, events, "activity")
+		if first.data != `{"tool":"inspect_android_class","symbol":"org.example.Main","in_flight":true,"calls":3}` {
+			t.Fatalf("%s", first.data)
+		}
+		if err := f.api.Store.SetActivity(ctx, created.JobID, store.Activity{Tool: "write_overview", Calls: 4}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if second := next(t, events, "activity"); second.data != `{"tool":"write_overview","in_flight":false,"calls":4}` {
+			t.Fatalf("%s", second.data)
+		}
+		if err := f.api.Store.FinishJob(ctx, created.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		next(t, events, "done")
+	})
+	if _, known, err := f.api.Store.CurrentActivity(ctx, created.JobID); err != nil || known {
+		t.Fatalf("activity must not outlive the run: %v %v", known, err)
+	}
+	if err := f.api.Store.SetActivity(ctx, created.JobID, reading, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, known, err := f.api.Store.CurrentActivity(ctx, created.JobID); err != nil || known {
+		t.Fatalf("a finished job accepts no activity: %v %v", known, err)
+	}
+	resp, data := f.do(t, http.MethodGet, "/api/jobs/"+created.JobID, created.OwnerToken, "", nil)
+	if resp.StatusCode != http.StatusOK || strings.Contains(string(data), "inspect_android_class") || strings.Contains(string(data), "in_flight") {
+		t.Fatalf("activity is not part of the stored result: %s", data)
+	}
+}
