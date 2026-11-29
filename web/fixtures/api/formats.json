@@ -106,7 +106,7 @@
     },
     {
       "kind": "msi",
-      "support": "unsupported"
+      "support": "full"
     }
   ],
   "max_upload_bytes": 524288000,

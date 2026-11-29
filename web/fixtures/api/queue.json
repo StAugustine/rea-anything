@@ -21,7 +21,8 @@
     "xapk",
     "xz",
     "zip",
-    "dmg"
+    "dmg",
+    "msi"
   ],
   "links": true,
   "max_upload_bytes": 524288000,

@@ -297,8 +297,8 @@
 
 ## M26 MSI
 - [x] OLE 复合文档只读：扇区表、目录、流；MSI 的表名解码，读出 `File`、`Component`、`Directory`、`Media` 几张表
-- [ ] CAB 解包：MSZIP；LZX 评估后决定自己写还是只支持 MSZIP 并如实说明
-- [ ] 按表还原安装路径，挑主程序，接成分析配置
+- [x] CAB 解包：MSZIP；LZX 评估后决定自己写还是只支持 MSZIP 并如实说明
+- [x] 按表还原安装路径，挑主程序，接成分析配置
 
 验收：`samples.lock` 里的 starship MSI 端到端通过，或有测试与记录说明它用的压缩方式做不了。
 

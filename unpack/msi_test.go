@@ -148,6 +148,9 @@ type builtDatabase struct {
 }
 
 func (b *builtDatabase) text(value string) uint16 {
+	if value == "" {
+		return 0
+	}
 	for i, known := range b.strings {
 		if known == value {
 			return uint16(i + 1)
@@ -318,7 +321,7 @@ func TestHostileCompoundDocumentsAreRefused(t *testing.T) {
 	for name, change := range cases {
 		damaged := bytes.Clone(good)
 		change(damaged)
-		if err := readAll(damaged); !errors.Is(err, ErrBadCompound) && !errors.Is(err, ErrBadMSI) {
+		if err := readAll(damaged); !errors.Is(err, ErrBadCompound) && !errors.Is(err, ErrBadMSI) && !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -326,7 +329,7 @@ func TestHostileCompoundDocumentsAreRefused(t *testing.T) {
 	for at := 8; at < metadata; at++ {
 		for _, flip := range []byte{0x01, 0x80, 0xff} {
 			good[at] ^= flip
-			if err := readAll(good); err != nil && !errors.Is(err, ErrBadCompound) && !errors.Is(err, ErrBadMSI) {
+			if err := readAll(good); err != nil && !errors.Is(err, ErrBadCompound) && !errors.Is(err, ErrBadMSI) && !errors.Is(err, ErrUnsupported) {
 				t.Fatalf("byte %d: %v", at, err)
 			}
 			good[at] ^= flip

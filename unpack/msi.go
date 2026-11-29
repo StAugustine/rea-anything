@@ -17,6 +17,8 @@ const (
 	msiMaxTableBytes   = 32 << 20
 	msiMaxRows         = 1 << 20
 	msiMaxColumns      = 64
+	msiMaxCells        = 2 << 20
+	msiMaxStrings      = 1 << 20
 	msiWideStrings     = 0x80000000
 	msiColumnString    = 0x800
 	msiColumnValid     = 0x100
@@ -104,6 +106,9 @@ func (m *msiDatabase) loadStrings() error {
 	if err != nil {
 		return err
 	}
+	if _, present := m.tables[msiStringPoolTable]; !present {
+		return fmt.Errorf("%w: a compound document that is not an installer database", ErrUnsupported)
+	}
 	if len(pool) < 4 {
 		return fmt.Errorf("%w: no string pool", ErrBadMSI)
 	}
@@ -119,6 +124,9 @@ func (m *msiDatabase) loadStrings() error {
 		}
 		if length > len(text)-at {
 			return fmt.Errorf("%w: the string pool runs past its text", ErrBadMSI)
+		}
+		if len(m.strings) > msiMaxStrings {
+			return fmt.Errorf("%w: more than %d strings", ErrBadMSI, msiMaxStrings)
 		}
 		m.strings = append(m.strings, string(text[at:at+length]))
 		at += length
@@ -169,7 +177,7 @@ func (m *msiDatabase) rows(name string, columns []msiColumn) (*msiTable, error) 
 		table.columns[column.name] = i
 		size += m.width(column.kind)
 	}
-	if size == 0 || len(data)/size > msiMaxRows {
+	if size == 0 || len(data)/size > msiMaxRows || len(data)/size*len(columns) > msiMaxCells {
 		return nil, fmt.Errorf("%w: table %q is too large", ErrBadMSI, name)
 	}
 	count := len(data) / size

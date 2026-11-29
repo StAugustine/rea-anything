@@ -83,7 +83,7 @@ func (c *cfbFile) words(chain []uint32) ([]uint32, error) {
 
 func (c *cfbFile) allocation(header []byte) error {
 	count := int64(binary.LittleEndian.Uint32(header[44:]))
-	if count > c.sectors {
+	if count > c.sectors>>(c.shift-2)+1 {
 		return fmt.Errorf("%w: %d allocation sectors in a file of %d", ErrBadCompound, count, c.sectors)
 	}
 	listed := make([]uint32, 0, count)
@@ -137,6 +137,10 @@ func openCFB(source io.ReaderAt, size int64) (*cfbFile, error) {
 		}
 		for at := 0; at+cfbEntryBytes <= len(block); at += cfbEntryBytes {
 			raw := block[at : at+cfbEntryBytes]
+			if raw[66] == 0 {
+				c.entries = append(c.entries, cfbEntry{})
+				continue
+			}
 			length := int(binary.LittleEndian.Uint16(raw[64:]))
 			if length > cfbMaxNameBytes || length%2 != 0 {
 				return nil, fmt.Errorf("%w: a directory entry with a %d-byte name", ErrBadCompound, length)
@@ -188,7 +192,7 @@ type cfbReader struct {
 	length int64
 }
 
-func (c *cfbFile) open(entry cfbEntry) (io.Reader, error) {
+func (c *cfbFile) open(entry cfbEntry) (*cfbReader, error) {
 	reader := &cfbReader{file: c, length: entry.size, small: entry.size < c.cutoff}
 	if entry.kind != cfbStreamEntry {
 		return nil, fmt.Errorf("%w: %q is not a stream", ErrBadCompound, entry.text())
@@ -212,7 +216,28 @@ func (c *cfbFile) open(entry cfbEntry) (io.Reader, error) {
 }
 
 func (r *cfbReader) Read(target []byte) (int, error) {
-	if r.at >= r.length {
+	count, err := r.ReadAt(target, r.at)
+	r.at += int64(count)
+	if count > 0 {
+		return count, nil
+	}
+	return 0, err
+}
+
+func (r *cfbReader) ReadAt(target []byte, offset int64) (int, error) {
+	done := 0
+	for done < len(target) {
+		count, err := r.piece(target[done:], offset+int64(done))
+		done += count
+		if err != nil {
+			return done, err
+		}
+	}
+	return done, nil
+}
+
+func (r *cfbReader) piece(target []byte, offset int64) (int, error) {
+	if offset < 0 || offset >= r.length {
 		return 0, io.EOF
 	}
 	c := r.file
@@ -220,22 +245,21 @@ func (r *cfbReader) Read(target []byte) (int, error) {
 	if r.small {
 		unit = 1 << cfbMiniShift
 	}
-	inside := r.at % unit
-	count := min(int64(len(target)), unit-inside, r.length-r.at)
-	place := (int64(r.chain[r.at/unit])+1)<<c.shift + inside
+	inside := offset % unit
+	count := min(int64(len(target)), unit-inside, r.length-offset)
+	place := (int64(r.chain[offset/unit])+1)<<c.shift + inside
 	if r.small {
-		within := int64(r.chain[r.at/unit])<<cfbMiniShift + inside
+		within := int64(r.chain[offset/unit])<<cfbMiniShift + inside
 		if within+count > int64(len(c.root))<<c.shift {
 			return 0, fmt.Errorf("%w: a small stream lies outside the root stream", ErrBadCompound)
 		}
 		place = (int64(c.root[within>>c.shift])+1)<<c.shift + within&(int64(1)<<c.shift-1)
-	} else if int64(r.chain[r.at/unit]) >= c.sectors {
+	} else if int64(r.chain[offset/unit]) >= c.sectors {
 		return 0, fmt.Errorf("%w: a stream lies outside the file", ErrBadCompound)
 	}
 	if _, err := c.source.ReadAt(target[:count], place); err != nil {
 		return 0, errors.Join(ErrBadCompound, err)
 	}
-	r.at += count
 	return int(count), nil
 }
 

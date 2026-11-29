@@ -33,7 +33,7 @@ export interface PlatformGroup {
 export const platformGroups: readonly PlatformGroup[] = [
   { id: "android", name: "Android", kinds: ["apk", "xapk", "apks"] },
   { id: "ios", name: "iOS", kinds: ["ipa"] },
-  { id: "windows", name: "Windows", kinds: ["pe", "dotnet", "netbundle"] },
+  { id: "windows", name: "Windows", kinds: ["pe", "dotnet", "netbundle", "msi"] },
   { id: "macos", name: "macOS", kinds: ["macho", "pkg", "dmg"] },
   { id: "linux", name: "Linux", kinds: ["elf", "appimage", "deb", "rpm"] },
   { id: "java", name: "Java", kinds: ["jar", "war"] },

@@ -5,9 +5,9 @@ import { apiQuery, appsQuery, conditions, facetQuery, isFiltered, mapsLink, page
 const published: Record<string, "full" | "metadata" | "unsupported"> = {
   apk: "full", xapk: "full", apks: "full", ipa: "full", jar: "full", war: "full", electron: "full", asar: "full",
   zip: "full", tar: "full", gzip: "full", xz: "full", elf: "full", appimage: "full", deb: "full", rpm: "full",
-  pe: "full", macho: "full", pkg: "full", dmg: "full",
+  pe: "full", macho: "full", pkg: "full", dmg: "full", msi: "full",
   dotnet: "metadata", netbundle: "metadata",
-  aab: "unsupported", "7z": "unsupported", msi: "unsupported", nsis: "unsupported", inno: "unsupported",
+  aab: "unsupported", "7z": "unsupported", nsis: "unsupported", inno: "unsupported",
 };
 
 describe("the formats page", () => {
@@ -92,7 +92,7 @@ describe("public map search", () => {
 
   it("turns a platform into the kinds the API filters by and passes the conditions on", () => {
     expect(apiQuery(blank, 24)).toBe("limit=24");
-    expect(apiQuery({ ...blank, q: "org.example", platform: "windows" }, 24)).toBe("q=org.example&kind=pe%2Cdotnet%2Cnetbundle&limit=24");
+    expect(apiQuery({ ...blank, q: "org.example", platform: "windows" }, 24)).toBe("q=org.example&kind=pe%2Cdotnet%2Cnetbundle%2Cmsi&limit=24");
     expect(apiQuery({ ...blank, q: "100%", after: `5.${"b".repeat(32)}` }, 2)).toBe(`q=100%25&limit=2&after=5.${"b".repeat(32)}`);
     expect(apiQuery({ ...blank, origin: "okhttp3", has: ["network", "inferred"] }, 5)).toBe("origin=okhttp3&has=network%2Cinferred&limit=5");
     expect(facetQuery({ ...blank, q: "a", has: ["network"], after: "ignored" })).toBe("q=a&has=network");
