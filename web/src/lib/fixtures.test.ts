@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { serialize, synthesize } from "../../fixtures/synthesize";
 import { categories } from "./types";
 
 const directory = fileURLToPath(new URL("../../fixtures/jobs/", import.meta.url));
@@ -38,7 +39,7 @@ describe("job fixtures", () => {
     const job = load(name);
     expect(job["id"]).toMatch(/^[0-9a-f]{32}$/);
     expect(statuses).toContain(job["status"]);
-    expect(job["mine"]).toBe(true);
+    expect(job["mine"]).toBe(name !== "synth-public.json");
     expect(typeof job["taken_down"]).toBe("boolean");
     expect(typeof job["redactions"]).toBe("number");
     const upload = job["upload"] as Record<string, unknown>;
@@ -70,5 +71,37 @@ describe("job fixtures", () => {
     const text = readFileSync(directory + name, "utf8");
     expect(text).not.toMatch(/"owner(_token)?"\s*:/);
     expect(text).not.toMatch(/sk-[A-Za-z0-9_-]{16,}/);
+  });
+});
+
+describe("synthetic fixtures", () => {
+  const generated = synthesize((name) => load(name + ".json"));
+
+  it("are exactly what the generator writes from the real ones", () => {
+    const committed = names.filter((name) => name.startsWith("synth-")).sort();
+    expect(committed).toEqual(Object.keys(generated).map((name) => name + ".json").sort());
+    for (const [name, job] of Object.entries(generated)) {
+      expect(readFileSync(directory + name + ".json", "utf8")).toBe(serialize(job));
+    }
+  });
+
+  it("stress the layout with 5, 40 and 60 distinct findings", () => {
+    for (const count of [5, 40, 60]) {
+      const labels = findingsOf(generated[`synth-findings-${count}`] ?? {}).map((finding) => finding["label"]);
+      expect(labels).toHaveLength(count);
+      expect(new Set(labels).size).toBe(count);
+    }
+  });
+
+  it("cover every job status", () => {
+    const seen = new Set(names.map((name) => load(name)["status"]));
+    expect([...seen].sort()).toEqual([...statuses].sort());
+  });
+
+  it("show the public view without the owner's details", () => {
+    const job = generated["synth-public"] ?? {};
+    expect(job["visibility"]).toBe("public");
+    expect(job["key_source"]).toBeUndefined();
+    expect((job["upload"] as Record<string, unknown>)["filename"]).toBeUndefined();
   });
 });
