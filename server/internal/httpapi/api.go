@@ -118,6 +118,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/jobs/{id}", a.getJob)
 	mux.HandleFunc("DELETE /api/jobs/{id}", a.deleteJob)
 	mux.HandleFunc("POST /api/jobs/{id}/retry", a.retryJob)
+	mux.HandleFunc("POST /api/jobs/{id}/key", a.attachKey)
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
 	mux.HandleFunc("POST /api/jobs/{id}/visibility", a.setVisibility)
 	mux.HandleFunc("GET /api/public", a.listPublic)
@@ -465,6 +466,43 @@ func (a *API) deleteJob(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) attachKey(w http.ResponseWriter, r *http.Request) {
+	userKey, ok := a.userKey(w, r)
+	if !ok {
+		return
+	}
+	if userKey == "" {
+		a.fail(w, http.StatusBadRequest, "no model key was supplied")
+		return
+	}
+	owner, known := knownOwner(r)
+	job, err := a.Store.GetJob(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (!known || job.Owner != owner)) {
+		a.fail(w, http.StatusNotFound, "job not found")
+		return
+	}
+	if err != nil {
+		a.Log.Printf("load job: %v", err)
+		a.fail(w, http.StatusInternalServerError, "job could not be loaded")
+		return
+	}
+	sealed, ok := a.sealUserKey(w, userKey, job.ID)
+	if !ok {
+		return
+	}
+	err = a.Store.AttachKey(r.Context(), job.ID, owner, sealed, a.Now())
+	if errors.Is(err, store.ErrInvalidTransition) {
+		a.fail(w, http.StatusConflict, "a key can only be added while the analysis is still queued on the platform's allowance")
+		return
+	}
+	if err != nil {
+		a.Log.Printf("attach key: %v", err)
+		a.fail(w, http.StatusInternalServerError, "the supplied key could not be accepted")
+		return
+	}
+	a.respond(w, http.StatusOK, map[string]string{"job_id": job.ID, "key_source": store.KeyUser})
 }
 
 func (a *API) retryJob(w http.ResponseWriter, r *http.Request) {

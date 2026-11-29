@@ -224,9 +224,28 @@ export function linkErrorText(error: unknown): string {
   }
 }
 
-export async function retryJob(id: string): Promise<string> {
-  const created = await parse<Created>(await fetch(`/api/jobs/${encodeURIComponent(id)}/retry`, { method: "POST" }));
+export async function retryJob(id: string, modelKey = ""): Promise<string> {
+  const headers: Record<string, string> = modelKey === "" ? {} : { "X-Model-Key": modelKey };
+  const created = await parse<Created>(await fetch(`/api/jobs/${encodeURIComponent(id)}/retry`, { method: "POST", headers }));
   return created.job_id;
+}
+
+export async function attachKey(id: string, modelKey: string): Promise<void> {
+  await parse<Created>(await fetch(`/api/jobs/${encodeURIComponent(id)}/key`, { method: "POST", headers: { "X-Model-Key": modelKey } }));
+}
+
+export function attachErrorText(error: unknown): string {
+  if (!(error instanceof ApiError)) return "没有提交成功，请检查网络后再试。";
+  switch (error.status) {
+    case 400:
+      return "这个密钥的格式不对，或者这里没有开启自带密钥。";
+    case 409:
+      return "这个分析已经开始，或者已经在用自己的密钥了。";
+    case 404:
+      return "找不到这个分析，或者它不是你的。";
+    default:
+      return "没有提交成功，稍后再试。";
+  }
 }
 
 export function retryErrorText(error: unknown): string {

@@ -888,3 +888,61 @@ func TestUploadOfAFileWithAPublicMapOffersThatMap(t *testing.T) {
 		t.Fatalf("a map that was taken down is never offered: %+v", hidden)
 	}
 }
+
+func TestKeyCanBeAddedOnlyToOnesOwnQueuedPlatformJob(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	path := "/api/jobs/" + created.JobID + "/key"
+	if resp, _ := f.do(t, http.MethodPost, path, created.OwnerToken, "", nil); resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("without a key: %d", resp.StatusCode)
+	}
+	f.headers = map[string]string{modelKeyHeader: "short"}
+	if resp, _ := f.do(t, http.MethodPost, path, created.OwnerToken, "", nil); resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a malformed key: %d", resp.StatusCode)
+	}
+	f.headers = map[string]string{modelKeyHeader: userKey}
+	stranger := strings.Repeat("ab", ownerTokenBytes)
+	for name, token := range map[string]string{"anonymous": "", "stranger": stranger} {
+		if resp, _ := f.do(t, http.MethodPost, path, token, "", nil); resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: %d", name, resp.StatusCode)
+		}
+	}
+	resp, data := f.do(t, http.MethodPost, path, created.OwnerToken, "", nil)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(data), `"key_source":"user"`) {
+		t.Fatalf("%d %s", resp.StatusCode, data)
+	}
+	if strings.Contains(string(data), userKey) || strings.Contains(f.logs.String(), userKey) {
+		t.Fatal("user key echoed or logged")
+	}
+	_, view := f.do(t, http.MethodGet, "/api/jobs/"+created.JobID, created.OwnerToken, "", nil)
+	if !strings.Contains(string(view), `"key_source":"user"`) || strings.Contains(string(view), userKey) {
+		t.Fatalf("%s", view)
+	}
+	if again, _ := f.do(t, http.MethodPost, path, created.OwnerToken, "", nil); again.StatusCode != http.StatusConflict {
+		t.Fatalf("a job that already has a key: %d", again.StatusCode)
+	}
+	sealed, err := f.api.Store.TakeJobKey(context.Background(), created.JobID)
+	if err != nil || bytes.Contains(sealed, []byte(userKey)) {
+		t.Fatalf("stored key is not sealed: %v", err)
+	}
+	if opened, err := f.api.Sealer.Open(sealed, created.JobID); err != nil || opened != userKey {
+		t.Fatalf("%q %v", opened, err)
+	}
+	f.headers = nil
+	running := f.upload(t, "")
+	if _, err := f.api.Store.ClaimNextJob(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.headers = map[string]string{modelKeyHeader: userKey}
+	claimed := created.JobID
+	if job, err := f.api.Store.GetJob(context.Background(), running.JobID); err == nil && job.Status == store.StatusRunning {
+		claimed = running.JobID
+	}
+	token := created.OwnerToken
+	if claimed == running.JobID {
+		token = running.OwnerToken
+	}
+	if late, _ := f.do(t, http.MethodPost, "/api/jobs/"+claimed+"/key", token, "", nil); late.StatusCode != http.StatusConflict {
+		t.Fatalf("a job that has already started: %d", late.StatusCode)
+	}
+}

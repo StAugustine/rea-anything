@@ -7,6 +7,7 @@ import { formatBytes, initialOf, kindName } from "@/lib/format";
 import type { LiveState } from "@/lib/live";
 import { aheadRows, deletionText, dotSize, flowSteps, keySourceText, orbitTurns, queueStep, queueWords, shortHash, waitedText } from "@/lib/queue-view";
 import type { Job } from "@/lib/types";
+import { AttachKey } from "./AttachKey";
 import { deleteErrorText } from "./DeleteJob";
 import styles from "./queue.module.css";
 import { NotifyToggle } from "./NotifyToggle";
@@ -205,6 +206,8 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
               <dd>{now === undefined ? "到期自动删除" : deletionText(job.upload.expires_at, now)}</dd>
             </dl>
           </section>
+
+          {job.mine && job.key_source === "platform" ? <AttachKey jobId={job.id} /> : null}
 
           {job.mine ? (
             confirming ? (

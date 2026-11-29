@@ -395,6 +395,27 @@ func (s *Store) ReusableJob(ctx context.Context, owner, sha256 string) (string, 
 	return id, nil
 }
 
+func (s *Store) AttachKey(ctx context.Context, jobID, owner string, sealedKey []byte, now time.Time) (err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("attach key: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, tx.Rollback())
+		}
+	}()
+	result, err := tx.ExecContext(ctx, `UPDATE jobs SET key_source = ? WHERE id = ? AND owner = ? AND status = ? AND key_source = ?`,
+		KeyUser, jobID, owner, StatusQueued, KeyPlatform)
+	if err := expectOneRow(result, err, "attach key", ErrInvalidTransition); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO job_keys (job_id, sealed, created_at) VALUES (?, ?, ?)`, jobID, sealedKey, millis(now)); err != nil {
+		return fmt.Errorf("store sealed key: %w", err)
+	}
+	return tx.Commit()
+}
+
 func (s *Store) PublicJobFor(ctx context.Context, sha256 string) (string, error) {
 	var id string
 	err := s.db.QueryRowContext(ctx,

@@ -613,3 +613,27 @@
     margin: 0 2px;
   }
 }
+
+.keyField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.keyField label {
+  font-size: 12px;
+  color: var(--text-note);
+}
+
+.keyField input {
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border-3);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}

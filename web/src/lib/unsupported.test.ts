@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, earlierText, retryErrorText, retryJob, uploadErrorText, uploadFile } from "./api";
+import { ApiError, attachErrorText, attachKey, earlierText, retryErrorText, retryJob, uploadErrorText, uploadFile } from "./api";
 import { kindName, unsupportedText } from "./format";
 
 afterEach(() => {
@@ -36,6 +36,19 @@ describe("unsupportedText", () => {
   it("words the prompt for a public map differently from one's own earlier result", () => {
     expect(earlierText(true)).toEqual({ notice: "这个文件已经有一张公开的地图了。", open: "直接打开", again: "仍然重新分析" });
     expect(earlierText(false).notice).toContain("你之前分析过");
+  });
+
+  it("adds a key to a queued job without putting the key anywhere but the header", async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      calls.push([input, init]);
+      return Response.json({ job_id: "j", key_source: "user" });
+    }));
+    await attachKey("a/b", "sk-some-user-key-000");
+    expect(calls[0]?.[0]).toBe("/api/jobs/a%2Fb/key");
+    expect(calls[0]?.[1]).toEqual({ method: "POST", headers: { "X-Model-Key": "sk-some-user-key-000" } });
+    expect(attachErrorText(new ApiError(409, "x"))).toContain("已经开始");
+    expect(attachErrorText(new TypeError("offline"))).toContain("检查网络");
   });
 
   it("says so when the type is unknown", () => {
