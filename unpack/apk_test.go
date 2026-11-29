@@ -331,9 +331,9 @@ func TestManifestReaderRefusesWhatItCannotTrust(t *testing.T) {
 func TestVerifierRefusesMalformedBlocksWithoutPanicking(t *testing.T) {
 	signed := signAPK(t, unsignedAPK(t, manifestBytes("org.example.app", "1", 1)), newKey(t, false), schemeV2BlockID)
 	directory := int(binary.LittleEndian.Uint32(signed[len(signed)-zipEndFixedBytes+16:]))
-	for at := directory - 400; at < directory; at += 7 {
+	for at := directory - 400; at < directory; at++ {
 		broken := bytes.Clone(signed)
-		broken[at] = 0xff
+		broken[at] ^= 0xff
 		if signer, err := VerifyAPK(bytes.NewReader(broken), int64(len(broken))); err == nil {
 			t.Fatalf("byte %d changed in the signing block and it still verified: %+v", at, signer)
 		}

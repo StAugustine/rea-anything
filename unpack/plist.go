@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/xml"
 	"errors"
@@ -326,6 +327,12 @@ func (p *xmlPlist) value(start xml.StartElement, depth int) (any, error) {
 	switch start.Name.Local {
 	case "string":
 		return text, nil
+	case "data":
+		raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(text), ""))
+		if err != nil {
+			return nil, fmt.Errorf("%w: bad data", ErrBadPlist)
+		}
+		return raw, nil
 	case "integer":
 		number, err := strconv.ParseInt(strings.TrimSpace(text), 0, 64)
 		if err != nil {
