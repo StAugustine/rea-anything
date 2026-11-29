@@ -1,11 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, fetchJob, setVisibility } from "@/lib/api";
 import { exportFilename, toExport, toMarkdown } from "@/lib/export";
-import { formatBytes, formatDate, initialOf, limitedResultTitle, platformOf, reportLimitations, stoppedReason } from "@/lib/format";
-import { buildLenses, inLens, type LensId } from "@/lib/lenses";
+import { countTrios } from "@/lib/clusters";
+import { formatBytes, initialOf, limitedResultTitle, platformOf, reportLimitations, stoppedReason } from "@/lib/format";
+import { spendText } from "@/lib/progress";
+import { isoDay, reportGaps, reportSections, saysStaticOnly } from "@/lib/report-gaps";
+import { buildLenses, lensCount, mutedInLens, type LensId } from "@/lib/lenses";
 import type { Job, Visibility } from "@/lib/types";
 import type { MapSelection } from "./EvidenceMap";
 import { DeleteJob } from "./DeleteJob";
@@ -16,11 +19,11 @@ import jobStyles from "./job.module.css";
 import styles from "./report.module.css";
 import Link from "next/link";
 import footerStyles from "./footer.module.css";
-import { Header, WorkspaceMenu, siteStyles } from "./Site";
+import { WorkspaceMenu, siteStyles } from "./Site";
 
 function visibilityNote(job: Job): string {
   if (job.taken_down) return "已被下架，不能再公开";
-  return job.visibility === "public" ? "已公开，拿到链接的人都能看" : "仅你可见";
+  return job.visibility === "public" ? "已公开，会出现在公开地图里" : "仅你可见";
 }
 
 export function ReportView({ initial, reportHref }: { initial: Job; reportHref?: string | undefined }) {
@@ -46,10 +49,28 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
   }, [initial.id, initial.mine]);
 
   const name = job.overview?.app_name ?? job.upload.filename ?? "未命名应用";
-  const lenses = useMemo(() => buildLenses(job.findings, job.overview), [job.findings, job.overview]);
+  const lenses = useMemo(() => buildLenses(job.findings, job.overview, name), [job.findings, job.overview, name]);
   const lens = lenses.find((item) => item.id === lensId) ?? lenses[0];
   const selectedFinding = job.findings.find((item) => item.seq === selected);
-  const muted = useMemo(() => new Set(job.findings.filter((item) => (lens ? !inLens(item, lens, job.findings) : false)).map((item) => item.seq)), [job.findings, lens]);
+  const muted = useMemo(() => mutedInLens(job.findings, lens), [job.findings, lens]);
+  const detail = useRef<HTMLDivElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const picked = selected !== undefined ? `f${selected}` : origin ? `o${origin.id}` : "";
+  useEffect(() => {
+    if (picked !== "") detail.current?.scrollIntoView({ block: "nearest" });
+  }, [picked]);
+
+  function onTabKey(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const at = lenses.findIndex((item) => item.id === lens?.id);
+    const next = lenses[(at + step + lenses.length) % lenses.length];
+    if (!next) return;
+    setLensId(next.id);
+    selectFinding(undefined);
+    tabs.current?.querySelector<HTMLElement>(`[data-lens="${next.id}"]`)?.focus();
+  }
   const selection: MapSelection | undefined = selected !== undefined ? { kind: "finding", seq: selected } : origin;
 
   function selectFinding(seq: number | undefined) {
@@ -91,20 +112,31 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setMessage(job.visibility === "public" ? "链接已复制。" : "链接已复制。现在还是仅你可见，公开后别人才能打开。");
+      setMessage(job.visibility === "public" ? "链接已复制。" : publishable ? "链接已复制。现在还是仅你可见，公开后别人才能打开。" : "链接已复制。这份结果不能公开，只有你能打开。");
     } catch {
       setMessage("复制没有成功，请手动复制地址栏里的链接。");
     }
   }
 
+  const publishable = job.status === "completed" && !job.taken_down;
   const reportable = job.visibility === "public" && reportHref !== undefined;
+
+  const counts = countTrios(job.findings);
+  const observed = job.findings.filter((finding) => finding.confidence === "observed").length;
+  const gaps = reportGaps(job.report);
+  const sections = reportSections(job.report);
+  const day = isoDay(job.finished_at ?? job.created_at);
+  const meta = [platformOf(job.upload.kind), formatBytes(job.upload.size), day, job.mine ? visibilityNote(job) : ""].filter((part) => part !== "");
 
   return (
     <div className={jobStyles.page}>
-      <Header>
+      <header className={styles.top}>
+        <Link className={styles.back} href={`/jobs/${job.id}`}>
+          <span aria-hidden="true">←</span> 回到地图
+        </Link>
         <div className={styles.tools}>
           {job.mine ? (
-            <div role="group" aria-label="谁能看到" className={siteStyles.segmented}>
+            <div role="group" aria-label="可见性" className={siteStyles.segmented}>
               <button type="button" className={siteStyles.segment} aria-pressed={job.visibility === "private"} disabled={busy} onClick={() => void changeVisibility("private")}>
                 仅自己
               </button>
@@ -113,125 +145,196 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
               </button>
             </div>
           ) : null}
+          {job.mine && !publishable ? <span className={styles.topNote}>{job.taken_down ? "已下架，不能再公开" : "跑完的分析才能公开"}</span> : null}
           <button type="button" className={siteStyles.buttonDark} onClick={() => void copyLink()}>
             复制分享链接
-          </button>
-          <button type="button" className={siteStyles.buttonQuiet} onClick={() => save("md")}>
-            下载 Markdown
-          </button>
-          <button type="button" className={siteStyles.buttonQuiet} onClick={() => save("json")}>
-            下载 JSON
           </button>
           <WorkspaceMenu reportHref={job.visibility === "public" ? reportHref : undefined} />
           {job.mine ? <DeleteJob jobId={job.id} name={name} onDeleted={() => router.replace("/mine")} /> : null}
         </div>
-      </Header>
+      </header>
 
       <section className={styles.head}>
         <div className={styles.app}>
-          <span className={styles.appIcon} aria-hidden="true">{initialOf(name)}</span>
+          <span className={styles.appIcon} aria-hidden="true">
+            {initialOf(name)}
+          </span>
           <span className={styles.appText}>
             <span className={styles.appName}>{name}</span>
-            <span className={styles.appMeta}>
-              {platformOf(job.upload.kind)} · {formatBytes(job.upload.size)} · {formatDate(job.finished_at ?? job.created_at)}分析
-              {job.mine ? ` · ${visibilityNote(job)}` : ""}
-            </span>
+            <span className={styles.appMeta}>{meta.join(" · ")}</span>
           </span>
-          {job.redactions > 0 ? (
-            <span className={styles.notice}>
-              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="5" y="11" width="14" height="10" rx="2" />
-                <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-              </svg>
-              已隐去 {job.redactions} 处敏感信息
-            </span>
-          ) : null}
         </div>
         <h1 className={styles.headline}>{headline}</h1>
+        <div className={styles.pills}>
+          <span className={styles.pill}>
+            <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            入库前按规则脱敏 · 本次隐去 {job.redactions} 处
+          </span>
+          <span className={styles.pill}>
+            {observed} 条看到的 · {job.findings.length - observed} 条推断的
+          </span>
+          <span className={styles.pill}>静态分析 · 未运行</span>
+        </div>
         {limitations.length > 0 ? (
           <aside className={styles.limited} aria-label="结果有限">
             <strong className={styles.limitedTitle}>{limitedResultTitle(limitations)}</strong>
-            <ul className={styles.limitedList}>
-              {limitations.map((item, index) => (
-                <li key={`${item.kind}-${index}`}>{item.detail}</li>
-              ))}
-            </ul>
-            <span className={styles.limitedNote}>下面的发现只反映静态分析实际看到的部分，没看到不等于没有。</span>
+            <span className={styles.limitedText}>上面这句结论和下面的发现只反映实际读到的部分，没看到不等于没有。</span>
+            <a className={styles.limitedLink} href="#gaps">
+              看哪里没读到 ↓
+            </a>
           </aside>
         ) : null}
-        {message ? <span className={styles.toast} role="status">{message}</span> : null}
+        {message ? (
+          <span className={styles.toast} role="status">
+            {message}
+          </span>
+        ) : null}
       </section>
 
-      {lenses.length > 1 ? (
-        <nav aria-label="镜头" className={styles.lensNav}>
-          <div role="tablist" className={styles.lensTabs}>
+      <section className={styles.band} aria-label="计数">
+        <dl className={styles.stats}>
+          <div className={styles.stat}>
+            <dt>它自己的代码与数据</dt>
+            <dd>{counts.own}</dd>
+          </div>
+          <div className={styles.stat}>
+            <dt>连出去的：网络、第三方与系统</dt>
+            <dd>{counts.out}</dd>
+          </div>
+          <div className={styles.stat}>
+            <dt>权限与签名</dt>
+            <dd>{counts.perm}</dd>
+          </div>
+          <div className={styles.stat}>
+            <dt>处敏感信息在入库前被隐去</dt>
+            <dd>{job.redactions}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className={styles.lensSection}>
+        {lenses.length > 1 ? (
+          <h2 className={styles.heading}>
+            换一个镜头，
+            <br />
+            只看一件事。
+          </h2>
+        ) : (
+          <h2 className={styles.heading}>已经找到的发现</h2>
+        )}
+        {lenses.length > 1 ? (
+          <div role="tablist" aria-label="镜头" className={styles.lensTabs} ref={tabs} onKeyDown={onTabKey}>
             {lenses.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 role="tab"
+                id={`lens-tab-${item.id}`}
+                data-lens={item.id}
                 aria-selected={item.id === lens?.id}
-                className={`${siteStyles.segment} ${siteStyles.segmentDark}`}
+                aria-controls="lens-panel"
+                tabIndex={item.id === lens?.id ? 0 : -1}
+                className={styles.lensTab}
                 onClick={() => {
                   setLensId(item.id);
                   selectFinding(undefined);
                 }}
               >
                 {item.label}
+                <span className={styles.lensCount}>{lensCount(job.findings, item)}</span>
               </button>
             ))}
           </div>
-        </nav>
-      ) : null}
-
-      <main className={jobStyles.main}>
-        <div className={jobStyles.mapColumn}>
-          <FindingsView
-            findings={job.findings}
-            initial={initialOf(name)}
-            name={name}
-            phase="idle"
-            ahead={0}
-            settled
-            label={`${name} 的证据图，共 ${job.findings.length} 条发现`}
-            muted={muted}
-            selection={selection}
-            onSelect={selectOnMap}
-          />
-        </div>
-        <aside className={jobStyles.aside}>
-          {lens ? (
-            <div className={jobStyles.card} key={lens.id}>
-              <span className={styles.eyebrow}>{lens.eyebrow}</span>
-              <span className={styles.lensTitle}>{lens.title}</span>
-              <p className={styles.lensBody}>{lens.body}</p>
+        ) : null}
+        <div className={styles.lens} id="lens-panel" role={lenses.length > 1 ? "tabpanel" : undefined} aria-labelledby={lenses.length > 1 && lens ? `lens-tab-${lens.id}` : undefined}>
+          <div className={styles.lensSide}>
+            {lens ? (
+              <article className={styles.lensCard} key={lens.id}>
+                <span className={styles.eyebrow}>{lens.eyebrow}</span>
+                <h3 className={styles.lensTitle}>{lens.title}</h3>
+                <p className={styles.lensBody}>{lens.body}</p>
+              </article>
+            ) : null}
+            <div ref={detail} className={styles.lensDetail}>
+              {selectedFinding ? (
+                <FindingDetail key={selectedFinding.seq} finding={selectedFinding} dark onClose={() => selectFinding(undefined)} />
+              ) : origin ? (
+                <OriginDetail key={origin.id} origin={origin} findings={job.findings} onPick={selectFinding} onClose={() => selectFinding(undefined)} />
+              ) : (
+                <p className={styles.lensHint}>点任意一条发现或一处出处，看它的证据。</p>
+              )}
             </div>
-          ) : null}
-          {selectedFinding ? (
-            <FindingDetail key={selectedFinding.seq} finding={selectedFinding} dark onClose={() => selectFinding(undefined)} />
-          ) : origin ? (
-            <OriginDetail key={origin.id} origin={origin} findings={job.findings} onPick={selectFinding} onClose={() => selectFinding(undefined)} />
-          ) : (
-            <p className={jobStyles.hint} style={{ margin: 0, padding: "0 8px", fontSize: 14 }}>点地图上的节点，看它的证据。</p>
-          )}
-        </aside>
-      </main>
+          </div>
+          <div className={styles.lensMap}>
+            <FindingsView
+              findings={job.findings}
+              initial={initialOf(name)}
+              name={name}
+              phase="idle"
+              ahead={0}
+              settled
+              label={`${name} 的证据图，共 ${job.findings.length} 条发现`}
+              muted={muted}
+              selection={selection}
+              onSelect={selectOnMap}
+            />
+            <span className={styles.lensCaption}>
+              {lens && lens.shows !== undefined && lensCount(job.findings, lens) === 0
+                ? "这个镜头没有对应的节点，图保持原样。"
+                : lens?.shows !== undefined
+                  ? "亮起的是这一类的发现和它们引用的代码，其余变暗；推断的发现带「推断」标记。"
+                  : "推断的发现带「推断」标记，可能有误。"}
+            </span>
+          </div>
+        </div>
+      </section>
 
-      {job.report ? (
-        <section className={styles.expert}>
-          <details className={styles.details}>
-            <summary>给专家：完整的分析报告</summary>
+      <section className={styles.tail}>
+        <div className={styles.tailCard} id="gaps">
+          <h2 className={styles.eyebrow}>这份地图没覆盖到的</h2>
+          <ul className={styles.gaps}>
+            {saysStaticOnly(gaps) ? null : <li>只做静态分析，没有运行这个应用；运行时的行为没有验证。</li>}
+            {limitations.map((item, index) => (
+              <li key={`limit-${index}`}>{item.detail}</li>
+            ))}
+            {gaps.map((item, index) => (
+              <li key={`gap-${index}`}>{item}</li>
+            ))}
+          </ul>
+          <span className={styles.gapsNote}>没看到不等于没有。{gaps.length > 0 ? "其中几条摘自模型写的报告。" : ""}</span>
+          <div className={styles.downloads}>
+            <button type="button" className={siteStyles.buttonQuiet} onClick={() => save("md")}>
+              下载 Markdown
+            </button>
+            <button type="button" className={siteStyles.buttonQuiet} onClick={() => save("json")}>
+              下载 JSON
+            </button>
+          </div>
+        </div>
+        {job.report ? (
+          <details className={styles.tailCard}>
+            <summary className={styles.expertSummary}>
+              <span className={styles.eyebrow}>给专家</span>
+              <span className={styles.expertTitle}>完整的 rea 输出</span>
+              <span className={styles.expertFacts}>
+                {sections.length > 0 ? `${sections.join(" · ")}。` : ""}
+                {job.steps} 步，模型花费 {spendText(job.spent_usd)}。
+              </span>
+            </summary>
             <pre className={styles.reportText}>{job.report}</pre>
           </details>
-        </section>
-      ) : null}
+        ) : null}
+      </section>
 
       <footer className={footerStyles.reportFooter}>
         <div className={footerStyles.reportInner}>
           <div className={footerStyles.reportText}>
-            <span>由 rea 与 DeepSeek V4.1 Flash 自动生成，可能有误，请以证据为准。原始安装包不公开。</span>
+            <span>由 rea 与 DeepSeek V4.1 Flash 自动生成，可能有误，请以证据为准。原始文件不公开。</span>
             <span className={footerStyles.reportMeta}>
-              报告 {job.id.slice(0, 8)} · {(job.finished_at ?? job.created_at).slice(0, 10)} · 静态分析 · 隐去 {job.redactions} 处敏感信息
+              报告 {job.id.slice(0, 8)} · {day} · 静态分析 · 隐去 {job.redactions} 处敏感信息
             </span>
             {reportable ? <span className={footerStyles.reportMeta}>举报页是公开的：只写位置，不要粘贴密钥或个人信息本身。</span> : null}
           </div>

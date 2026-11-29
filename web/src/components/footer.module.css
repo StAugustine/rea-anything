@@ -218,13 +218,13 @@
 }
 
 .reportFooter {
-  margin-top: 64px;
+  margin-top: 120px;
   margin-bottom: 64px;
   border-top: 1px solid var(--border-1);
 }
 
 .reportInner {
-  max-width: 1344px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 24px 24px 0;
   display: flex;

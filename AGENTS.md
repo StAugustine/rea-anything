@@ -129,7 +129,7 @@
 - golangci-lint 固定版本（见 `tools/check.sh`），从 GitHub release 下载并校验 sha256，安装到 `.tools/bin/`；配置在 `.golangci.yml`。不使用要求导出符号写文档注释的规则（与零注释冲突）。
 - gitleaks 同样固定版本并按平台校验 sha256（见 `tools/audit-history.sh`）；配置在 `.gitleaks.toml`。脱敏测试里的编造值按文件路径放行；已推送提交里的误报按指纹记在 `.gitleaksignore`，不改写历史。文档里不抄长得像密钥的字符串。
 - 全量的 Go 测试带 `-count=1`，不用测试缓存：有几条测试会读模块之外的文件来核对一致性（`runner/profiles/`、`mcp-findings/`、`web/src/lib/`、`samples.lock`），Go 的缓存不跟踪模块外的文件，带缓存跑会把已经不一致的状态报成通过。
-- `tools/shots.sh` 不在门禁里：它要构建 web 并起浏览器，一次约三分钟，而且在设计 v2 做完之前有已知不过的断言（清单与基线见 `docs/reports/m16-shots-baseline.json`）。改到 `web/` 的任务按 `docs/loop.md` 手动跑。
+- `tools/shots.sh` 不在门禁里：它要构建 web 并起浏览器，一次约三分钟，2026-11-29 起它整体通过（`docs/reports/m16-shots-baseline.json` 是当初的已知不过项，留作记录），此后任何一条不过都是回归。改到 `web/` 的任务按 `docs/loop.md` 手动跑。
 - 不要用 `--no-verify` 绕过；规则不合理就改配置并在此说明理由。
 - CI 暂不启用（待账单问题解决）：`.github/workflows/checks.yml` 只有手动触发（`workflow_dispatch`），推送与 PR 都不会让它运行；它不重复规则，只装好 Go、Node、pnpm 后原样运行 `tools/check.sh` 与 `tools/audit-history.sh`。启用就是给它加上 `push` / `pull_request` 触发，由用户决定。
 
