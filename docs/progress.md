@@ -70,7 +70,12 @@
    - A（推荐）：Telegram 机器人（需要 bot token 与 chat id）。
    - B：邮件。
    - C：暂不通知，只写日志，靠你上去看 `server stats`。
-17. **运营主体与联系邮箱**（2026-11-30，M36，阻塞公开广场）。条款、隐私政策、举报流程里都留了占位。没有答复前站点照常运行，但公开广场保持关闭、不允许收录。
+17. **运营主体与联系邮箱**（2026-11-30，M36，阻塞公开广场）。**邮箱已答复（2026-11-30）：所有联系邮箱都用 `hello@wqu.guru`。** 还差运营主体的名称与所在地（条款里「适用法律与争议解决」要按它写）。条款、隐私政策、举报流程里都留了占位。没有答复前站点照常运行，但公开广场保持关闭、不允许收录。
+
+18. **仓库现在是私有的，举报入口对外打不开**（2026-11-30，M36，阻塞公开广场）。`REA_REPORT_URL` 指向 `github.com/wquguru/rea-anything`，报告页与页脚的「举报」链接到它的 issue 模板；仓库私有时外人点进去是 404，下架通道形同虚设。
+   - A（推荐）：公开仓库，并按待确认 4 打开 Private vulnerability reporting、建 `report` 与 `bug` 标签。
+   - B：仓库保持私有，另开一个公开的仓库只放举报用的 issue 模板，`REA_REPORT_URL` 指向它。
+   - C：改成邮件举报（需要待确认 17 的联系邮箱，并改页面）。
 
 ## 记录
 - 2026-11-27 初始化仓库、零注释检查、本地 lint 与单元测试门禁、构建计划与循环协议
@@ -1551,4 +1556,6 @@
 - 2026-11-30 M36：恢复演练（不停服务）。`server recover` 拒绝覆盖、目标路径可选，所以直接解到 `/srv/rea/data/drill-<时间>/app.db`：完整性检查 `ok`，十张表的行数与线上一致，演练目录随后删掉。线上库此时几乎是空的（验收任务已删除），演练只证明链路通，不代表大库的恢复耗时
   - 坑：在 `ssh … 'sudo bash -s' <<EOF` 里调 `rea-compose run -T`，它会把脚本剩下的部分当标准输入吃掉，后面的命令不执行也不报错。`deploy/backup.sh` 里那一条补了 `</dev/null`
 - 2026-11-30 M36：最小监控 `deploy/watch.sh`（装成 `rea-watch`，systemd timer 每 5 分钟）：从宿主按容器地址读 api 的 `/metrics`，检查上传盘剩余低于拒绝阈值两倍、最老排队超过 1 小时、平台当日花费到每日额度 80%、最老上传超过 7 小时、`/` 与 Docker 盘超过 85%、七个服务有没有不在运行、两小时内有没有备份。告警写进 journal（`journalctl -t rea-watch`）；装了 `/usr/local/bin/rea-notify` 就同时调用它，通知方式等「待确认」16。用一个不可能满足的阈值试过，告警照常写出
+- 2026-11-30 M36：机器初始化脚本化。`tools/provision.sh <ssh 目标>`（新机器用 `root@地址`，之后用别名）把 `deploy/host/` 送上去，分三段跑 `setup.sh`：`base`（管理用户与 sudo、把 ssh-agent 里的公钥追加进 `authorized_keys`、Docker 与 gVisor 的源和包、`daemon.json`、ufw、fail2ban、自动安全更新、`/srv/rea` 与 `/etc/rea`）→ 用一条不复用连接的新登录确认管理用户的密钥与 sudo 可用 → `ssh`（加固配置，`sshd -t` 后 reload）→ 再确认一次新登录 → `secrets`（`ZENMUX_API_KEY` 从标准输入读，已有就保留；封存密钥与备份密钥不存在才生成）。配置文件以机器上的现状为准拷进仓库。在 contabo 上跑两遍：第一遍只新写了一条 sudo 规则（与 cloud-init 那条重复，无害），第二遍全部 unchanged/kept
+  - 没放进去的：Go 与验收脚本的依赖（只有 `tools/e2e-byok.sh` 要 Go，生产不需要）
 

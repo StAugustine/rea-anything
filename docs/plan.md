@@ -391,8 +391,11 @@
 - [x] 发布方式：没有镜像仓库，暂在服务器上按 commit 构建并打 tag（与 `docs/deploy.md`「只拉取不构建」的出入写进文档）；`tools/deploy.sh <commit>` 把仓库同步过去、构建、`up -d`，回滚是用上一个 commit 再跑一次；开机自启
 - [ ] 备份：systemd timer 每小时跑 `tools/backup.sh`，本机保留最近 48 份；花费账本一起拷；`REA_BACKUP_KEY` 生成后只放在 timer 的环境文件里，并提醒用户另存一份；异地存放见「待确认」；在这台机器上做一次恢复演练
 - [x] 监控（最小可用）：一个定时脚本读 `/metrics` 与磁盘水位，超阈值时写日志并发通知（通知方式见「待确认」）；`server stats` 可用
+- [x] 机器初始化脚本化（2026-11-30 用户问「devops 脚本是否完善」）：现在 SSH 加固、ufw、fail2ban、Docker 与 runsc 的安装和 `daemon.json`、`/etc/rea/*.env` 都是手工在机器上做的，换一台机器无法照做。写成可重复运行的 `tools/provision.sh <ssh 目标>`：已经是目标状态的步骤跳过；改 SSH 之前先确认新的密钥登录可用；`ZENMUX_API_KEY` 从标准输入读，封存密钥与备份密钥不存在才生成、存在不覆盖。在 contabo 上再跑一遍，结果应当是「全部已是目标状态」
+- [ ] 生产恢复脚本：`tools/restore.sh` 只认开发的 compose。加 `deploy/restore.sh`（装成 `rea-restore <备份名>`）：先解到旁边的目录并做完整性检查，通过后才停服务、把现有库挪开、换上、再起服务；失败时放回原库。演练模式（`--drill`）只解到旁边、不停服务
+- [ ] 清理：每次发布都留下一套按 commit 打 tag 的镜像（runner 3.2GB，层大多共用）。发布时只保留与 `/srv/rea/releases` 里那 5 个版本对应的镜像，其余 `docker image rm`，再清掉悬空的镜像与构建缓存里超过 7 天的部分；不动别的项目的镜像（这台机器只跑本项目，但仍按名字前缀删）
 - [ ] 公开广场开放前补齐：条款、隐私政策、举报流程页面（草案在 `docs/legal/`）；运营主体与联系邮箱见「待确认」，没有答复之前公开广场保持关闭、站点不允许收录
-- [ ] 文档：`docs/deploy.md` 改成实际做法（单机、Caddy 直连、runsc 的 DNS 问题与固定地址、构建与回滚、备份与监控）
+- [x] 文档：`docs/deploy.md` 改成实际做法（单机、Caddy 直连、runsc 的 DNS 问题与固定地址、构建与回滚、备份与监控）
 - [x] 线上验收：经 `https://rea.wqu.guru` 走一遍上传 → 分析 → 公开 → 下架 → 删除（`tools/e2e.sh` 支持指向外部地址，或另写一个只走公网接口的脚本）；证书有效、HTTP 跳 HTTPS、`/metrics` 与 9090 从外网不可达、沙箱容器的 runtime 是 runsc
 
 验收：`tools/check.sh` 通过；runsc 下 `tools/e2e.sh`、`tools/e2e-byok.sh` 通过；线上验收通过；备份 timer 产生过备份且恢复演练通过。
