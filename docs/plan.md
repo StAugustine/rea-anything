@@ -295,7 +295,7 @@
 
 验收：Cicada 的 DMG（`samples.lock` 已有）端到端通过；恶意输入测试与安全评审做完。
 
-## M26 MSI
+## M26 MSI ✅ 已完成
 - [x] OLE 复合文档只读：扇区表、目录、流；MSI 的表名解码，读出 `File`、`Component`、`Directory`、`Media` 几张表
 - [x] CAB 解包：MSZIP；LZX 评估后决定自己写还是只支持 MSZIP 并如实说明
 - [x] 按表还原安装路径，挑主程序，接成分析配置
