@@ -43,6 +43,7 @@ type API struct {
 	TrustedProxies  []netip.Prefix
 	WorkerLanes     estimate.Lanes
 	SecureCookies   bool
+	BodyPace        BodyPace
 
 	ranges rangeCache
 }
@@ -191,12 +192,27 @@ func (a *API) uploadFailure(w http.ResponseWriter, err error) {
 	}
 }
 
-func (a *API) admit(w http.ResponseWriter, r *http.Request, req queue.Request) bool {
-	err := a.Limiter.Check(r.Context(), req)
+func (a *API) admit(w http.ResponseWriter, r *http.Request, req queue.Request) (*queue.Pass, bool) {
+	pass, err := a.Limiter.Admit(r.Context(), req)
+	if err != nil {
+		a.refuse(w, err)
+		return nil, false
+	}
+	return pass, true
+}
+
+func (a *API) pace(w http.ResponseWriter, r *http.Request) bool {
+	if err := paced(w, r, a.BodyPace); err != nil {
+		a.Log.Printf("pace upload body: %v", err)
+		a.fail(w, http.StatusInternalServerError, "upload could not be accepted")
+		return false
+	}
+	return true
+}
+
+func (a *API) refuse(w http.ResponseWriter, err error) {
 	var limited *queue.LimitedError
 	switch {
-	case err == nil:
-		return true
 	case errors.Is(err, queue.ErrQueueFull):
 		w.Header().Set("Retry-After", "60")
 		a.fail(w, http.StatusServiceUnavailable, "the analysis queue is full, try again shortly")
@@ -207,7 +223,6 @@ func (a *API) admit(w http.ResponseWriter, r *http.Request, req queue.Request) b
 		a.Log.Printf("rate check: %v", err)
 		a.fail(w, http.StatusInternalServerError, "upload could not be accepted")
 	}
-	return false
 }
 
 func (a *API) sealUserKey(w http.ResponseWriter, userKey, jobID string) ([]byte, bool) {
@@ -252,19 +267,24 @@ func (a *API) userKey(w http.ResponseWriter, r *http.Request) (string, bool) {
 }
 
 func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, a.Uploads.MaxBytes+multipartOverhead)
 	if !a.agreedToPublish(w, r) {
 		return
 	}
+	if !a.pace(w, r) {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, a.Uploads.MaxBytes+multipartOverhead)
 	userKey, ok := a.userKey(w, r)
 	if !ok {
 		return
 	}
 	owner, known := knownOwner(r)
 	request := queue.Request{Owner: owner, ClientIP: a.clientIP(r), PlatformKey: userKey == ""}
-	if !a.admit(w, r, request) {
+	pass, admitted := a.admit(w, r, request)
+	if !admitted {
 		return
 	}
+	defer pass.Release()
 	part, err := filePart(r)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
@@ -561,9 +581,11 @@ func (a *API) retryJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request := queue.Request{Owner: owner, ClientIP: a.clientIP(r), PlatformKey: userKey == ""}
-	if !a.admit(w, r, request) {
+	pass, admitted := a.admit(w, r, request)
+	if !admitted {
 		return
 	}
+	defer pass.Release()
 	jobID, err := upload.NewID()
 	if err != nil {
 		a.Log.Printf("enqueue job: %v", err)

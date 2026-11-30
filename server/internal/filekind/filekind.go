@@ -1,7 +1,6 @@
 package filekind
 
 import (
-	"archive/zip"
 	"bytes"
 	"encoding/binary"
 	"errors"
@@ -360,13 +359,9 @@ func (t zipTraits) kind() Kind {
 }
 
 func zipKind(file *os.File, size int64) (Kind, error) {
-	archive, err := zip.NewReader(file, size)
-	if err != nil || len(archive.File) > MaxArchiveEntries {
-		return "", ErrUnknown
-	}
 	var traits zipTraits
-	for _, entry := range archive.File {
-		traits.observe(entry.Name)
+	if err := walkZipDirectory(file, size, MaxArchiveEntries, traits.observe); err != nil {
+		return "", ErrUnknown
 	}
 	return traits.kind(), nil
 }

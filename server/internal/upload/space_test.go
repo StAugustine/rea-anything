@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -96,4 +97,46 @@ func (h *held) Read(p []byte) (int, error) {
 	n := copy(p, h.data)
 	h.data = h.data[n:]
 	return n, nil
+}
+
+func TestDirectUploadReservesRoomAsBytesArrive(t *testing.T) {
+	s, _ := newService(t)
+	s.MaxBytes = 3 * reserveStep
+	s.MinFreeBytes = 1 << 20
+	s.FreeBytes = func(string) (int64, error) { return 1<<20 + 2*reserveStep, nil }
+	first := &held{data: fakeAPK(t), gate: make(chan struct{})}
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Receive(context.Background(), "o", "a.apk", first)
+		done <- err
+	}()
+	for heldNow(s) != reserveStep {
+		runtime.Gosched()
+	}
+	if _, err := s.Receive(context.Background(), "p", "b.apk", bytes.NewReader(fakeAPK(t))); err != nil {
+		t.Fatalf("a stalled upload holds one step, not the whole limit: %v", err)
+	}
+	close(first.gate)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if s.space.held != 0 {
+		t.Fatalf("every step is given back, %d still held", s.space.held)
+	}
+}
+
+func TestOversizedUploadIsTooLargeEvenWhenTheDiskIsTight(t *testing.T) {
+	s, _ := newService(t)
+	s.MaxBytes = 1000
+	s.MinFreeBytes = 1 << 20
+	s.FreeBytes = func(string) (int64, error) { return 1<<20 + 1000, nil }
+	if _, err := s.Receive(context.Background(), "o", "a.apk", bytes.NewReader(make([]byte, 5000))); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func heldNow(s *Service) int64 {
+	s.space.mu.Lock()
+	defer s.space.mu.Unlock()
+	return s.space.held
 }

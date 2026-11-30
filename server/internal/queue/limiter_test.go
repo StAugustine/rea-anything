@@ -182,3 +182,61 @@ func TestRecordedSubjectsDoNotContainTheAddress(t *testing.T) {
 		t.Fatalf("subject %q", subject)
 	}
 }
+
+func TestUploadsInFlightCountAgainstTheLimits(t *testing.T) {
+	l, _ := newLimiter(t, Limits{MaxQueued: 50, OwnerActive: 1, OwnerDaily: 10, IPHourly: 2, IPPlatformDaily: 500})
+	ctx := context.Background()
+	anonymous := Request{ClientIP: "203.0.113.5", PlatformKey: true}
+	first, err := l.Admit(ctx, anonymous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := l.Admit(ctx, anonymous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Admit(ctx, anonymous); !limited(err) {
+		t.Fatalf("a third upload in flight from one address: %v", err)
+	}
+	first.Release()
+	first.Release()
+	third, err := l.Admit(ctx, anonymous)
+	if err != nil {
+		t.Fatalf("a released slot is free again, once: %v", err)
+	}
+	if _, err := l.Admit(ctx, anonymous); !limited(err) {
+		t.Fatalf("a double release freed two slots: %v", err)
+	}
+	second.Release()
+	third.Release()
+
+	owned := Request{Owner: "alice", ClientIP: "203.0.113.9", PlatformKey: true}
+	pass, err := l.Admit(ctx, owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Admit(ctx, Request{Owner: "alice", ClientIP: "198.51.100.1", PlatformKey: true}); !limited(err) {
+		t.Fatalf("an owner's upload in flight is an active analysis: %v", err)
+	}
+	if _, err := l.AdmitActive(ctx, "alice"); !limited(err) {
+		t.Fatalf("finishing a session while another upload is in flight: %v", err)
+	}
+	pass.Release()
+	if _, err := l.AdmitActive(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLinkFetchIsCountedTheMomentItIsAdmitted(t *testing.T) {
+	l, _ := newLimiter(t, Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 1, IPPlatformDaily: 500})
+	ctx := context.Background()
+	link := Request{ClientIP: "203.0.113.5", IPCounted: true}
+	pass, err := l.Admit(ctx, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pass.Release()
+	if _, err := l.Admit(ctx, link); !limited(err) {
+		t.Fatalf("a failed fetch still spends its attempt: %v", err)
+	}
+}

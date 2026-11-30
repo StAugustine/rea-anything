@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"sync"
@@ -77,4 +78,43 @@ func receivedBytes(path string) (int64, error) {
 		return 0, fmt.Errorf("measure upload session: %w", err)
 	}
 	return info.Size(), nil
+}
+
+type growingRoom struct {
+	service  *Service
+	ctx      context.Context
+	step     int64
+	limit    int64
+	sink     io.Writer
+	held     int64
+	written  int64
+	releases []func()
+}
+
+func (r *growingRoom) grow() error {
+	more := min(r.step, r.limit-r.held)
+	release, err := r.service.reserve(r.ctx, more, 0)
+	if err != nil {
+		return err
+	}
+	r.releases = append(r.releases, release)
+	r.held += more
+	return nil
+}
+
+func (r *growingRoom) Write(p []byte) (int, error) {
+	for r.written+int64(len(p)) > r.held && r.held < r.limit {
+		if err := r.grow(); err != nil {
+			return 0, err
+		}
+	}
+	n, err := r.sink.Write(p)
+	r.written += int64(n)
+	return n, err
+}
+
+func (r *growingRoom) release() {
+	for _, release := range r.releases {
+		release()
+	}
 }

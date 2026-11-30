@@ -47,9 +47,11 @@ func (a *API) beginUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, known := knownOwner(r)
 	request := queue.Request{Owner: owner, ClientIP: a.clientIP(r), PlatformKey: userKey == ""}
-	if !a.admit(w, r, request) {
+	pass, admitted := a.admit(w, r, request)
+	if !admitted {
 		return
 	}
+	defer pass.Release()
 	issued := ""
 	if !known {
 		var err error
@@ -90,6 +92,9 @@ func (a *API) appendUpload(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusBadRequest, "the Upload-Offset header must say where this part starts")
 		return
 	}
+	if !a.pace(w, r) {
+		return
+	}
 	state, err := a.Uploads.Append(r.Context(), r.PathValue("id"), owner, offset, r.Body)
 	var wrong *upload.OffsetError
 	switch {
@@ -125,6 +130,14 @@ func (a *API) finishUpload(w http.ResponseWriter, r *http.Request) {
 	if state.Received != state.Size {
 		a.uploadFailure(w, upload.ErrIncomplete)
 		return
+	}
+	if userKey == "" {
+		pass, err := a.Limiter.AdmitActive(r.Context(), owner)
+		if err != nil {
+			a.refuse(w, err)
+			return
+		}
+		defer pass.Release()
 	}
 	saved, session, err := a.Uploads.Finish(r.Context(), state.ID, owner)
 	if err != nil {

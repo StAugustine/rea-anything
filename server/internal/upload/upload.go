@@ -20,6 +20,7 @@ import (
 )
 
 const (
+	reserveStep      = 32 << 20
 	maxFilenameRunes = 200
 	fallbackFilename = "upload"
 	sandboxReadable  = 0o644
@@ -108,17 +109,18 @@ func (s *Service) spool(ctx context.Context, body io.Reader) (path, digest strin
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return "", "", 0, fmt.Errorf("prepare storage: %w", err)
 	}
-	release, err := s.reserve(ctx, s.MaxBytes, 0)
-	if err != nil {
+	room := &growingRoom{service: s, ctx: ctx, step: reserveStep, limit: s.MaxBytes}
+	defer room.release()
+	if err := room.grow(); err != nil {
 		return "", "", 0, err
 	}
-	defer release()
 	file, err := os.CreateTemp(s.Dir, incomingPrefix+"*")
 	if err != nil {
 		return "", "", 0, fmt.Errorf("create upload file: %w", err)
 	}
 	hash := sha256.New()
-	size, copyErr := io.Copy(io.MultiWriter(file, hash), io.LimitReader(body, s.MaxBytes+1))
+	room.sink = io.MultiWriter(file, hash)
+	size, copyErr := io.Copy(room, io.LimitReader(body, s.MaxBytes+1))
 	closeErr := file.Close()
 	switch {
 	case copyErr != nil:

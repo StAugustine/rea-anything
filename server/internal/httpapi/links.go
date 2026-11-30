@@ -79,14 +79,11 @@ func (a *API) fetchUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, known := knownOwner(r)
 	request := queue.Request{Owner: owner, ClientIP: a.clientIP(r), PlatformKey: userKey == "", IPCounted: true}
-	if !a.admit(w, r, request) {
+	pass, admitted := a.admit(w, r, request)
+	if !admitted {
 		return
 	}
-	if err := a.Limiter.RecordAttempt(r.Context(), request.ClientIP); err != nil {
-		a.Log.Printf("record rate event: %v", err)
-		a.fail(w, http.StatusInternalServerError, "upload could not be accepted")
-		return
-	}
+	defer pass.Release()
 	download, err := a.Links.Open(r.Context(), link)
 	if err != nil {
 		a.linkFailure(w, err)
