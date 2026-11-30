@@ -46,7 +46,7 @@ docker image inspect rea-runner >/dev/null || docker build -f runner/Dockerfile 
 - 不改动 hetzner3 的任何状态；只允许只读检查
 - 不购买服务器，不改 DNS，不删除远端资源
 - 对外部署只限 M36 的 contabo（ssh 别名 `contabo`）与 `rea.wqu.guru`；不改这台机器的 SSH 登录方式（只认密钥、`ubuntu` 用户），改防火墙前先确认 22 仍放行
-- 远程机器上跑真实分析时，先把 `.loop/spend.jsonl` 拷到远程的 `$REA_DATA_DIR/spend.jsonl`，跑完把新增的行并回本地；平台每日额度与累计上限都以合并后的账本为准
+- 远程机器上用验收脚本（`~/rea-anything`）跑真实分析时，先把 `.loop/spend.jsonl` 拷到远程的 `$REA_DATA_DIR/spend.jsonl`，跑完把新增的行并回本地。对生产（`/srv/rea/data`）跑验收时不拷，跑完只把验收任务的行（按 `task` 过滤）并回本地：生产账本只记生产，它的每日额度按它自己当天的行算
 - 不改变仓库的可见性，不创建或评论 GitHub issue、PR、release，不改写已推送的 git 历史
 - 不用 `--no-verify`，不降低 lint 或测试标准来让检查通过
 - 不提交密钥、样本文件、`.env`

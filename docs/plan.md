@@ -393,7 +393,7 @@
 - [ ] 监控（最小可用）：一个定时脚本读 `/metrics` 与磁盘水位，超阈值时写日志并发通知（通知方式见「待确认」）；`server stats` 可用
 - [ ] 公开广场开放前补齐：条款、隐私政策、举报流程页面（草案在 `docs/legal/`）；运营主体与联系邮箱见「待确认」，没有答复之前公开广场保持关闭、站点不允许收录
 - [ ] 文档：`docs/deploy.md` 改成实际做法（单机、Caddy 直连、runsc 的 DNS 问题与固定地址、构建与回滚、备份与监控）
-- [ ] 线上验收：经 `https://rea.wqu.guru` 走一遍上传 → 分析 → 公开 → 下架 → 删除（`tools/e2e.sh` 支持指向外部地址，或另写一个只走公网接口的脚本）；证书有效、HTTP 跳 HTTPS、`/metrics` 与 9090 从外网不可达、沙箱容器的 runtime 是 runsc
+- [x] 线上验收：经 `https://rea.wqu.guru` 走一遍上传 → 分析 → 公开 → 下架 → 删除（`tools/e2e.sh` 支持指向外部地址，或另写一个只走公网接口的脚本）；证书有效、HTTP 跳 HTTPS、`/metrics` 与 9090 从外网不可达、沙箱容器的 runtime 是 runsc
 
 验收：`tools/check.sh` 通过；runsc 下 `tools/e2e.sh`、`tools/e2e-byok.sh` 通过；线上验收通过；备份 timer 产生过备份且恢复演练通过。
 
