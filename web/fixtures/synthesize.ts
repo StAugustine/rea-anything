@@ -155,6 +155,8 @@ export function synthesize(read: Read): Record<string, Json> {
     "synth-step-limit": { ...stopped("step_limit", "reached 40 steps", 22), steps: 40 },
     "synth-token-limit": stopped("token_limit", "reached 2000000 tokens", 18),
     "synth-failed-internal": refused("the analysis stopped because of an internal error"),
+    "synth-oom": stopped("failed", "the analysis ran out of memory", 7),
+    "synth-oom-empty": refused("the analysis ran out of memory"),
     "synth-failed-restarted": refused("worker restarted while the job was running"),
     "synth-failed-stopped": stopped("failed", "the worker was stopped during the analysis", 9),
     "synth-failed-spend": refused("spend tracking is unavailable, so the analysis was not started"),

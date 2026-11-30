@@ -158,26 +158,6 @@
   color: var(--text-note);
 }
 
-.caution {
-  margin: 0;
-  padding: 14px 18px;
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  border: 1px solid var(--caution-line);
-  border-radius: 14px;
-  background: var(--caution-bg);
-  font-size: 13px;
-  line-height: 1.65;
-  color: var(--text-2);
-}
-
-.cautionIcon {
-  flex: 0 0 16px;
-  margin-top: 2px;
-  color: var(--state-early);
-}
-
 .legal {
   display: flex;
   justify-content: space-between;

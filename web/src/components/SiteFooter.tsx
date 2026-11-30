@@ -110,16 +110,9 @@ export async function SiteFooter() {
           </nav>
         </div>
 
-        <p className={styles.caution}>
-          <svg aria-hidden="true" className={styles.cautionIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M12 3l10 18H2z" />
-            <path d="M12 10v5M12 18v.5" />
-          </svg>
-          <span>仅供学习与安全研究参考。rea anything 不提供破解、绕过授权或付费校验、去除 DRM、生成注册机或补丁等功能，也不分发任何安装包。结果由模型自动生成，可能有误，请以证据为准。</span>
-        </p>
 
         <div className={styles.legal}>
-          <span>© {new Date().getUTCFullYear()} [运营主体] · 联系 [联系邮箱]</span>
+          <span>© {new Date().getUTCFullYear()} · 联系 <a href="mailto:hello@wqu.guru">hello@wqu.guru</a></span>
           <span className={styles.legalLinks}>
             <Link href="/terms">使用条款</Link>
             {issues ? (

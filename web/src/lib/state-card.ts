@@ -18,6 +18,7 @@ export type CardKey =
   | "timeout"
   | "stopped_partial"
   | "stopped_empty"
+  | "out_of_memory"
   | "budget_daily"
   | "budget_platform"
   | "pricing"
@@ -155,6 +156,12 @@ function ended(input: CardInput): StateCard {
   }
   const refused = refusal(error);
   if (refused) return { ...refused, tone: "none", label: "没有开始" };
+  if (error === "the analysis ran out of memory") {
+    const advice = "这个文件对分析沙箱的内存来说太大，再试多半也一样。可以只上传里面的主程序，或者换一个小一点的版本。";
+    return some
+      ? { key: "out_of_memory", tone: "early", label: "内存不够", title: `分析时内存不够，停下了；${keptCount}。`, body: advice, actions: ["report", "upload"] }
+      : { key: "out_of_memory", tone: "none", label: "内存不够", title: "分析时内存不够，停下了，没有产生发现。", body: advice, actions: ["upload", "formats"] };
+  }
   if (midRunErrors.includes(error)) {
     const ownKey = input.keySource === "platform" ? "" : "；用的是自己的密钥的话，先确认它可用、有余额";
     const cause = `这里没有记下具体原因：可能是分析这一侧的故障，也可能是这个文件让工具出了错${ownKey}。`;

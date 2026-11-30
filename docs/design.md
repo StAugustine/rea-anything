@@ -226,6 +226,7 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 | 超时 | 提前收尾 | `timeout`（`exceeded 10m0s`，时长取自 `error`，不写死） | 分析超过了时间上限，已经停下；找到的发现都保留了 | 看已有结果 · 重新分析 |
 | 中途出错但有结果 | 提前收尾 | `failed` 且已有发现（`the analysis sandbox failed`、`the analysis stopped because of an internal error`、`the worker was stopped during the analysis`、`worker restarted while the job was running`） | 分析中途停了，已经找到的 N 个发现都保留了（同样不断言原因） | 看已有结果 · 再试一次 |
 | 中途出错没有结果 | 没有结果 | 同上几句，没有发现 | 分析中途停了，没有产生发现（说明里写：原因没有记下，可能是这一侧的故障、文件让工具出错、或自带的密钥不可用；可能已有少量花费） | 再试一次 |
+| 内存不够 | 内存不够 | `failed`，`the analysis ran out of memory`（Docker 报 `OOMKilled` 且这次运行本身失败了；解包阶段内存不够也是这句） | 分析时内存不够，停下了（有发现时写保留了几个）；说明：这个文件对沙箱的内存来说太大，再试多半也一样，可以只传主程序或换小一点的版本 | 有发现：看报告、回首页重新上传；没有发现：回首页重新上传、看支持的格式。不给「再试一次」 |
 | 今天的平台额度用完 | 没有结果 | `budget_exceeded`，`error` 以 `today's platform budget is used up` 开头 | 今天的免费额度用完了，这次没有开始 | 用我的密钥 · 明天再试 |
 | 平台额度用尽 | 没有结果 | `budget_exceeded`，`error` 是 `the platform budget is exhausted` | 平台额度已经用尽，这次没有开始 | 用我的密钥 |
 | 无法确认价格 | 没有结果 | `failed`，`error` 以 `model pricing could not be confirmed` 或 `spend tracking is unavailable` 开头 | 没能确认模型的价格，为了不乱花钱没有开始 | 再试一次 |

@@ -23,6 +23,7 @@ const (
 	tmpfsOutput      = "rw,noexec,nosuid,nodev,size=64m,uid=10001,gid=10001"
 	cleanupTimeout   = 30 * time.Second
 	maxErrorBody     = 4 << 10
+	maxInspectBody   = 4 << 20
 	maxDiagnostics   = 64 << 10
 	streamStdout     = 1
 	streamStderr     = 2
@@ -54,6 +55,7 @@ type Docker struct {
 
 type Exit struct {
 	Code        int
+	OutOfMemory bool
 	Diagnostics string
 }
 
@@ -240,6 +242,29 @@ func (d *Docker) wait(id string) (int, error) {
 	return result.StatusCode, nil
 }
 
+func (d *Docker) outOfMemory(id string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+	defer cancel()
+	resp, err := d.call(ctx, http.MethodGet, "/containers/"+id+"/json", nil, nil)
+	if err != nil {
+		return false, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		text, drainErr := drain(resp)
+		return false, errors.Join(fmt.Errorf("inspect container: status %d: %s", resp.StatusCode, text), drainErr)
+	}
+	var result struct {
+		State struct {
+			OOMKilled bool `json:"OOMKilled"`
+		} `json:"State"`
+	}
+	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxInspectBody)).Decode(&result)
+	if err := errors.Join(decodeErr, resp.Body.Close()); err != nil {
+		return false, fmt.Errorf("inspect container: %w", err)
+	}
+	return result.State.OOMKilled, nil
+}
+
 type cappedBuffer struct {
 	data []byte
 }
@@ -311,5 +336,6 @@ func (d *Docker) Run(ctx context.Context, spec Spec, handle func(stdout io.Reade
 	<-streamed
 	killErr := d.kill(id)
 	code, waitErr := d.wait(id)
-	return Exit{Code: code, Diagnostics: string(diagnostics.data)}, errors.Join(closeErr, killErr, waitErr)
+	oom, inspectErr := d.outOfMemory(id)
+	return Exit{Code: code, OutOfMemory: oom, Diagnostics: string(diagnostics.data)}, errors.Join(closeErr, killErr, waitErr, inspectErr)
 }

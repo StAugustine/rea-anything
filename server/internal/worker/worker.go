@@ -177,6 +177,8 @@ func (w *Worker) storeOverview(ctx context.Context, jobID string, scrub *scrubbe
 	}
 }
 
+const outOfMemory = "the analysis ran out of memory"
+
 func failed(detail string) store.Result {
 	return store.Result{Status: store.StatusFailed, Error: detail}
 }
@@ -264,6 +266,9 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	})
 	result := store.Result{Report: scrub.clean(events.report), SpentUSD: meter.Spent(), Steps: outcome.Steps}
 	switch {
+	case exit.OutOfMemory && (outcome.Status == dshrun.StatusFailed || outcome.Status == "" && (runErr != nil || streamErr != nil || exit.Code != 0)):
+		w.Log.Printf("job %s: sandbox ran out of memory at %d bytes: exit %d, run %v, stream %v", job.ID, memory, exit.Code, runErr, streamErr)
+		result.Status, result.Error = store.StatusFailed, outOfMemory
 	case outcome.Status == dshrun.StatusFailed:
 		w.Log.Printf("job %s: run failed: %s", job.ID, outcome.Detail)
 		result.Status, result.Error = store.StatusFailed, "the analysis stopped because of an internal error"

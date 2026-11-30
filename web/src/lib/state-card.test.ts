@@ -34,6 +34,8 @@ describe("state cards", () => {
       "synth-step-limit": "step_limit",
       "synth-token-limit": "token_limit",
       "synth-failed-internal": "stopped_empty",
+      "synth-oom": "out_of_memory",
+      "synth-oom-empty": "out_of_memory",
       "synth-failed-restarted": "stopped_empty",
       "synth-failed-stopped": "stopped_partial",
       "synth-failed-spend": "pricing",

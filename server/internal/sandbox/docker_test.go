@@ -24,6 +24,7 @@ type fakeDocker struct {
 	frames     [][2]string
 	hold       chan struct{}
 	exitCode   int
+	oomKilled  bool
 	failCreate bool
 	failStart  bool
 }
@@ -91,6 +92,8 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPost && path == "/containers/c1/wait":
 		_ = json.NewEncoder(w).Encode(map[string]int{"StatusCode": f.exitCode})
+	case r.Method == http.MethodGet && path == "/containers/c1/json":
+		_ = json.NewEncoder(w).Encode(map[string]any{"Id": "c1", "State": map[string]any{"Status": "exited", "OOMKilled": f.oomKilled}})
 	case r.Method == http.MethodDelete && path == "/containers/c1":
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -132,7 +135,7 @@ func TestRunStreamsStdoutAndCleansUp(t *testing.T) {
 	if strings.Join(lines, "|") != `{"a":1}|{"b":2}` {
 		t.Fatalf("lines %v", lines)
 	}
-	if exit.Code != 0 || exit.Diagnostics != "rea log line\n" {
+	if exit.Code != 0 || exit.OutOfMemory || exit.Diagnostics != "rea log line\n" {
 		t.Fatalf("%+v", exit)
 	}
 	calls := fake.seen()
@@ -303,5 +306,28 @@ func TestScratchIsAnAnonymousVolumeThatGoesAwayWithTheContainer(t *testing.T) {
 	}
 	if len(scratchMounts("")) != 0 {
 		t.Fatal("no scratch was asked for")
+	}
+}
+
+func TestRunReportsAContainerKilledForMemory(t *testing.T) {
+	fake := &fakeDocker{exitCode: 137, oomKilled: true}
+	var lines []string
+	exit, err := start(t, fake).Run(context.Background(), validSpec(), collect(&lines))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exit.Code != 137 || !exit.OutOfMemory {
+		t.Fatalf("%+v", exit)
+	}
+	calls := fake.seen()
+	if calls[len(calls)-1] != "DELETE /containers/c1" || !slices.Contains(calls, "GET /containers/c1/json") {
+		t.Fatalf("inspect must happen before removal: %v", calls)
+	}
+}
+
+func TestExitCode137AloneIsNotOutOfMemory(t *testing.T) {
+	exit, err := start(t, &fakeDocker{exitCode: 137}).Run(context.Background(), validSpec(), func(io.Reader) {})
+	if err != nil || exit.OutOfMemory {
+		t.Fatalf("a kill is not an out-of-memory kill: %+v %v", exit, err)
 	}
 }

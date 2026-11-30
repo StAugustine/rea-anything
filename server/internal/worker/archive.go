@@ -70,6 +70,8 @@ func archiveFailure(code string) string {
 	return archiveUnsafe
 }
 
+var errInspectOutOfMemory = errors.New("archive inspection ran out of memory")
+
 func (w *Worker) inspectArchive(ctx context.Context, job store.Job, samplePath string) (inspection, error) {
 	runCtx, cancel := context.WithTimeout(ctx, inspectTimeout)
 	defer cancel()
@@ -82,6 +84,9 @@ func (w *Worker) inspectArchive(ctx context.Context, job store.Job, samplePath s
 	}
 	var found inspection
 	exit, err := w.Sandbox.Run(runCtx, spec, func(stdout io.Reader) { found = lastJSONLine(stdout) })
+	if exit.OutOfMemory {
+		return inspection{}, errors.Join(errInspectOutOfMemory, err)
+	}
 	if err != nil {
 		return inspection{}, err
 	}
@@ -106,6 +111,9 @@ func (w *Worker) plan(ctx context.Context, job store.Job, samplePath string, upl
 	found, err := w.inspectArchive(ctx, job, samplePath)
 	if err != nil {
 		w.Log.Printf("job %s: archive inspection failed: %v", job.ID, err)
+		if errors.Is(err, errInspectOutOfMemory) {
+			return profile.Profile{}, 0, outOfMemory
+		}
 		return profile.Profile{}, 0, archiveUnsafe
 	}
 	if found.Code != "" {

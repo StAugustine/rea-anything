@@ -1083,3 +1083,37 @@ func TestOwnKeyLaneRunsBesidePlatformLane(t *testing.T) {
 		t.Fatal("a negative own-key lane count was accepted")
 	}
 }
+
+func TestOutOfMemoryIsNamedButOtherLimitsWin(t *testing.T) {
+	oom := sandbox.Exit{Code: 137, OutOfMemory: true, Diagnostics: "java.lang.OutOfMemoryError at /in/secret"}
+	h := newHarness(t, &fakeSandbox{lines: []string{stepEvent}, exit: oom})
+	job := h.runOne(t, "j1")
+	if job.Status != store.StatusFailed || job.Error != outOfMemory {
+		t.Fatalf("%+v", job)
+	}
+	if !strings.Contains(h.logs.String(), "ran out of memory") {
+		t.Fatalf("the worker log must say so: %s", h.logs.String())
+	}
+	h = newHarness(t, &fakeSandbox{lines: []string{stepEvent}, exit: sandbox.Exit{Code: 137}})
+	if job := h.runOne(t, "j2"); job.Error == outOfMemory {
+		t.Fatalf("exit 137 alone is a kill, not memory: %+v", job)
+	}
+	h = newHarness(t, &fakeSandbox{lines: []string{stepEvent, `{"type":"final","text":"done"}`}, exit: sandbox.Exit{OutOfMemory: true}})
+	if job := h.runOne(t, "j3"); job.Status != store.StatusCompleted {
+		t.Fatalf("a run that finished keeps its result even if a child process was killed for memory: %+v", job)
+	}
+}
+
+func TestArchiveInspectionOutOfMemoryIsNamed(t *testing.T) {
+	for name, output := range map[string][]string{
+		"silent":   {"fatal error: runtime: out of memory"},
+		"answered": {`{"error":"bomb","code":"too_large"}`},
+	} {
+		box := &fakeSandbox{script: [][]string{output}, exits: []sandbox.Exit{{Code: 137, OutOfMemory: true}}, lines: []string{stepEvent, finalEvent}}
+		h := newHarness(t, box)
+		job := h.runKind(t, "j1", "gzip", 100)
+		if job.Status != store.StatusFailed || job.Error != outOfMemory || job.SpentUSD != 0 || len(box.specs) != 1 {
+			t.Errorf("%s: %+v, %d runs", name, job, len(box.specs))
+		}
+	}
+}

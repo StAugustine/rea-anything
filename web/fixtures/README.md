@@ -48,6 +48,7 @@ jq --sort-keys '. + {mine: true, taken_down: false, key_source: "platform", wait
 - 发现数：`synth-findings-5`、`-20`、`-40`、`-60`。以 `apk-level` 为底，发现取自 `apk-level`、`apk-level-m4`、`apk-cicada-timeout`、`ipa-ish`、`macho-jq` 按标签去重后的前 N 条，重新编号。40 与 60 条里混了别的应用的发现，内容上说不通，只用来看排不排得开。
 - 进行中的状态：`synth-queued`（第 3 位）、`synth-queued-next`（第 1 位）、`synth-running`（6 条）、`synth-running-empty`（还没有发现）。
 - 提前收尾：`synth-budget-run`、`synth-budget-daily`、`synth-step-limit`、`synth-token-limit`；超时用真实的 `apk-cicada-timeout`。
+- 内存不够：`synth-oom`（7 条后停下）、`synth-oom-empty`（没有发现）。
 - 没有结果：`synth-failed-internal`、`-key`、`-expired`、`-too-large`、`-unsafe`、`-inner-kind`。`error` 的文字逐字取自 `server/internal/worker` 与 `server/internal/dshrun`，后端改了文案这里要跟着改。
 - 其他：`synth-taken-down`（已下架）、`synth-public`（别人看到的公开视图，没有文件名与密钥来源）、`synth-limited`（四种「结果有限」各一条，说明文字是占位）。
 

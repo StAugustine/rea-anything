@@ -362,7 +362,7 @@
 ## M34 中途失败要说清原因（2026-11-29 用户问：「各种边界场景例如内存爆了等，用户能收到合适提示吗」）
 - 现状：分析开始前的拒绝、上传错误、各种上限都有专门的提示；但分析中途的失败在 `server/internal/worker/worker.go` 里只落成两句（`the analysis sandbox failed` / `the analysis stopped because of an internal error`），界面只能说「这里没有记下具体原因」并给「再试一次」。内存不够时再试必然再失败，这个建议是错的
 - 规矩：新的错误句子仍是英文常量，界面按常量配中文卡片（`web/src/lib/state-card.ts`）；不把 dsh 或 Docker 的原始输出给用户，只给分类；不知道原因的仍走现有的通用卡片
-- [ ] 内存不够：sandbox 在容器结束时从 Docker 读 `State.OOMKilled`（退出码 137 只作旁证，不单凭它判定），worker 记成 `the analysis ran out of memory`；卡片写「这个程序太大，分析时沙箱的内存不够」、「再试多半也一样」、建议只传主程序或换小一点的版本；不给「再试一次」。测试用假的 sandbox 覆盖；真实验证用一个小内存上限（例如 `-memory-bytes` 调到 512MB）跑一个已有样本，不调模型也能触发的话优先这样做
+- [x] 内存不够：sandbox 在容器结束时从 Docker 读 `State.OOMKilled`（退出码 137 只作旁证，不单凭它判定），worker 记成 `the analysis ran out of memory`；卡片写「这个程序太大，分析时沙箱的内存不够」、「再试多半也一样」、建议只传主程序或换小一点的版本；不给「再试一次」。测试用假的 sandbox 覆盖；真实验证用一个小内存上限（例如 `-memory-bytes` 调到 512MB）跑一个已有样本，不调模型也能触发的话优先这样做
 - [ ] 密钥被拒、余额不足（待确认 8 的方案 A）：先用一个格式正确但无效的密钥真跑一次，看 dsh 的事件流与退出信息里到底是什么（不产生模型费用），据此认出鉴权与额度错误，记成 `the model key was rejected` / `the model key has no credit left`；卡片按平台额度与自带密钥分开写：自带密钥的给「换一个密钥重试」，平台密钥的写「平台这边出了问题，稍后再试」并在 worker 日志里大声记一笔
 - [ ] 模型服务连不上：出网代理或 dsh 报告连接失败、超时、5xx 时记成 `the model service could not be reached`；卡片写「模型服务暂时连不上，过几分钟再试」。验证可以把 `-runner-proxy` 指到一个不放行的地址
 - [ ] 回归：`tools/shots.sh` 给三张新卡各加一个夹具（`synth-oom`、`synth-key-rejected`、`synth-model-down`）；`docs/design.md` 的状态卡一节补上这三张
