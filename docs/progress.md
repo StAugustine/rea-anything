@@ -1600,3 +1600,4 @@
 - 2026-11-30 M37：`profile.Intent`（类型、是否出自压缩包、来源、是否加密）与 `Intent.Profile()`；worker 的 `plan` 改为先得出意图再还原配置，这样主机与 executor 用的是同一个函数。`profile.Digest()` 对每一种可能的意图还原出的配置与命令做摘要；测试核对还原结果与原来的组装方式逐一相同、加密意图保留「不要反编译」、白名单变宽摘要就变
 - 2026-11-30 M37：`tools/runner-digest.sh` 与 runner 镜像标签 `rea.runner-digest`；部署脚本与开发构建命令传入。工作区干净时与按 HEAD 算出的值相同，改动 `unpack/` 下的文件值就变。没有构建验证（磁盘不足，待确认 20）
 - 2026-11-30 M37：`server/internal/executor` 的网关（令牌、会话、一次性样本令牌、序号、取消、失联、输出上限）与 `RemoteSandbox`（先预留 executor 空位再领任务；只认意图对应的分析命令与主机的 runner 镜像；不读 `Spec.Env`）；worker 加 `-executor-listen`、`-executor-token-file`、`-runner-digest`、`-remote-lanes`。测试核对平台密钥不出现在发往 executor 的任何字节里。与设计的两处出入已写回文档：取消后不再多读 10 秒的花费（与本地一致）；下载时间计入运行期限
+- 2026-11-30 M37：`server executor`（`internal/executor` 的 Agent）：注册、每条通道各自长轮询、会话失效时重新注册、取样本核对大小与 sha256、按意图还原配置起容器（标签 `executor=<名字>`，启动时只清自己的）、回传前擦掉自己的密钥（只扣下可能是密钥开头的尾巴，普通输出不延迟）、本地单次与每日花费上限、主机要求取消或 15 秒联系不上就停容器、样本用完即删。runner 的环境变量改由 `sandbox.RunnerEnvironment` 统一给出，worker 与 executor 共用

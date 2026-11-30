@@ -390,6 +390,37 @@ func (d *Docker) Labeled(ctx context.Context, key, value string) ([]Leftover, er
 	return found, nil
 }
 
+func (d *Docker) ImageLabel(ctx context.Context, image, key string) (string, error) {
+	resp, err := d.call(ctx, http.MethodGet, "/images/"+url.PathEscape(image)+"/json", nil, nil)
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK {
+		text, drainErr := drain(resp)
+		return "", errors.Join(fmt.Errorf("inspect image %s: status %d: %s", image, resp.StatusCode, text), drainErr)
+	}
+	var inspected struct {
+		Config struct {
+			Labels map[string]string `json:"Labels"`
+		} `json:"Config"`
+	}
+	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxInspectBody)).Decode(&inspected)
+	if err := errors.Join(decodeErr, resp.Body.Close()); err != nil {
+		return "", fmt.Errorf("inspect image %s: %w", image, err)
+	}
+	return inspected.Config.Labels[key], nil
+}
+
+const KeyVariable = "ZENMUX_API_KEY"
+
+func RunnerEnvironment(key, proxy string) []string {
+	env := []string{KeyVariable + "=" + key}
+	if proxy != "" {
+		env = append(env, "HTTPS_PROXY="+proxy, "HTTP_PROXY="+proxy, "NODE_USE_ENV_PROXY=1")
+	}
+	return env
+}
+
 func (d *Docker) Remove(id string) error {
 	return d.remove(id)
 }

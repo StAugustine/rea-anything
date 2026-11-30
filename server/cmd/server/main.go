@@ -55,7 +55,7 @@ const (
 type command func(ctx context.Context, args []string, stderr io.Writer) error
 
 func commands() map[string]command {
-	return map[string]command{"api": runAPI, "worker": runWorker,
+	return map[string]command{"api": runAPI, "worker": runWorker, "executor": runExecutor,
 		"takedown": moderate("takedown", "every job for sample %s is now private and cannot be published", takedown),
 		"restore":  moderate("restore", "sample %s may be published again; its jobs stay private until their owners publish them", restore),
 		"jobs":     listJobs,

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,6 +55,7 @@ type fixture struct {
 	wire    *wire
 	digest  string
 	sample  string
+	down    *atomic.Bool
 }
 
 func newFixture(t *testing.T, timings Timings) *fixture {
@@ -73,7 +75,12 @@ func newFixture(t *testing.T, timings Timings) *fixture {
 		t.Fatal(err)
 	}
 	seen := &wire{}
+	down := &atomic.Bool{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		recorder := &teeWriter{ResponseWriter: w, wire: seen}
 		g.ServeHTTP(recorder, r)
 	}))
@@ -82,7 +89,7 @@ func newFixture(t *testing.T, timings Timings) *fixture {
 	if err := os.WriteFile(sample, []byte("program bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{t: t, gateway: g, server: server, logs: logs, wire: seen, digest: digest, sample: sample}
+	return &fixture{t: t, gateway: g, server: server, logs: logs, wire: seen, digest: digest, sample: sample, down: down}
 }
 
 type lockedWriter struct {

@@ -417,8 +417,8 @@
 - [x] 网关：`server/internal/executor` 的服务端（worker 加 `-runner-digest`，compose 传 `${REA_RUNNER_DIGEST:-}`，为空时拒绝所有 executor）：路由、令牌（短于 32 字节拒绝启动、常量时间比较）、`MaxBytesReader`、会话（hello 校验两个摘要与资源天花板、新 hello 作废旧会话、未知会话 409、60 秒无轮询作废）。测试覆盖每一种拒绝
 - [x] 网关：运行状态机：一次性样本令牌（重放、过期）、`seq` 幂等与跳号、2 秒心跳与 30 秒失联、`cancel` 之后再收 10 秒直到 `exit`、输出上限
 - [x] `RemoteSandbox`：只在有 executor 挂着 `next` 且 `free > 0` 时领任务并在同一回复交出；把批次接成 `io.Reader`；ctx 取消转成 `cancel`；失联返回 `ErrExecutorLost`。测试用进程内的假 executor 覆盖正常、熔断（取消后的 usage 仍入账）、失联，并核对平台密钥的字节不出现在任何发往 executor 的请求里
-- [ ] executor：`server executor` 子命令的主循环（hello、next、重新 hello、启动时只清带自己 `executor=` 标签的容器与样本目录）
-- [ ] executor：一次运行：取样本核对大小与 sha256、`-host-samples`、按意图还原配置起容器（容器名带 `run`）、批次里擦掉自己的密钥（跨批次边界）、15 秒交不出批次就杀容器删样本、本地 `-run-limit` / `-daily-limit` 熔断。测试覆盖密钥被切在两批之间的情况
+- [x] executor：`server executor` 子命令的主循环（hello、next、重新 hello、启动时只清带自己 `executor=` 标签的容器与样本目录）
+- [x] executor：一次运行：取样本核对大小与 sha256、`-host-samples`、按意图还原配置起容器（容器名带 `run`）、批次里擦掉自己的密钥（跨批次边界）、15 秒交不出批次就杀容器删样本、本地 `-run-limit` / `-daily-limit` 熔断。测试覆盖密钥被切在两批之间的情况
 - [ ] 编排与文档：`deploy/compose.executor.yaml`（网络名与网段参数化，能与开发 compose 并存）；`compose.yaml` 的 worker 加网关开关（默认关）；测试断言 compose 文件里所有发布端口都带地址前缀；`AGENTS.md` 目录结构与技术栈加上 executor；`docs/deploy.md` 加一节远程沙箱（只写做法，不在任何机器上执行）
 - [ ] 本机验收：开发 compose 里 worker `-concurrency 0 -remote-lanes 1`，executor 用 `deploy/compose.executor.yaml` 在同一台机器上作为另一个 compose 项目，经宿主地址连网关。注意同机验收时 executor 用的就是平台密钥。跑 `samples.lock` 里最小的 APK（一次模型调用，预计 ≤ $0.10，账本按 `docs/loop.md` 拷进拷出）：任务完成、发现入库、账本那一行带 `executor`、executor 的容器名与标签对；再跑一次，分析中途 `docker compose stop` 掉 executor 进程，确认 30 秒内任务判「the analysis sandbox failed」、Mac 侧的 runner 容器在 15 秒内被杀、主机本地通道的容器不受影响
 

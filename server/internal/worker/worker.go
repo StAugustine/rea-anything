@@ -25,7 +25,6 @@ import (
 )
 
 const (
-	keyVariable      = "ZENMUX_API_KEY"
 	maxFindings      = 200
 	diagnosticsShown = 2000
 	maxConcurrency   = 16
@@ -91,11 +90,7 @@ func (w *Worker) credentials(ctx context.Context, job store.Job) (credentials, e
 }
 
 func (w *Worker) environment(key string) []string {
-	env := []string{keyVariable + "=" + key}
-	if w.RunnerProxy != "" {
-		env = append(env, "HTTPS_PROXY="+w.RunnerProxy, "HTTP_PROXY="+w.RunnerProxy, "NODE_USE_ENV_PROXY=1")
-	}
-	return env
+	return sandbox.RunnerEnvironment(key, w.RunnerProxy)
 }
 
 func (w *Worker) limitsFor(p profile.Profile, sampleBytes int64) (dshrun.Limits, int64) {
