@@ -115,7 +115,7 @@ func newHarness(t *testing.T, box *fakeSandbox) *harness {
 		RunLimits:  dshrun.Limits{MaxSteps: 50, MaxTokens: 1 << 40, Timeout: 5 * time.Second},
 		Image:      "rea-runner", Network: "bridge", MemoryBytes: 1 << 30, CPUs: 1, PIDs: 64,
 		APIKey: testKey, Sealer: sealer, UserLedger: cost.OpenLedger(filepath.Join(root, "user-spend.jsonl")), UserLimits: cost.Limits{RunUSD: 0.5, TotalUSD: 1000},
-		Poll: 10 * time.Millisecond, Log: log.New(logs, "", 0), Now: time.Now,
+		Concurrency: 1, Poll: 10 * time.Millisecond, Log: log.New(logs, "", 0), Now: time.Now,
 	}
 	return &harness{worker: w, box: box, logs: logs, sample: sample}
 }
@@ -1105,6 +1105,73 @@ func TestOwnKeyLaneRunsBesidePlatformLane(t *testing.T) {
 	h.worker.UserLanes = -1
 	if err := h.worker.Run(context.Background()); err == nil {
 		t.Fatal("a negative own-key lane count was accepted")
+	}
+}
+
+func TestRemoteLanesRunOnlyPlatformJobsOnTheRemoteSandbox(t *testing.T) {
+	local := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+	remote := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+	h := newHarness(t, local)
+	h.worker.Concurrency = 0
+	h.worker.Remote = remote
+	h.worker.RemoteLanes = 1
+	h.enqueue(t, "plat")
+	sealed, err := h.worker.Sealer.Seal(ownKey, "own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.worker.Store.CreateJob(context.Background(), store.Job{ID: "own", UploadID: "u", Owner: "o", CreatedAt: time.Now()}, sealed); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan error, 1)
+	go func() { finished <- h.worker.Run(ctx) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		job, err := h.worker.Store.GetJob(context.Background(), "plat")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job.Status == store.StatusCompleted {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the platform job ended as %s", job.Status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if len(remote.specs) != 1 || len(local.specs) != 0 {
+		t.Fatalf("with no local platform lane the job must run remotely: %d remote, %d local", len(remote.specs), len(local.specs))
+	}
+	own, err := h.worker.Store.GetJob(context.Background(), "own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own.Status != store.StatusQueued {
+		t.Fatalf("a job run with the owner's key must never go to the remote lane: %s", own.Status)
+	}
+}
+
+func TestLaneCountsAreChecked(t *testing.T) {
+	cases := map[string]func(*Worker){
+		"no platform lane at all":               func(w *Worker) { w.Concurrency = 0 },
+		"remote lanes without a remote sandbox": func(w *Worker) { w.RemoteLanes = 1 },
+		"negative remote lanes":                 func(w *Worker) { w.Remote = &fakeSandbox{}; w.RemoteLanes = -1 },
+		"too many remote lanes":                 func(w *Worker) { w.Remote = &fakeSandbox{}; w.RemoteLanes = maxConcurrency + 1 },
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, &fakeSandbox{})
+			change(h.worker)
+			if err := h.worker.Run(context.Background()); err == nil {
+				t.Fatal("accepted")
+			}
+		})
 	}
 }
 

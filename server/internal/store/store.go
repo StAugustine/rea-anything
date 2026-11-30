@@ -391,6 +391,7 @@ type Lane string
 const (
 	LanePlatform Lane = "platform"
 	LaneUser     Lane = "user"
+	LaneRemote   Lane = "remote"
 )
 
 const ownerFreeForUserKey = `(key_source = '` + KeyUser + `' AND owner NOT IN (SELECT owner FROM jobs WHERE status = '` + StatusRunning + `' AND key_source = '` + KeyUser + `'))`
@@ -398,7 +399,8 @@ const ownerFreeForUserKey = `(key_source = '` + KeyUser + `' AND owner NOT IN (S
 var laneQueries = map[Lane]string{
 	LanePlatform: `SELECT id FROM jobs WHERE status = ? AND (key_source = '` + KeyPlatform + `' OR ` + ownerFreeForUserKey + `)
 		ORDER BY key_source <> '` + KeyPlatform + `', created_at, id LIMIT 1`,
-	LaneUser: `SELECT id FROM jobs WHERE status = ? AND ` + ownerFreeForUserKey + ` ORDER BY created_at, id LIMIT 1`,
+	LaneUser:   `SELECT id FROM jobs WHERE status = ? AND ` + ownerFreeForUserKey + ` ORDER BY created_at, id LIMIT 1`,
+	LaneRemote: `SELECT id FROM jobs WHERE status = ? AND key_source = '` + KeyPlatform + `' ORDER BY created_at, id LIMIT 1`,
 }
 
 func (s *Store) ClaimNextJobIn(ctx context.Context, lane Lane, now time.Time) (Job, error) {

@@ -40,6 +40,7 @@ type Sandbox interface {
 type Worker struct {
 	Store       *store.Store
 	Sandbox     Sandbox
+	Remote      Sandbox
 	Rates       func(context.Context) (cost.Rates, error)
 	Ledger      *cost.Ledger
 	CostLimits  cost.Limits
@@ -56,6 +57,7 @@ type Worker struct {
 	UserLedger  *cost.Ledger
 	Concurrency int
 	UserLanes   int
+	RemoteLanes int
 	UserLimits  cost.Limits
 	RunnerProxy string
 	HostUploads string
@@ -316,19 +318,29 @@ func (w *Worker) Run(ctx context.Context) error {
 		return errors.New("worker needs an API key, a runner image and a poll interval")
 	}
 	if w.Concurrency < 0 || w.Concurrency > maxConcurrency {
-		return fmt.Errorf("concurrency must be between 1 and %d, got %d", maxConcurrency, w.Concurrency)
+		return fmt.Errorf("concurrency must be between 0 and %d, got %d", maxConcurrency, w.Concurrency)
+	}
+	if w.RemoteLanes < 0 || w.RemoteLanes > maxConcurrency {
+		return fmt.Errorf("remote lanes must be between 0 and %d, got %d", maxConcurrency, w.RemoteLanes)
+	}
+	if w.RemoteLanes > 0 && w.Remote == nil {
+		return errors.New("remote lanes need a remote sandbox")
+	}
+	if w.Concurrency == 0 && w.RemoteLanes == 0 {
+		return errors.New("platform-key jobs need at least one local or remote lane")
 	}
 	if w.UserLanes < 0 || w.UserLanes > maxConcurrency {
 		return fmt.Errorf("own-key lanes must be between 0 and %d, got %d", maxConcurrency, w.UserLanes)
 	}
 	var running sync.WaitGroup
-	start := func(lane store.Lane, count int) {
+	start := func(lane store.Lane, count int, analyzer Sandbox) {
 		for range count {
-			running.Go(func() { w.drain(ctx, lane, w.Sandbox) })
+			running.Go(func() { w.drain(ctx, lane, analyzer) })
 		}
 	}
-	start(store.LanePlatform, max(w.Concurrency, 1))
-	start(store.LaneUser, w.UserLanes)
+	start(store.LanePlatform, w.Concurrency, w.Sandbox)
+	start(store.LaneUser, w.UserLanes, w.Sandbox)
+	start(store.LaneRemote, w.RemoteLanes, w.Remote)
 	running.Wait()
 	return nil
 }

@@ -105,6 +105,22 @@ func TestPlatformJobsDoNotCountAgainstOwnKeyCap(t *testing.T) {
 	}
 }
 
+func TestRemoteLaneTakesOnlyPlatformJobs(t *testing.T) {
+	s := open(t)
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedOwnedJob(t, s, "own", "alice", base, true)
+	seedOwnedJob(t, s, "plat", "bob", base.Add(time.Second), false)
+	if got := claimID(t, s, LaneRemote); got != "plat" {
+		t.Fatalf("got %q", got)
+	}
+	if got := claimID(t, s, LaneRemote); got != "" {
+		t.Fatalf("the remote lane took a job run with the owner's key: %q", got)
+	}
+	if got := claimID(t, s, LaneUser); got != "own" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestUnknownLaneIsRejected(t *testing.T) {
 	s := open(t)
 	if _, err := s.ClaimNextJobIn(context.Background(), Lane("any"), base); err == nil || errors.Is(err, ErrNotFound) {
@@ -125,10 +141,7 @@ func TestLanesClaimExclusively(t *testing.T) {
 	seen := map[string]int{}
 	var wg sync.WaitGroup
 	for i := range 16 {
-		lane := LanePlatform
-		if i%2 == 0 {
-			lane = LaneUser
-		}
+		lane := []Lane{LanePlatform, LaneUser, LaneRemote}[i%3]
 		wg.Go(func() {
 			for {
 				job, err := s.ClaimNextJobIn(ctx, lane, base)
