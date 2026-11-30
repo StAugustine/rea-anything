@@ -1,0 +1,9 @@
+{
+	admin off
+}
+
+{$REA_SITE_HOST} {
+	reverse_proxy edge:8080 {
+		flush_interval -1
+	}
+}

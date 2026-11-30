@@ -3,7 +3,7 @@
 ## 当前
 - 里程碑：M0–M25 验收通过。M26–M29 解包做完并接成可上传的类型，都没有端到端真实分析通过的记录；M30（AAB）没有接入；M31 两项评估后没有做；M32 三项做完两项。2026-11-29 用户答复了待确认 12–14，预算提到 $3.00，ZenMux 已恢复，Docker 虚拟机内存调到约 19.5GB；M26–M29、M32、M33、M34 已验收
 - 当前里程碑：M36 上线 contabo 内测
-- 累计模型花费：$1.9464 / $5.00（2026-11-30 提到 $5.00）
+- 累计模型花费：$1.9965 / $5.00（2026-11-30 提到 $5.00）
 
 ## 待确认
 第 1 项会让循环提前停；其余不阻塞，已按"推荐"先做，回复后再改。
@@ -1534,4 +1534,11 @@
   - 第一次 `tools/e2e.sh`（runsc）失败：`the model service could not be reached`，$0。原因是 gVisor 的网络栈到不了 Docker 内置 DNS（容器里 `/etc/resolv.conf` 指向 127.0.0.11，runc 下由宿主 iptables 转走，runsc 下是沙箱自己的回环），`egress-proxy` 解析失败（`EAI_AGAIN`）。e2e 的出网探针固定用 runc，所以「出网白名单」那一步照样通过，没有提前暴露
   - 修复：`rea-sandbox` 固定网段 `REA_SANDBOX_SUBNET`（默认 172.30.251.0/24），egress-proxy 在其中固定地址 `REA_EGRESS_ADDRESS`（默认 172.30.251.10），worker 的 `-runner-proxy` 按地址给；模型域名由代理解析，沙箱里不需要 DNS。探针改用 `REA_RUNNER_RUNTIME`。手工核对 runsc 下：经代理 `zenmux.ai` 200，`example.com` 被拒，直连 `ENETUNREACH`
   - 第二次 `tools/e2e.sh`（runsc）通过：19 条发现、22 步、$0.0214，脚本全程 272 秒；发布、缓存头、下架跟随样本、删除、撤销下架都过。远程账本 23 行已并入 `.loop/spend.jsonl`（这次没有先把本地账本拷过去，之后按 `docs/loop.md` 的新规矩做）
+- 2026-11-30 M36：`tools/e2e-byok.sh --parallel`（runsc）通过：平台任务 13 条发现 $0.0152，自带密钥任务 12 条、27 步 $0.0349，两条通道同时在跑，账本各记各的，密钥与假值都没出现在结果、事件流、日志、数据库和账本里；全程 259 秒。两本账已并入 `.loop/spend.jsonl`
+  - 机器上要 Go 1.27（`tools/derive`）：Ubuntu 自带的 1.22 带 `GOTOOLCHAIN=auto` 也取不到 `go1.27`（go.mod 写的是 `go 1.27`，没有这个发布名），改装官方包 1.27.4 并核对 sha256；另装了 `sqlite3`
+  - 旧目录 `samples/fdroid-level/` 在新机器上不存在（`fetch-samples.sh` 没有这一种），从 `samples/apk/` 拷了同一个文件
+- 2026-11-30 M36：生产编排。`deploy/compose.prod.yaml` 叠在 `compose.yaml` 上：Caddy 2.11.9（按摘要固定）在 edge 前面自动申请证书，开 80/443（含 443/udp），edge 不再发布到宿主；构建出的镜像按 commit 打 tag（`rea-server:<commit>` 等，runner 为 `rea-runner:<commit>`）。非机密设置在 `deploy/prod.env`，机密在机器上的 `/etc/rea/secrets.env`（root 0600，生产用自己的封存密钥），备份密钥在 `/etc/rea/backup.env`
+  - api 的可信代理加了第二个地址 `REA_FRONT_PROXY_ADDRESS`（Caddy，172.30.250.20）：edge 会把 Caddy 的地址追加到 `X-Forwarded-For`，不信它的话所有人都会被算成 Caddy 这一个地址。本地不设时为空，等于原样
+  - `tools/deploy.sh [commit]`：`git archive` 到 `/srv/rea/releases/<commit>`，构建、`up --wait`，`/srv/rea/current` 指过去；失败时把 `current` 指回上一个版本（容器不自动回滚，再跑一次上一个 commit 即可）。顺带装上 `rea-compose`（生产的 compose 入口）、`rea-backup` 与每小时的 systemd timer（保留 48 份，账本一起拷）
+  - 生产项目名 `rea-prod`，与 `~/rea-anything` 里的验收脚本（项目名 `rea-anything`）共用 `rea-sandbox` 网络与网段，两者不能同时运行；上线后在这台机器上跑 e2e 要先 `rea-compose down`
 

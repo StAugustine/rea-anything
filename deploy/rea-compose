@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd /srv/rea/current
+exec docker compose -p rea-prod \
+  --env-file deploy/prod.env --env-file deploy/release.env --env-file /etc/rea/secrets.env \
+  -f compose.yaml -f deploy/compose.prod.yaml "$@"
