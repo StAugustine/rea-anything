@@ -10,15 +10,12 @@ const engines = [
   { label: "JADX", href: "https://github.com/skylot/jadx" },
 ] as const;
 
-function issuesOf(repository: URL | undefined): string | undefined {
-  return repository ? `${repository.toString().replace(/\/+$/, "")}/issues/new/choose` : undefined;
-}
+const reportMailto = `mailto:hello@wqu.guru?subject=${encodeURIComponent("举报内容")}`;
 
 export async function SiteFooter() {
   const { uploadTtlSeconds } = await loadFormats();
   const retention = retentionText(uploadTtlSeconds);
   const repository = repositoryOf(process.env.REPORT_URL);
-  const issues = issuesOf(repository);
   return (
     <footer className={styles.footer}>
       <div className={styles.inner}>
@@ -86,13 +83,7 @@ export async function SiteFooter() {
             <span className={styles.groupTitle}>规则</span>
             <Link href="/terms">使用条款</Link>
             <Link href="/formats">支持的格式</Link>
-            {issues ? (
-              <a href={issues} target="_blank" rel="noopener noreferrer">
-                举报与下架（GitHub）
-              </a>
-            ) : (
-              <Link href="/terms#report">举报与下架</Link>
-            )}
+            <a href={reportMailto}>举报与下架</a>
           </nav>
           <nav aria-label="引擎" className={styles.group}>
             <span className={styles.groupTitle}>引擎</span>
@@ -110,18 +101,11 @@ export async function SiteFooter() {
           </nav>
         </div>
 
-
         <div className={styles.legal}>
-          <span>© {new Date().getUTCFullYear()} · 联系 <a href="mailto:hello@wqu.guru">hello@wqu.guru</a></span>
+          <span>© {new Date().getUTCFullYear()} rea anything</span>
           <span className={styles.legalLinks}>
             <Link href="/terms">使用条款</Link>
-            {issues ? (
-              <a href={issues} target="_blank" rel="noopener noreferrer">
-                举报内容
-              </a>
-            ) : (
-              <Link href="/terms#report">举报内容</Link>
-            )}
+            <a href={reportMailto}>举报内容</a>
           </span>
         </div>
       </div>
