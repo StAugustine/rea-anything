@@ -442,7 +442,7 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		Expected: view.Expected, Ahead: view.Ahead,
 		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,
 		ID: job.ID, Status: job.Status, Visibility: job.Visibility, Evidence: job.Evidence, QueuePosition: position, WaitSeconds: view.Wait, OwnKeyWait: view.OwnKey,
-		Error: job.Error, Report: job.Report, Steps: job.Steps, SpentUSD: job.SpentUSD,
+		Error: job.Error, Report: shownReport(job, mine), Steps: job.Steps, SpentUSD: job.SpentUSD,
 		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: shownFindings(job, mine, findings), Endpoints: EndpointsOf(findings),
 		Redactions: job.Redactions, Overview: json.RawMessage(job.Overview),
 	})

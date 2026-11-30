@@ -65,6 +65,9 @@ func TestPublishingWithSourcesOnlyHidesEvidenceTextFromEveryoneButTheOwner(t *te
 	if got := public.Findings[0]; got.Label != "tracking endpoint" || got.Summary != "posts events" || got.Evidence[0].Source != "a.b.Tracker#send" || got.Evidence[0].Origin == nil {
 		t.Fatalf("anonymous view lost what stays public: %+v", got)
 	}
+	if public.Report != "" || published.Report != "r" {
+		t.Fatalf("the raw report can quote code too, so only the owner keeps it: public %q, owner %q", public.Report, published.Report)
+	}
 	if len(public.Endpoints) != 1 || public.Endpoints[0].Host != "api.example.org" {
 		t.Fatalf("endpoints are still read from the full text: %+v", public.Endpoints)
 	}
@@ -95,7 +98,7 @@ func TestPublishingWithSourcesOnlyHidesEvidenceTextFromEveryoneButTheOwner(t *te
 	if resp, _ := f.postJSON(t, path, created.OwnerToken, `{"visibility":"public","evidence":"full"}`); resp.StatusCode != http.StatusOK {
 		t.Fatalf("publish in full: %d", resp.StatusCode)
 	}
-	if public, _ := jobAs(t, f, created.JobID, ""); public.Findings[0].Evidence[0].Detail != quotedCode || public.Evidence != store.EvidenceFull {
+	if public, _ := jobAs(t, f, created.JobID, ""); public.Findings[0].Evidence[0].Detail != quotedCode || public.Evidence != store.EvidenceFull || public.Report != "r" {
 		t.Fatalf("full publication must show the evidence text: %+v", public)
 	}
 }

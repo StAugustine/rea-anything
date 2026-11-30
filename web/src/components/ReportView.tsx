@@ -7,7 +7,7 @@ import { exportFilename, toExport, toMarkdown } from "@/lib/export";
 import { countTrios } from "@/lib/clusters";
 import { formatBytes, initialOf, limitedResultTitle, platformOf, reportLimitations, stoppedReason } from "@/lib/format";
 import { spendText } from "@/lib/progress";
-import { evidenceChoice, evidenceWithheld, sourcesOnlyHint, sourcesOnlyLabel, withheldNote } from "@/lib/publication";
+import { evidenceChoice, evidenceWithheld, reportWithheldNote, sourcesOnlyHint, sourcesOnlyLabel, withheldNote } from "@/lib/publication";
 import { isoDay, reportGaps, reportSections, saysStaticOnly } from "@/lib/report-gaps";
 import { buildLenses, lensCount, mutedInLens, type LensId } from "@/lib/lenses";
 import type { Job, Visibility } from "@/lib/types";
@@ -373,6 +373,8 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             </summary>
             <pre className={styles.reportText}>{job.report}</pre>
           </details>
+        ) : evidenceWithheld(job) ? (
+          <p className={styles.expertFacts}>{reportWithheldNote}</p>
         ) : null}
       </section>
 

@@ -26,3 +26,10 @@ func shownFindings(job store.Job, mine bool, findings []store.Finding) []store.F
 	}
 	return shown
 }
+
+func shownReport(job store.Job, mine bool) string {
+	if mine || job.Evidence == store.EvidenceFull {
+		return job.Report
+	}
+	return ""
+}
