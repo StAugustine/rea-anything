@@ -25,7 +25,7 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 
 ## 信任方向
 
-- executor 只**主动往外连**主机（经 SSH 隧道），自己不监听任何端口。主机不能控制 executor 机器上的 Docker（不用 `-docker-host tcp://` 指过去）。
+- executor 只**主动往外连**主机（经 Tailscale），自己不监听任何端口。主机不能控制 executor 机器上的 Docker（不用 `-docker-host tcp://` 指过去）。
 - 主机只递 `RunRequest`，不递 `sandbox.Spec`。镜像、挂载、网络、runtime、环境变量都由 executor 本地配置决定。
 - **密钥**：executor 用它自己的那把（本地配置，只放在这台机器上，必须在 ZenMux 侧设额度），只注入分析容器。主机**从不**经这条通道发送密钥：`RemoteSandbox` 不读 `Spec.Env`，测试核对平台密钥的字节不出现在发往 executor 的任何请求里。
 - **executor 在发出之前擦掉自己的密钥**：每一批 stdout 与结束时的 `diagnostics` 都对密钥字面值做替换（跨批次边界也要擦，保留尾部重叠）。主机的脱敏器不认识这把密钥，只能靠这一步；测试钉住。
@@ -81,13 +81,12 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 - `server executor` 子命令；`deploy/compose.executor.yaml` 编排 executor、socket-proxy（开放 `CONTAINERS`、`POST`、`IMAGES` 只读）、egress-proxy，加固与主机相同。沙箱网络的名字与网段参数化，同一台机器上和开发 compose 并存时不冲突。
 - 样本以宿主路径 bind 进 runner 容器，所以要 `-host-samples`（对应 worker 的 `-host-uploads`），文件让 uid 10001 可读。
 - runner 镜像在 Mac 上本地构建（arm64），标签 `rea.runner-digest` 由 `tools/runner-digest.sh` 按同一个提交算出，与 contabo 上的一致才能注册。
-- 开机常驻：autossh 与 executor 的 compose 各一个 launchd 用户代理（`~/Library/LaunchAgents/`），登录后自动起来。Mac 睡眠或关机时 executor 离线，远程通道自动关闭，任务照常由 contabo 本地通道跑。
-- 主机侧：worker 网关只发布在 `127.0.0.1:端口` 上（`127.0.0.1:端口:端口`）。Docker 发布的端口不经过 ufw，所以绝不能写成 `端口:端口`。contabo 不多开任何端口。
+- 开机常驻：executor 的 compose 用 `restart: unless-stopped`，随 Docker Desktop 起来。Mac 睡眠或关机时 executor 离线，远程通道自动关闭，任务照常由 contabo 本地通道跑。
+- 主机侧：worker 网关只发布在 contabo 的 Tailscale 地址上（`100.97.183.100:端口:端口`）。Docker 发布的端口不经过 ufw，所以绝不能写成 `端口:端口`；测试断言 compose 文件里所有发布端口都带地址前缀。contabo 不对公网多开任何端口。
 
-### 连接方式：SSH 隧道（2026-11-30 用户决定，不装 Tailscale）
+### 连接方式：Tailscale（2026-11-30 用户决定并已配好）
 
-- executor 机器用 autossh 常驻一条本地转发：`autossh -M 0 -N -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -o ExitOnForwardFailure=yes -L 127.0.0.1:端口:127.0.0.1:端口 ubuntu@contabo`，executor 连本机的这个端口。
-- 用一把**只能做这一条转发**的专用密钥：在 contabo 的 `~ubuntu/.ssh/authorized_keys` 里写成 `restrict,port-forwarding,permitopen="127.0.0.1:端口",command="/usr/sbin/nologin" ssh-ed25519 …`。它开不了 shell、不能转发到别的地址、不能反向转发、不能分配终端。不改 sshd 配置、不加用户（`AllowUsers ubuntu` 不变）。
-- 隧道之上仍然用 Bearer 令牌：隧道只解决「怎么到达」，不代替认证。
-- executor 机器的出网规则只放行 contabo 的 22 端口与模型 API（经本机 egress-proxy），其余内网与公网一律拒绝。
-- 隧道断开时 executor 的批次交不出去，15 秒后自己停容器；autossh 重连后 executor 重新 `hello`。
+- contabo（`100.97.183.100`）与这台 Mac（`100.103.94.104`）在同一个 tailnet 里直连；已核对 Mac 上 Docker Desktop 的容器能直接连到 contabo 的 Tailscale 地址，executor 不需要 SSH 隧道。
+- 网关上的 HTTP 在 WireGuard 里传输；之上仍然用 Bearer 令牌：Tailscale 只解决「谁能到达」，不代替认证。
+- 发布在 Tailscale 地址上的端口要求 docker 起容器时 `tailscale0` 已经有这个地址；开机时 Tailscale 晚于 Docker 起来的话，worker 的端口绑定会失败，靠 `restart: unless-stopped` 重试，部署时核对一次重启后的情况。
+- 隧道或 tailnet 断开时 executor 的批次交不出去，15 秒后自己停容器；恢复后 executor 重新 `hello`。

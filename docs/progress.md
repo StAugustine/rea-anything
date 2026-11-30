@@ -78,7 +78,7 @@
    - B：仓库保持私有，另开一个公开的仓库只放举报用的 issue 模板，`REA_REPORT_URL` 指向它。
    - C：改成邮件举报（需要待确认 17 的联系邮箱，并改页面）。
 
-19. ~~**远程沙箱上线到真机**~~ **已答复（2026-11-30）：上线，由循环负责部署、联调与验收。** executor 就是这台 Mac；连接用 SSH 隧道（autossh + 只能做这一条转发的专用密钥），不装 Tailscale；沙箱用 Docker Desktop + runc（不装 colima / runsc）；暂不配 pf。样本会被传到这台 Mac 上分析、用完即删——用户要求上线即视为接受，AGENTS.md 的相应两条已改。
+19. ~~**远程沙箱上线到真机**~~ **已答复（2026-11-30）：上线，由循环负责部署、联调与验收。** executor 就是这台 Mac；连接用 Tailscale（用户先选了 SSH 隧道，随后改为 Tailscale 并已配好，`ssh contabo` 走 tailnet）；沙箱用 Docker Desktop + runc（不装 colima / runsc）；暂不配 pf。样本会被传到这台 Mac 上分析、用完即删——用户要求上线即视为接受，AGENTS.md 的相应两条已改。
 20. ~~**本机磁盘快满了**~~ **已解决（2026-11-30）：用户清理后剩 45GB。**（2026-11-30，M37，阻塞 M37 的本机验收，不阻塞写代码）。`/System/Volumes/Data` 只剩 1.5GB（已用 100%），本机也没有 `rea-runner` 镜像。按 `docs/loop.md`，低于 15GB 不构建镜像、也不自行清理 Docker 缓存（里面有别的项目的数据）。M37 先把不需要镜像的代码与测试做完，到本机验收那一步若仍不够就停下。
    - 需要你：腾出至少 15GB（runner 镜像约 2.6GB，构建中间层更多）。看占用可以用 `docker system df` 与 `du -sh ~/Library/Containers/com.docker.docker` 或 colima / OrbStack 的数据目录
 
