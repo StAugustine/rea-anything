@@ -380,7 +380,7 @@
 
 验收：`tools/check.sh`、`tools/shots.sh` 通过；一次真实分析的 `endpoints` 列出样本里的服务地址。
 
-## M36 上线 contabo 内测（2026-11-30 用户要求：「新建一个 loop，把整个跑通，域名已经配置好了 rea.wqu.guru」）
+## M36 上线 contabo 内测 ✅ 已完成（2026-11-30 用户要求：「新建一个 loop，把整个跑通，域名已经配置好了 rea.wqu.guru」）
 - 决定（2026-11-30 用户）：入口用 Caddy 直连（不接 Cloudflare，`rea.wqu.guru` 灰云直接解析到 `77.216.153.16`），公开广场开放；开发预算提到 $5.00，生产关掉累计上限、每日 $2.00
 - 机器：Contabo Cloud VPS 8 Core（8 vCPU / 24GB / 300GB SSD，x86_64，Ubuntu 24.04，德国），ssh 别名 `contabo`（用户 `ubuntu`，免密 sudo）。代码在 `~/rea-anything`，密钥在 `~/.config/rea/env`（0600），数据目录属主 65532
 - [x] 机器加固：SSH 只认密钥、禁 root、`AllowUsers ubuntu`；ufw 默认拒绝入站；fail2ban；自动安全更新（不自动重启）
@@ -396,7 +396,7 @@
 - [x] 清理：每次发布都留下一套按 commit 打 tag 的镜像（runner 3.2GB，层大多共用）。发布时只保留与 `/srv/rea/releases` 里那 5 个版本对应的镜像，其余 `docker image rm`，再清掉悬空的镜像与构建缓存里超过 7 天的部分；不动别的项目的镜像（这台机器只跑本项目，但仍按名字前缀删）
 - [x] runsc 下原生程序（ELF）失败（原因已查清并修复，部署后 jq 验收通过）：`jq-linux-amd64` 在 `open_binary` 后约 10 分钟被 SIGKILL（137），没有 OOM 记录；单独用 runc 跑同一份 Ghidra 分析 867 秒、峰值 1.36GB 正常结束。查清是谁杀的、修掉，再用 `tools/e2e-live.sh samples/elf/jq-linux-amd64` 验收
 - [x] 公开时可以只保留证据出处（2026-11-30 用户同意；已上线，完整的 rea 输出一并收起）：发布时选「只保留出处，不公开证据原文」，匿名视图去掉每条证据的 `detail`，属主照常看全文；默认仍是全文
-- [ ] 第一批公开数据（2026-11-30 用户同意；六个都已私有分析完成并逐份过目，等页面上线再公开）：六个开源 APK（NewPipe、KeePassDX、Termux、LocalSend、Bitwarden、Element X）按官方 GitHub release 链接私有分析；逐份过一遍脱敏与内容后，等「待确认」18 解决、条款等页面上线再公开。第二批（Syncthing、ripgrep、KeePassXC、Joplin 或 Mullvad）等 ELF 修好。闭源应用（如微信）不由循环上传，用户自行私有分析
+- [x] 第一批公开数据（2026-11-30 用户同意；九个都已公开）：六个开源 APK（NewPipe、KeePassDX、Termux、LocalSend、Bitwarden、Element X）按官方 GitHub release 链接私有分析；逐份过一遍脱敏与内容后，等「待确认」18 解决、条款等页面上线再公开。第二批（Syncthing、ripgrep、KeePassXC、Joplin 或 Mullvad）等 ELF 修好。闭源应用（如微信）不由循环上传，用户自行私有分析
 - [x] 排队状态对所有人可见（2026-11-30 用户要求：「排队状态，是不是所有用户都能看到，如果不能的话需要实现一下并验证」）：`GET /api/queue` 原来只给排队总数；加上正在跑的个数、两条通道各自「现在上传要等多久」，只给汇总，不给任何单个任务的类型、大小、属主；首页上传区每 30 秒刷新一次
 - [x] 出网清单的误报（2026-11-30 第一批真实 APK 里看到；包名这半已修，`ios.live` 那种文字片段没改，见 `docs/progress.md`）：Element X 的清单里有 `im.vector.app`（`<queries>` 里声明的旧版包名，`.app` 恰好是顶级域）与 `ios.live`（模型文字里的片段）。`server/internal/endpoint` 要认出包名语境（`package android:name=`、`<queries>`、「包名」、与 manifest 里的 `package` 相同的名字）与后面紧跟文字的点分词，不当作域名；用这份真实输出加测试
 - [x] 公开广场开放前补齐（2026-11-30 用户：运营主体「先不做这么复杂」）：条款、隐私政策、举报流程页面（草案在 `docs/legal/`）；运营主体与联系邮箱见「待确认」，没有答复之前公开广场保持关闭、站点不允许收录
