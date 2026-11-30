@@ -628,6 +628,101 @@
   background: var(--panel-3);
 }
 
+.dropBusy {
+  border-style: solid;
+  border-color: var(--accent-line);
+  background: var(--accent-wash);
+}
+
+.dropIcon {
+  flex: none;
+}
+
+.dropBusy .dropIcon {
+  color: var(--accent);
+  animation: dropLift 1.2s ease-in-out infinite;
+}
+
+@keyframes dropLift {
+  0%,
+  100% {
+    transform: translateY(2px);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.uploadBar {
+  position: relative;
+  width: min(100%, 420px);
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-4);
+  overflow: hidden;
+}
+
+.uploadFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+
+.uploadFill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: uploadSheen 1.4s linear infinite;
+}
+
+.uploadBarWaiting .uploadFill {
+  width: 35%;
+  transition: none;
+  animation: uploadSweep 1.3s ease-in-out infinite;
+}
+
+@keyframes uploadSheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes uploadSweep {
+  from {
+    left: -35%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropBusy .dropIcon,
+  .uploadFill::after,
+  .uploadBarWaiting .uploadFill {
+    animation: none;
+  }
+
+  .uploadFill {
+    transition: none;
+  }
+
+  .uploadBarWaiting .uploadFill {
+    left: 0;
+    width: 100%;
+    opacity: 0.4;
+  }
+}
+
 .dropText {
   display: flex;
   flex-direction: column;
@@ -641,6 +736,7 @@
 }
 
 .dropHint {
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
   line-height: 1.6;
   color: var(--text-note);

@@ -82,6 +82,44 @@ function keyHeaders(modelKey: string): Record<string, string> {
   return modelKey === "" ? {} : { "X-Model-Key": modelKey };
 }
 
+interface Outgoing {
+  method: string;
+  headers: Record<string, string>;
+  body: Blob | FormData;
+}
+
+type ByteListener = (sentBytes: number) => void;
+
+function xhrResponse(xhr: XMLHttpRequest): Response {
+  const headers = new Headers();
+  const retry = xhr.getResponseHeader("Retry-After");
+  if (retry) headers.set("Retry-After", retry);
+  const empty = xhr.status === 204 || xhr.status === 205 || xhr.status === 304;
+  return new Response(empty ? null : xhr.responseText, { status: xhr.status, headers });
+}
+
+function sendWithXhr(url: string, outgoing: Outgoing, onBytes: ByteListener): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(outgoing.method, url);
+    for (const [name, value] of Object.entries(outgoing.headers)) xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = (event) => onBytes(event.loaded);
+    xhr.onload = () => {
+      if (xhr.status < 200 || xhr.status > 599) reject(new TypeError("upload failed"));
+      else resolve(xhrResponse(xhr));
+    };
+    xhr.onerror = () => reject(new TypeError("network error"));
+    xhr.onabort = () => reject(new TypeError("upload aborted"));
+    xhr.ontimeout = () => reject(new TypeError("upload timed out"));
+    xhr.send(outgoing.body);
+  });
+}
+
+function send(url: string, outgoing: Outgoing, onBytes?: ByteListener): Promise<Response> {
+  if (onBytes && typeof XMLHttpRequest !== "undefined") return sendWithXhr(url, outgoing, onBytes);
+  return fetch(url, outgoing);
+}
+
 function resumeKey(file: File): string {
   return `${resumePrefix}${file.name}:${file.size}:${file.lastModified}`;
 }
@@ -126,13 +164,19 @@ async function openSession(file: File, modelKey: string, store: ResumeStore | un
   return created;
 }
 
-async function sendPart(session: Session, file: File): Promise<number> {
-  const end = Math.min(session.received + session.part_bytes, file.size);
-  const response = await fetch(`/api/uploads/sessions/${encodeURIComponent(session.upload_id)}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/octet-stream", "Upload-Offset": String(session.received) },
-    body: file.slice(session.received, end),
-  });
+async function sendPart(session: Session, file: File, onProgress: ProgressListener | undefined): Promise<number> {
+  const start = session.received;
+  const end = Math.min(start + session.part_bytes, file.size);
+  const onBytes = onProgress ? (sent: number) => onProgress(start + Math.min(sent, end - start), file.size) : undefined;
+  const response = await send(
+    `/api/uploads/sessions/${encodeURIComponent(session.upload_id)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream", "Upload-Offset": String(start) },
+      body: file.slice(start, end),
+    },
+    onBytes,
+  );
   if (response.ok || response.status === 409) {
     const body: unknown = await response.json();
     if (validSession(body, file.size)) return body.received;
@@ -151,7 +195,7 @@ async function uploadInParts(file: File, modelKey: string, onProgress: ProgressL
   let failures = 0;
   while (session.received < file.size) {
     try {
-      session.received = await sendPart(session, file);
+      session.received = await sendPart(session, file, onProgress);
       failures = 0;
     } catch (error) {
       failures += 1;
@@ -184,7 +228,10 @@ export async function submitFile(file: File, modelKey: string, options: SubmitOp
   if (file.size > singleRequestBytes) return uploadInParts(file, modelKey, options.onProgress, store, rerun);
   const form = new FormData();
   form.append("file", file);
-  return submitted(await parse<Created>(await fetch(rerun ? "/api/uploads?rerun=1" : "/api/uploads", { method: "POST", body: form, headers: keyHeaders(modelKey) })));
+  const onProgress = options.onProgress;
+  onProgress?.(0, file.size);
+  const onBytes = onProgress ? (sent: number) => onProgress(Math.min(sent, file.size), file.size) : undefined;
+  return submitted(await parse<Created>(await send(rerun ? "/api/uploads?rerun=1" : "/api/uploads", { method: "POST", body: form, headers: keyHeaders(modelKey) }, onBytes)));
 }
 
 export async function uploadFile(file: File, modelKey: string, onProgress?: ProgressListener, store: ResumeStore | undefined = browserStore()): Promise<string> {
