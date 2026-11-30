@@ -57,7 +57,7 @@ export async function SiteFooter() {
             </svg>
             <span className={styles.factText}>
               <span className={styles.factTitle}>入库前脱敏</span>
-              <span className={styles.factBody}>密钥、令牌、内网地址、邮箱和手机号按规则在服务端隐去。</span>
+              <span className={styles.factBody}>密钥、令牌、邮箱和手机号按规则在服务端隐去。</span>
             </span>
           </li>
         </ul>

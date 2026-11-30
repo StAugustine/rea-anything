@@ -79,10 +79,6 @@ var rules = []rule{
 	},
 	whole("phone", `(?:\+86[- ]?|\b86[- ]?|\b)1[3-9]\d[- ]?\d{4}[- ]?\d{4}\b`),
 	whole("email", `\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b`),
-	whole("private-address", `\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|169\.254|127\.\d{1,3})\.\d{1,3}\.\d{1,3}(?::\d{1,5})?\b`),
-	whole("private-address", `(?i)\bf[cd][0-9a-f]{2}(?::[0-9a-f]{0,4}){2,7}\b`),
-	whole("private-address", `(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|corp|lan|intranet|localdomain)\b(?::\d{1,5})?`),
-	whole("private-address", `(?i)\blocalhost(?::\d{1,5})?\b`),
 }
 
 type Redactor struct {

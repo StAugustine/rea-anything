@@ -30,14 +30,6 @@ func TestSecretsAreRemoved(t *testing.T) {
 		"api key json":      {`{"api_key": "9f8e7d6c5b4a39281706"}`, "9f8e7d6c5b4a39281706", "secret-value"},
 		"client secret":     {"client_secret=zzTopSecretValue99&grant", "zzTopSecretValue99", "secret-value"},
 		"email":             {"contact jane.doe+dev@example.co.uk for access", "jane.doe+dev@example.co.uk", "email"},
-		"rfc1918 ten":       {"connects to 10.20.30.40:8443 on start", "10.20.30.40", "private-address"},
-		"rfc1918 172":       {"gateway 172.16.5.9", "172.16.5.9", "private-address"},
-		"rfc1918 192":       {"http://192.168.1.10/admin", "192.168.1.10", "private-address"},
-		"loopback":          {"debug server at 127.0.0.1:5000", "127.0.0.1", "private-address"},
-		"link local":        {"metadata 169.254.169.254", "169.254.169.254", "private-address"},
-		"ipv6 ula":          {"peer fd12:3456:789a::1 reachable", "fd12:3456:789a::1", "private-address"},
-		"internal host":     {"calls https://billing.prod.internal:8080/pay", "billing.prod.internal", "private-address"},
-		"localhost":         {"dev endpoint http://localhost:3000/api", "localhost:3000", "private-address"},
 	}
 	redactor := New()
 	for name, tc := range cases {
@@ -65,6 +57,10 @@ func TestOrdinaryAnalysisTextIsUnchanged(t *testing.T) {
 		"The app stores a password hash; the secret is never logged.",
 		"Fields: password, username and token, refreshInterval are read from the form",
 		"Version 10.2.3 of the library, build 192.168 (not an address)",
+		"connects to 10.20.30.40:8443 on start; gateway 172.16.5.9",
+		"http://192.168.1.10/admin and debug server at 127.0.0.1:5000",
+		"metadata 169.254.169.254; peer fd12:3456:789a::1 reachable",
+		"calls https://billing.prod.internal:8080/pay; dev endpoint http://localhost:3000/api",
 	}
 	redactor := New()
 	for _, input := range inputs {
@@ -76,7 +72,7 @@ func TestOrdinaryAnalysisTextIsUnchanged(t *testing.T) {
 
 func TestSurroundingTextIsKept(t *testing.T) {
 	got, count := New().Text(`config.put("apiKey", "9f8e7d6c5b4a39281706"); server = "10.0.0.5"; done`)
-	if count != 2 || !strings.HasPrefix(got, `config.put("apiKey", "`) || !strings.HasSuffix(got, `; done`) {
+	if count != 1 || !strings.HasPrefix(got, `config.put("apiKey", "`) || !strings.HasSuffix(got, `"); server = "10.0.0.5"; done`) {
 		t.Fatalf("%q count %d", got, count)
 	}
 }

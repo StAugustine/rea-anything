@@ -82,7 +82,7 @@ export default async function Home() {
           </div>
           <div className={styles.stat}>
             <dt>入库前</dt>
-            <dd>按规则隐去密钥、内网地址、邮箱和手机号</dd>
+            <dd>按规则隐去密钥、令牌、邮箱和手机号</dd>
           </div>
         </dl>
       </section>
@@ -123,12 +123,12 @@ export default async function Home() {
                 api_key = &quot;<span className={styles.featureMask}>[redacted:secret-value]</span>&quot;
               </span>
               <span>
-                host = &quot;<span className={styles.featureMask}>[redacted:private-address]</span>&quot;
+                auth = &quot;Bearer <span className={styles.featureMask}>[redacted:bearer-token]</span>&quot;
               </span>
               <span className={styles.featureDim}>sha256 fbe2fa19… 保留</span>
             </div>
             <h3 className={styles.featureTitle}>入库前脱敏</h3>
-            <p className={styles.featureText}>密钥、令牌、证书、内网地址、邮箱和手机号按规则在服务端隐去，不靠前端遮挡。规则认不出的不在其中。</p>
+            <p className={styles.featureText}>密钥、令牌、证书、邮箱和手机号按规则在服务端隐去，不靠前端遮挡；程序连向的地址照原样保留。规则认不出的不在其中。</p>
           </div>
           <div className={styles.feature}>
             <div className={`${styles.featureArt} ${styles.featureChips}`} aria-hidden="true">
