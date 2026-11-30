@@ -4,11 +4,19 @@ set -eu
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 
+parallel=0
+case "${1:-}" in
+  "") ;;
+  --parallel) parallel=1 ;;
+  *) printf 'usage: tools/e2e-byok.sh [--parallel]\n' >&2; exit 2 ;;
+esac
+
 [ -n "${ZENMUX_API_KEY:-}" ] || { printf 'ZENMUX_API_KEY is not set\n' >&2; exit 2; }
 
 export REA_DATA_DIR="${REA_DATA_DIR:-$root/data}"
 export REA_WEB_PORT="${REA_WEB_PORT:-3000}"
 export REA_IP_HOURLY="${REA_IP_HOURLY:-500}"
+export REA_BYOK_CONCURRENCY="${REA_BYOK_CONCURRENCY:-1}"
 export REA_KEY_SEAL_SECRET="${REA_KEY_SEAL_SECRET:-$(openssl rand -hex 32)}"
 job_timeout="${REA_E2E_TIMEOUT_SECONDS:-900}"
 base="http://localhost:$REA_WEB_PORT"
@@ -57,6 +65,18 @@ for _ in $(seq 1 60); do
 done
 [ "$ready" = "1" ] || fail "stack did not become ready"
 
+platform_job=""
+if [ "$parallel" = "1" ]; then
+  step "upload on the platform key"
+  platform_sample="$(find samples/fdroid-level -name '*.apk' | head -n 1)"
+  [ -n "$platform_sample" ] || fail "no platform sample; run tools/fetch-samples.sh"
+  code="$(curl -s -o "$work/platform.json" -w '%{http_code}' -F "file=@$platform_sample" "$base/api/uploads")"
+  [ "$code" = "201" ] || fail "platform upload returned $code"
+  [ "$(jq -r '.key_source' "$work/platform.json")" = "platform" ] || fail "the platform job was not on the platform key"
+  platform_job="$(jq -r '.job_id' "$work/platform.json")"
+  platform_token="$(jq -r '.owner_token' "$work/platform.json")"
+fi
+
 step "upload with the user's own key"
 code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -H "X-Model-Key: $ZENMUX_API_KEY" -F "file=@$sample" "$base/api/uploads")"
 [ "$code" = "201" ] || fail "upload returned $code"
@@ -67,13 +87,27 @@ token="$(jq -r '.owner_token' "$work/upload.json")"
 step "analysis"
 deadline=$(($(date +%s) + job_timeout))
 status=queued
+platform_status=none
+together=0
 while [ "$(date +%s)" -lt "$deadline" ]; do
   curl -s -H "Authorization: Bearer $token" "$base/api/jobs/$job" >"$work/job.json"
   status="$(jq -r '.status' "$work/job.json")"
-  [ "$status" = "queued" ] || [ "$status" = "running" ] || break
-  sleep 3
+  if [ -n "$platform_job" ]; then
+    curl -s -H "Authorization: Bearer $platform_token" "$base/api/jobs/$platform_job" >"$work/platform-job.json"
+    platform_status="$(jq -r '.status' "$work/platform-job.json")"
+    [ "$status" = "running" ] && [ "$platform_status" = "running" ] && together=1
+  fi
+  case "$status/$platform_status" in
+    queued/* | running/* | */queued | */running) sleep 3 ;;
+    *) break ;;
+  esac
 done
 [ "$status" = "completed" ] || fail "job ended as $status: $(jq -r '.error // ""' "$work/job.json")"
+if [ -n "$platform_job" ]; then
+  [ "$platform_status" = "completed" ] || fail "platform job ended as $platform_status"
+  [ "$together" = "1" ] || fail "the two jobs never ran at the same time"
+  printf 'both lanes ran at once; platform job: %s findings, spent $%s\n' "$(jq '.findings | length' "$work/platform-job.json")" "$(jq -r '.spent_usd' "$work/platform-job.json")"
+fi
 printf '%s findings, %s steps, spent $%s, %s redactions\n' "$(jq '.findings | length' "$work/job.json")" "$(jq -r '.steps' "$work/job.json")" "$(jq -r '.spent_usd' "$work/job.json")" "$(jq -r '.redactions' "$work/job.json")"
 if [ -n "${REA_E2E_SAVE_DIR:-}" ]; then
   mkdir -p "$REA_E2E_SAVE_DIR"
@@ -83,7 +117,13 @@ fi
 step "which ledger was charged"
 platform_after="$(lines_of "$REA_DATA_DIR/spend.jsonl")"
 user_after="$(lines_of "$REA_DATA_DIR/user-spend.jsonl")"
-[ "$platform_after" -eq "$platform_before" ] || fail "a job on the user's key was charged to the platform ledger"
+if [ -n "$platform_job" ]; then
+  [ "$platform_after" -gt "$platform_before" ] || fail "the platform job was not recorded in the platform ledger"
+  ! grep -q -F "\"task\":\"$job\"" "$REA_DATA_DIR/spend.jsonl" || fail "a job on the user's key was charged to the platform ledger"
+  ! grep -q -F "\"task\":\"$platform_job\"" "$REA_DATA_DIR/user-spend.jsonl" || fail "the platform job was charged to the user-key ledger"
+else
+  [ "$platform_after" -eq "$platform_before" ] || fail "a job on the user's key was charged to the platform ledger"
+fi
 [ "$user_after" -gt "$user_before" ] || fail "nothing was recorded in the user-key ledger"
 
 step "the key appears nowhere"

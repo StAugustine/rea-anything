@@ -87,7 +87,7 @@
 ├── tools/e2e.sh      # 端到端验收：`tools/e2e.sh <apk>`，需要 ZENMUX_API_KEY 和已构建的 rea-runner 镜像
 ├── samples.lock      # 测试样本清单：类型、文件名、sha256、许可证、下载地址、用途（制表符分隔）；样本下载到被忽略的 samples/
 ├── tools/fetch-samples.sh  # 按 samples.lock 下载并校验，`--only <kind>` 只取一种；用途以 `名字: ` 开头的行属于一个命名的集合（`real` 是真实应用回归集；`large` 是超过 100MB 的大文件验收样本；`planted` 是 `tools/derive` 生成的带假密钥的样本；`prep` 是只用来核对准备阶段、不调模型的样本，由 `unpack` 里读真实样本的测试使用），默认不取，`--set <名字>` 才取
-├── tools/e2e-byok.sh    # 自带密钥验收：用平台密钥充当用户密钥跑一个带假密钥的样本，核对密钥与假值不出现在结果、事件流、日志、数据库和账本里；花的仍是平台密钥的钱，跑完要把 `user-spend.jsonl` 并入 `.loop/spend.jsonl`
+├── tools/e2e-byok.sh    # 自带密钥验收：用平台密钥充当用户密钥跑一个带假密钥的样本，核对密钥与假值不出现在结果、事件流、日志、数据库和账本里；花的仍是平台密钥的钱，跑完要把 `user-spend.jsonl` 并入 `.loop/spend.jsonl`；`--parallel` 先再传一个平台密钥的任务，核对两条通道同时在跑、两本账各记各的
 ├── tools/e2e-formats.sh  # 按 samples.lock 对每种格式跑一遍：已接入的做完整分析，只认得出的核对识别结果；`--only <kind>` 单跑且要求该格式已接入；`--set real` 只跑回归集，默认不跑；`--from <kind>` 从清单里这一种开始往后跑，用来接着一次中途因外部原因断掉的全量验收
 ├── tools/derive/       # Go 小工具：由已有样本可复现地生成派生样本（目前只有把 APK 包成 XAPK）；`samples.lock` 里地址写成 `derived:<配方>`
 ├── web/fixtures/         # 界面夹具：`jobs/` 是真实运行导出的任务详情（已脱敏）与 `synthesize.ts` 由它们算出的 `synth-*` 变体（5 / 40 / 60 条发现、每种结束状态）；`serve.ts` 是只读的假 api，回放任务、列表、排队、格式清单与一段按脚本推进的 SSE（任务 `live`），并给 `live` 与个别运行中的夹具推 `activity` 事件。界面任务不调模型时用；来历与重新生成的办法见其中的 README
