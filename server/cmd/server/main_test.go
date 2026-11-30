@@ -159,3 +159,15 @@ func TestAPIRefusesToAcceptKindsWithoutAProfile(t *testing.T) {
 		t.Fatal("an unknown kind was accepted")
 	}
 }
+
+func TestWorkerTimeScaleIsBounded(t *testing.T) {
+	for _, value := range []string{"0.5", "5"} {
+		if _, err := parseWorkerFlags([]string{"-time-scale", value}, io.Discard); err == nil {
+			t.Fatalf("time-scale %s was accepted", value)
+		}
+	}
+	options, err := parseWorkerFlags([]string{"-time-scale", "2"}, io.Discard)
+	if err != nil || options.timeScale != 2 {
+		t.Fatalf("%+v %v", options.timeScale, err)
+	}
+}

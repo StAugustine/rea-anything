@@ -1568,3 +1568,10 @@
   - 子代理留下的缺口（`report` 在只公开出处时仍公开）已由主会话补上：`httpapi/evidence.go` 的 `shownReport` 对非属主返回空，公开页写「完整的 rea 输出随证据原文一起未公开」，勾选框的说明改成「证据原文和完整的 rea 输出都可能摘录反编译出的代码」；测试核对匿名拿到的 `report` 为空、属主照旧、改回全文后恢复。代价是从报告里摘的「未覆盖范围」别人看不到
   - 界面「最多 5 分钟后生效」是按有 CDN 写的；现在生产没有 CDN、也没有别的共享缓存，实际是立即生效。提示偏保守，先不改，接 Cloudflare 时它又是对的
   - 子代理另改了 `tools/check.sh` 一行（给 `tools/nocomments` 传 `GIT_WORK_TREE`）：在链接出来的 worktree 里，hook 中的 `git rev-parse --show-toplevel` 会落到子目录，零注释检查误报缺依赖。主会话审过保留
+- 2026-11-30 M36：ELF 在 runsc 下失败的原因查清。不是内存：宿主内核、`dmesg`、容器 cgroup 的 `memory.events` 都没有 OOM。worker 日志里是 `stream read log frame: unexpected EOF`——worker 经 socket-proxy 跟随容器日志，日志流断了，`sandbox.Run` 随即按惯例杀掉容器，于是退出码 137。断开的时间是最后一条输出（`open_binary`，Ghidra 开始导入与分析）之后整 10 分钟：固定版本的 `tecnativa/docker-socket-proxy` 在 HAProxy 配置里写死了 `timeout client 10m` 与 `timeout server 10m`，没有环境变量能改。Ghidra 分析期间一行都不输出，macOS 上 runc 快，没碰到过
+  - 同一份分析单独跑：runc 下 `analyzeHeadless` 对 `jq-linux-amd64`（2.3MB）867 秒、峰值 1.36GB；runsc 下跑到 1377 秒仍没完（峰值 2.4GB，手动停掉）。gVisor 下 Ghidra 至少慢 1.6 倍，原生最小一档的 25 分钟本身也不够
+  - 中途一度怀疑是同一时刻跑的 `tools/provision.sh`（`apt-get install` 可能升级 containerd）：查 sudo 日志，它的 `base` 段在被杀之后 13 秒才开始，apt 历史里当天也没有升级，排除
+  - 修复一：把镜像里的 `haproxy.cfg.template` 原样取出（去掉注释），只把这两个超时改成 75 分钟（比最长一档 60 分钟多出余量），放在 `deploy/socket-proxy/`，compose 挂到原路径。验证：在 contabo 上另起两个 socket-proxy（原版与改过的）跟随同一个先打一行、再静默 690 秒的容器的日志：原版 604 秒断（curl 退出码 18），改过的跟到容器自己结束（687 秒，退出码 0）
+  - 修复二：worker 加 `-time-scale`（1 到 4，默认 1），把所有墙钟上限乘上它；compose 里是 `REA_TIME_SCALE`，生产设 2：原生三档变成 50 / 90 / 120 分钟，APK 变成 20 / 40 / 60 分钟。runsc 下 Ghidra 单次调用的 35 分钟启动上限与 40 分钟工具上限暂不改，等 jq 实测
+  - 副作用：大的 APK 若 JADX 静默超过 10 分钟同样会被这样杀，修复一一并解决
+

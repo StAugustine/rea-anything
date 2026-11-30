@@ -1172,3 +1172,16 @@ func TestLimitsStillWinOverAModelError(t *testing.T) {
 		t.Fatalf("a run that reached its step limit keeps that status: %+v", job)
 	}
 }
+
+func TestTimeScaleStretchesEveryWallClockLimitForSlowerRuntimes(t *testing.T) {
+	h := newHarness(t, &fakeSandbox{})
+	h.worker.RunLimits = dshrun.Limits{MaxSteps: 40, Timeout: 10 * time.Minute}
+	h.worker.TimeScale = 2
+	if limits, _ := h.worker.limitsFor(profile.Profile{}, 1); limits.Timeout != 20*time.Minute || limits.MaxSteps != 40 {
+		t.Fatalf("the worker default doubles, nothing else changes: %+v", limits)
+	}
+	tiered := profile.Profile{Tiers: []profile.Tier{{UpToBytes: 100, Timeout: 25 * time.Minute, MemoryBytes: 1 << 30}}}
+	if limits, memory := h.worker.limitsFor(tiered, 1); limits.Timeout != 50*time.Minute || memory != 1<<30 {
+		t.Fatalf("a profile tier doubles too, memory stays: %+v %d", limits, memory)
+	}
+}

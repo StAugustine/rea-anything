@@ -71,6 +71,7 @@ services:
       - -image=${REA_RUNNER_IMAGE:-rea-runner}
       - -network=rea-sandbox
       - -runtime=${REA_RUNNER_RUNTIME:-}
+      - -time-scale=${REA_TIME_SCALE:-1}
       - -runner-proxy=http://${REA_EGRESS_ADDRESS:-172.30.251.10}:3128
       - -run-limit=${REA_RUN_LIMIT_USD:-0.50}
       - -daily-limit=${REA_DAILY_LIMIT_USD:-3.00}
@@ -91,7 +92,9 @@ services:
     environment:
       CONTAINERS: 1
       POST: 1
-    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./deploy/socket-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
     networks: [control]
 
   egress-proxy:

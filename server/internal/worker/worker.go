@@ -49,6 +49,7 @@ type Worker struct {
 	Runtime     string
 	MemoryBytes int64
 	CPUs        float64
+	TimeScale   float64
 	PIDs        int64
 	APIKey      string
 	Sealer      *keys.Sealer
@@ -103,6 +104,9 @@ func (w *Worker) limitsFor(p profile.Profile, sampleBytes int64) (dshrun.Limits,
 	timeout, profileMemory := p.Budget(sampleBytes)
 	if timeout > 0 {
 		limits.Timeout = timeout
+	}
+	if w.TimeScale > 1 {
+		limits.Timeout = time.Duration(float64(limits.Timeout) * w.TimeScale)
 	}
 	if profileMemory > 0 {
 		memory = profileMemory

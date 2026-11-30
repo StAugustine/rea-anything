@@ -48,6 +48,7 @@ const (
 	sealVariable       = "REA_KEY_SEAL_SECRET"
 	backupKeyVariable  = "REA_BACKUP_KEY"
 	userSpendCeiling   = 1_000_000
+	maxTimeScale       = 4
 )
 
 type command func(ctx context.Context, args []string, stderr io.Writer) error
@@ -269,7 +270,7 @@ type workerOptions struct {
 	dbPath, uploadDir, socket, image, network, runtime string
 	dockerHost, runnerProxy, hostUploads               string
 	ledger, userLedger, model, modelsURL               string
-	runLimit, dailyLimit, totalLimit, cpus             float64
+	runLimit, dailyLimit, totalLimit, cpus, timeScale  float64
 	maxSteps, concurrency, userLanes                   int
 	maxTokens, memoryBytes, pids                       int64
 	timeout, poll                                      time.Duration
@@ -301,10 +302,17 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 	flags.DurationVar(&o.poll, "poll", 2*time.Second, "how often to look for queued jobs")
 	flags.Int64Var(&o.memoryBytes, "memory-bytes", 4<<30, "runner memory limit")
 	flags.Float64Var(&o.cpus, "cpus", 2, "runner CPU limit")
+	flags.Float64Var(&o.timeScale, "time-scale", 1, "multiply every wall clock limit by this, for slower runtimes such as runsc (1 to 4)")
 	flags.Int64Var(&o.pids, "pids", 512, "runner process limit")
 	flags.IntVar(&o.concurrency, "concurrency", 1, "platform-key analyses run at the same time, each in its own one-shot container with its own memory and CPU limits")
 	flags.IntVar(&o.userLanes, "byok-concurrency", 0, "extra lanes that only run jobs with the owner's own key; 0 leaves those jobs to idle platform lanes")
-	return o, flags.Parse(args)
+	if err := flags.Parse(args); err != nil {
+		return o, err
+	}
+	if o.timeScale < 1 || o.timeScale > maxTimeScale {
+		return o, fmt.Errorf("time-scale must be between 1 and %d", maxTimeScale)
+	}
+	return o, nil
 }
 
 func liveRates(modelsURL, model string) func(context.Context) (cost.Rates, error) {
@@ -353,7 +361,7 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 		CostLimits: cost.Limits{RunUSD: o.runLimit, DailyUSD: o.dailyLimit, TotalUSD: o.totalLimit},
 		RunLimits:  dshrun.Limits{MaxSteps: o.maxSteps, MaxTokens: o.maxTokens, Timeout: o.timeout},
 		Image:      o.image, Network: o.network, Runtime: o.runtime,
-		MemoryBytes: o.memoryBytes, CPUs: o.cpus, PIDs: o.pids,
+		MemoryBytes: o.memoryBytes, CPUs: o.cpus, PIDs: o.pids, TimeScale: o.timeScale,
 		APIKey: apiKey, Sealer: sealer, UserLedger: cost.OpenLedger(o.userLedger),
 		UserLimits:  cost.Limits{RunUSD: o.runLimit, TotalUSD: userSpendCeiling},
 		RunnerProxy: o.runnerProxy, HostUploads: o.hostUploads,

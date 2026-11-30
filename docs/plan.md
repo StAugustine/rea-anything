@@ -394,7 +394,7 @@
 - [x] 机器初始化脚本化（2026-11-30 用户问「devops 脚本是否完善」）：现在 SSH 加固、ufw、fail2ban、Docker 与 runsc 的安装和 `daemon.json`、`/etc/rea/*.env` 都是手工在机器上做的，换一台机器无法照做。写成可重复运行的 `tools/provision.sh <ssh 目标>`：已经是目标状态的步骤跳过；改 SSH 之前先确认新的密钥登录可用；`ZENMUX_API_KEY` 从标准输入读，封存密钥与备份密钥不存在才生成、存在不覆盖。在 contabo 上再跑一遍，结果应当是「全部已是目标状态」
 - [x] 生产恢复脚本：`tools/restore.sh` 只认开发的 compose。加 `deploy/restore.sh`（装成 `rea-restore <备份名>`）：先解到旁边的目录并做完整性检查，通过后才停服务、把现有库挪开、换上、再起服务；失败时放回原库。演练模式（`--drill`）只解到旁边、不停服务
 - [x] 清理：每次发布都留下一套按 commit 打 tag 的镜像（runner 3.2GB，层大多共用）。发布时只保留与 `/srv/rea/releases` 里那 5 个版本对应的镜像，其余 `docker image rm`，再清掉悬空的镜像与构建缓存里超过 7 天的部分；不动别的项目的镜像（这台机器只跑本项目，但仍按名字前缀删）
-- [ ] runsc 下原生程序（ELF）失败：`jq-linux-amd64` 在 `open_binary` 后约 10 分钟被 SIGKILL（137），没有 OOM 记录；单独用 runc 跑同一份 Ghidra 分析 867 秒、峰值 1.36GB 正常结束。查清是谁杀的、修掉，再用 `tools/e2e-live.sh samples/elf/jq-linux-amd64` 验收
+- [ ] runsc 下原生程序（ELF）失败（原因已查清并修复，待部署后用 jq 验收）：`jq-linux-amd64` 在 `open_binary` 后约 10 分钟被 SIGKILL（137），没有 OOM 记录；单独用 runc 跑同一份 Ghidra 分析 867 秒、峰值 1.36GB 正常结束。查清是谁杀的、修掉，再用 `tools/e2e-live.sh samples/elf/jq-linux-amd64` 验收
 - [ ] 公开时可以只保留证据出处（2026-11-30 用户同意）：发布时选「只保留出处，不公开证据原文」，匿名视图去掉每条证据的 `detail`，属主照常看全文；默认仍是全文
 - [ ] 第一批公开数据（2026-11-30 用户同意）：六个开源 APK（NewPipe、KeePassDX、Termux、LocalSend、Bitwarden、Element X）按官方 GitHub release 链接私有分析；逐份过一遍脱敏与内容后，等「待确认」18 解决、条款等页面上线再公开。第二批（Syncthing、ripgrep、KeePassXC、Joplin 或 Mullvad）等 ELF 修好。闭源应用（如微信）不由循环上传，用户自行私有分析
 - [x] 排队状态对所有人可见（2026-11-30 用户要求：「排队状态，是不是所有用户都能看到，如果不能的话需要实现一下并验证」）：`GET /api/queue` 原来只给排队总数；加上正在跑的个数、两条通道各自「现在上传要等多久」，只给汇总，不给任何单个任务的类型、大小、属主；首页上传区每 30 秒刷新一次
