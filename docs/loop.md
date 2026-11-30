@@ -37,7 +37,7 @@ docker image inspect rea-runner >/dev/null || docker build -f runner/Dockerfile 
 
 ## 停止条件（出现任一就停止循环并通知用户）
 - `docs/plan.md` 里所有里程碑验收通过
-- 累计模型花费达到 $2.00
+- 累计模型花费达到 $3.00
 - 同一个任务连续 3 次迭代失败
 - 同一个页面的对照验收连续 3 次迭代都有修不掉、又说不出理由的差异
 - 所有剩余任务都在「待确认」中

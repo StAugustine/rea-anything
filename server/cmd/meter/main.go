@@ -42,7 +42,7 @@ func run() (int, error) {
 	model := flag.String("model", "deepseek/deepseek-v4.1-flash", "model id in the pricing catalog")
 	modelsURL := flag.String("models-url", "https://zenmux.ai/api/v1/models", "pricing catalog URL")
 	runLimit := flag.Float64("run-limit", 0.50, "USD limit for this run")
-	totalLimit := flag.Float64("total-limit", 2.00, "USD limit across the ledger")
+	totalLimit := flag.Float64("total-limit", 3.00, "USD limit across the ledger")
 	maxSteps := flag.Int("max-steps", 40, "model step limit")
 	maxTokens := flag.Int64("max-tokens", 3_000_000, "token limit across all steps")
 	timeout := flag.Duration("timeout", 10*time.Minute, "wall clock limit")

@@ -84,8 +84,8 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 | `REA_ACCEPT` | 接受分析的文件类型，逗号分隔；压缩包按里面的主程序来分析 | 上表里的全部（见 `compose.yaml`） |
 | `REA_IP_HOURLY` | 每个来源地址每小时可上传的次数；端到端脚本会把它调高 | `10` |
 | `REA_RUN_LIMIT_USD` | 单次分析的费用上限 | `0.50` |
-| `REA_DAILY_LIMIT_USD` | 平台密钥每个 UTC 自然日的费用上限 | `2.00` |
-| `REA_TOTAL_LIMIT_USD` | 整本账的累计上限，`0` 为关闭 | `2.00` |
+| `REA_DAILY_LIMIT_USD` | 平台密钥每个 UTC 自然日的费用上限 | `3.00` |
+| `REA_TOTAL_LIMIT_USD` | 整本账的累计上限，`0` 为关闭 | `3.00` |
 | `REA_KEY_SEAL_SECRET` | 32 字节的十六进制串；设置后才接受用户自带密钥 | 空 |
 | `REA_RUNNER_RUNTIME` | 沙箱的容器运行时，生产用 `runsc` | 空（runc） |
 

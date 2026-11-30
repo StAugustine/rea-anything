@@ -107,7 +107,7 @@
 - 原生程序的时长与内存按上传文件大小分三档（`server/internal/profile`）：8MB 以内 25 分钟 / 4GB，40MB 以内 45 分钟 / 6GB，再大 60 分钟 / 6GB。APK 只分时长：4MB 以内 10 分钟，40MB 以内 20 分钟，再大 30 分钟。
 - 并发由 `REA_CONCURRENCY` 定（同时传给 worker 的 `-concurrency` 和 api 的 `-worker-lanes`，后者只用来估排队时间），默认 1。沙箱机器的内存按最高一档乘以并发数来留。并发为 2 只有测试覆盖，没有用两个真实容器同时跑过。
 - 接受哪些格式由 `REA_ACCEPT` 定，api 启动时拒绝没有分析配置的类型。`/formats` 页面与 `GET /api/formats` 按这个设置如实显示支持程度。
-- 生产的费用上限：单次 `$0.50` 不变；worker 的 `-daily-limit`（默认 `$5.00`）按 UTC 自然日重置，只统计平台密钥的账本，当天用完后新任务以 `budget_exceeded` 结束并提示明天再试。`-total-limit` 是整本账的累计上限，默认 0（关闭），生产不设；compose 里默认仍是开发期的 `$2.00`（`REA_TOTAL_LIMIT_USD`），上线时设成 0 并用 `REA_DAILY_LIMIT_USD` 定每日额度。账本只追加，不随日期清空。
+- 生产的费用上限：单次 `$0.50` 不变；worker 的 `-daily-limit`（默认 `$5.00`）按 UTC 自然日重置，只统计平台密钥的账本，当天用完后新任务以 `budget_exceeded` 结束并提示明天再试。`-total-limit` 是整本账的累计上限，默认 0（关闭），生产不设；compose 里默认仍是开发期的 `$3.00`（`REA_TOTAL_LIMIT_USD`），上线时设成 0 并用 `REA_DAILY_LIMIT_USD` 定每日额度。账本只追加，不随日期清空。
 - 密钥不进仓库、不进镜像、不进日志。
 
 ## 备份与数据保留
