@@ -390,7 +390,7 @@
 - [x] 生产编排 `deploy/compose.prod.yaml`（叠在 `compose.yaml` 上）：Caddy 在 edge 前面，自动申请 `rea.wqu.guru` 的证书，开 80/443，请求体不缓冲、上限大于 32MB，SSE 不缓冲；`-trusted-proxies` 加上 Caddy 的固定地址；`REA_RUNNER_RUNTIME=runsc`、`REA_TOTAL_LIMIT_USD=0`、`REA_DAILY_LIMIT_USD=2.00`、`REA_SITE_URL=https://rea.wqu.guru`、`REA_REPORT_URL` 指向仓库；edge 不再发布到宿主端口；ufw 改为 80/443 对所有人开放，删掉 Cloudflare 那 22 条。注意 Docker 发布的端口不经过 ufw，除 80/443 外不得发布任何端口
 - [x] 发布方式：没有镜像仓库，暂在服务器上按 commit 构建并打 tag（与 `docs/deploy.md`「只拉取不构建」的出入写进文档）；`tools/deploy.sh <commit>` 把仓库同步过去、构建、`up -d`，回滚是用上一个 commit 再跑一次；开机自启
 - [ ] 备份：systemd timer 每小时跑 `tools/backup.sh`，本机保留最近 48 份；花费账本一起拷；`REA_BACKUP_KEY` 生成后只放在 timer 的环境文件里，并提醒用户另存一份；异地存放见「待确认」；在这台机器上做一次恢复演练
-- [ ] 监控（最小可用）：一个定时脚本读 `/metrics` 与磁盘水位，超阈值时写日志并发通知（通知方式见「待确认」）；`server stats` 可用
+- [x] 监控（最小可用）：一个定时脚本读 `/metrics` 与磁盘水位，超阈值时写日志并发通知（通知方式见「待确认」）；`server stats` 可用
 - [ ] 公开广场开放前补齐：条款、隐私政策、举报流程页面（草案在 `docs/legal/`）；运营主体与联系邮箱见「待确认」，没有答复之前公开广场保持关闭、站点不允许收录
 - [ ] 文档：`docs/deploy.md` 改成实际做法（单机、Caddy 直连、runsc 的 DNS 问题与固定地址、构建与回滚、备份与监控）
 - [x] 线上验收：经 `https://rea.wqu.guru` 走一遍上传 → 分析 → 公开 → 下架 → 删除（`tools/e2e.sh` 支持指向外部地址，或另写一个只走公网接口的脚本）；证书有效、HTTP 跳 HTTPS、`/metrics` 与 9090 从外网不可达、沙箱容器的 runtime 是 runsc

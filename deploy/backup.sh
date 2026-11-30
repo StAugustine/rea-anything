@@ -11,7 +11,7 @@ set -a
 set +a
 
 install -d -o 65532 -g 65532 -m 0700 "$data/backups"
-rea-compose run --rm --no-deps -T -e REA_BACKUP_KEY api backup -db /data/app.db -out "/data/backups/$name"
+rea-compose run --rm --no-deps -T -e REA_BACKUP_KEY api backup -db /data/app.db -out "/data/backups/$name" </dev/null
 [ -s "$data/backups/$name" ]
 
 for ledger in spend user-spend; do

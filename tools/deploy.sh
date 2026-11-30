@@ -30,7 +30,8 @@ printf 'REA_RELEASE=%s\nREA_RUNNER_IMAGE=%s\n' "$REA_RELEASE" "$runner" >deploy/
 docker image inspect "$runner" >/dev/null 2>&1 || docker build -q -f runner/Dockerfile -t "$runner" . >/dev/null
 install -m 0755 deploy/rea-compose /usr/local/bin/rea-compose
 install -m 0755 deploy/backup.sh /usr/local/bin/rea-backup
-install -m 0644 deploy/rea-backup.service deploy/rea-backup.timer /etc/systemd/system/
+install -m 0755 deploy/watch.sh /usr/local/bin/rea-watch
+install -m 0644 deploy/rea-backup.service deploy/rea-backup.timer deploy/rea-watch.service deploy/rea-watch.timer /etc/systemd/system/
 previous="$(readlink /srv/rea/current || true)"
 ln -sfn "$DIR" /srv/rea/current
 if ! { rea-compose build -q && rea-compose up -d --remove-orphans --wait --wait-timeout 180; }; then
@@ -39,7 +40,7 @@ if ! { rea-compose build -q && rea-compose up -d --remove-orphans --wait --wait-
   exit 1
 fi
 systemctl daemon-reload
-systemctl enable --now rea-backup.timer >/dev/null 2>&1
+systemctl enable --now rea-backup.timer rea-watch.timer >/dev/null 2>&1
 ls -1dt /srv/rea/releases/* | tail -n +6 | xargs -r rm -rf
 rea-compose ps --format '{{.Service}} {{.Status}}'
 REMOTE

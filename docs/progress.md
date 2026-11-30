@@ -1548,4 +1548,7 @@
 - 2026-11-30 M36：线上验收 `tools/e2e-live.sh`（只走 `https://rea.wqu.guru` 的公网接口，下架与撤销经 ssh 跑 `rea-compose exec api server …`）通过：TLS 与 308 跳转、robots 禁止收录、默认私有、沙箱容器的 runtime 是 `runsc`、16 条发现 18 步 $0.0268、公开后报告页 `public, s-maxage=300` 而接口 `private, no-store`、出现在公开列表、下架后 404 且不能再公开、撤销后能公开、删除后报告页 404；全程 298 秒。这次任务的 3 行账并入 `.loop/spend.jsonl`
   - 生产不照搬「先把本地账本拷过去」：生产的每日额度按生产账本当天的行算，拷进开发期的账会把它吃掉。改为验收后只把验收任务那几行并回本地（按 `task` 过滤），`docs/loop.md` 同步改
   - 客户端地址：Caddy 默认不信入站的 `X-Forwarded-For`，自己写上对端地址；edge 再追加 Caddy 的地址；api 信 edge 与 Caddy，取到的是真实客户端。这一条是按配置推的，没有单独测（限流计数在内存里，要测就得真打到每小时 10 次的上限）
+- 2026-11-30 M36：恢复演练（不停服务）。`server recover` 拒绝覆盖、目标路径可选，所以直接解到 `/srv/rea/data/drill-<时间>/app.db`：完整性检查 `ok`，十张表的行数与线上一致，演练目录随后删掉。线上库此时几乎是空的（验收任务已删除），演练只证明链路通，不代表大库的恢复耗时
+  - 坑：在 `ssh … 'sudo bash -s' <<EOF` 里调 `rea-compose run -T`，它会把脚本剩下的部分当标准输入吃掉，后面的命令不执行也不报错。`deploy/backup.sh` 里那一条补了 `</dev/null`
+- 2026-11-30 M36：最小监控 `deploy/watch.sh`（装成 `rea-watch`，systemd timer 每 5 分钟）：从宿主按容器地址读 api 的 `/metrics`，检查上传盘剩余低于拒绝阈值两倍、最老排队超过 1 小时、平台当日花费到每日额度 80%、最老上传超过 7 小时、`/` 与 Docker 盘超过 85%、七个服务有没有不在运行、两小时内有没有备份。告警写进 journal（`journalctl -t rea-watch`）；装了 `/usr/local/bin/rea-notify` 就同时调用它，通知方式等「待确认」16。用一个不可能满足的阈值试过，告警照常写出
 
