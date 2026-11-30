@@ -78,14 +78,8 @@
    - B：仓库保持私有，另开一个公开的仓库只放举报用的 issue 模板，`REA_REPORT_URL` 指向它。
    - C：改成邮件举报（需要待确认 17 的联系邮箱，并改页面）。
 
-19. **远程沙箱上线到真机**（2026-11-30，M37，不阻塞 M37 的代码与本机验收）。M37 只在本机验收；接到 contabo 与内网 Mac 之前需要你决定或去做：
-   - **样本会离开生产机**：原始二进制会被传到 Mac 上分析，用完即删。AGENTS.md 写的是「仅上传者本人与沙箱可访问」，Mac 上的 executor 也算沙箱，但在另一台机器上。同意的话这一条改成「……与沙箱（含远程沙箱）可访问」，Mac 要开 FileVault、样本目录不进 Time Machine
-   - **先量瓶颈**：生产 `REA_CONCURRENCY=1`。如果 contabo（8 vCPU / 24GB）还有余量，先把它调到 2–3（零代码），看是否已经够用
-   - contabo 与 Mac 都装 Tailscale；worker 网关只发布在 contabo 的 Tailscale 地址上（Docker 发布的端口不经过 ufw）
-   - Mac：colima 加 runsc（Apple Silicon 的 Lima 里能否跑 runsc 尚未验证，跑不通就要另议）、专用的非管理员账户、pf 规则按这个账户禁止访问 RFC 1918 网段
-   - 给 Mac 单开一把 ZenMux 密钥，必须在 ZenMux 侧设额度，只放在 Mac 上
-   - 推荐：先 `-lanes 1` 跑几天，看失联日志再加
-20. **本机磁盘快满了**（2026-11-30，M37，阻塞 M37 的本机验收，不阻塞写代码）。`/System/Volumes/Data` 只剩 1.5GB（已用 100%），本机也没有 `rea-runner` 镜像。按 `docs/loop.md`，低于 15GB 不构建镜像、也不自行清理 Docker 缓存（里面有别的项目的数据）。M37 先把不需要镜像的代码与测试做完，到本机验收那一步若仍不够就停下。
+19. ~~**远程沙箱上线到真机**~~ **已答复（2026-11-30）：上线，由循环负责部署、联调与验收。** executor 就是这台 Mac；连接用 SSH 隧道（autossh + 只能做这一条转发的专用密钥），不装 Tailscale；沙箱用 Docker Desktop + runc（不装 colima / runsc）；暂不配 pf。样本会被传到这台 Mac 上分析、用完即删——用户要求上线即视为接受，AGENTS.md 的相应两条已改。
+20. ~~**本机磁盘快满了**~~ **已解决（2026-11-30）：用户清理后剩 45GB。**（2026-11-30，M37，阻塞 M37 的本机验收，不阻塞写代码）。`/System/Volumes/Data` 只剩 1.5GB（已用 100%），本机也没有 `rea-runner` 镜像。按 `docs/loop.md`，低于 15GB 不构建镜像、也不自行清理 Docker 缓存（里面有别的项目的数据）。M37 先把不需要镜像的代码与测试做完，到本机验收那一步若仍不够就停下。
    - 需要你：腾出至少 15GB（runner 镜像约 2.6GB，构建中间层更多）。看占用可以用 `docker system df` 与 `du -sh ~/Library/Containers/com.docker.docker` 或 colima / OrbStack 的数据目录
 
 ## 记录

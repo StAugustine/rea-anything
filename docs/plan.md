@@ -408,7 +408,7 @@
 ## M37 远程沙箱（2026-11-30 用户要求：「用可选的内网的 macOS 作为 worker，提升解析效率」；并要求「全自主开始 loop」）
 - 设计在 `docs/remote-executor.md`（已经过一次独立评审并按评审收窄成 v1：只远程跑分析阶段、失联一律判失败不放回队列、只派平台任务）。动手前读它；实现与它不一致时先改文档并在 `docs/progress.md` 写明理由
 - 规矩，每条都要有测试钉住：executor 只往外连；主机只递 `RunRequest`、从不递密钥；executor 发出前擦掉自己的密钥；远程通道领不到自带密钥的任务；`encrypted` 等意图字段不丢；executor 交回的字节当不可信数据
-- 范围：只做代码与本机验收。Tailscale、contabo 上发布网关端口、Mac 上的 colima + runsc、pf 规则、给 Mac 单开的 ZenMux 密钥、改 AGENTS.md 的「原始二进制」那一条都**不做**，等待确认 19
+- 范围（2026-11-30 用户扩大）：代码、本机验收，以及部署到 contabo 与这台 Mac 的联调与线上验收（用户：「你来负责全自主完成和 rea.wqu.guru 的部署、联调和验收」）。连接用 SSH 隧道；Mac 用 Docker Desktop + runc；不配 pf。contabo 上只允许：发布到 `127.0.0.1` 的网关端口、在 `~ubuntu/.ssh/authorized_keys` 追加一把带 `restrict,port-forwarding,permitopen=…,command=…` 的专用密钥；不改 sshd 配置、不加用户、不动 ufw
 - [x] worker 按通道选沙箱：`Worker` 的本地 `Sandbox` 之外可以有一个远程的，通道决定用哪个，inspect 永远本地。纯重构加测试，行为不变
 - [x] store 与 worker：`LaneRemote`，领取只含 `key_source = 'platform'`；worker 加 `Remote Sandbox` 与 `-remote-lanes`（远程沙箱还没有实现时不接到命令行）；`-concurrency 0` 在有远程通道时真的是 0，两者都为 0 时拒绝启动；带 `-race` 的测试：远程通道永远领不到自带密钥的任务，与本地两条通道同时领不重复
 - [x] 账本：`cost.Entry` 与 `Meter` 加 `executor`（`omitempty`），旧行照常读
@@ -422,7 +422,11 @@
 - [ ] 编排与文档：`deploy/compose.executor.yaml`（网络名与网段参数化，能与开发 compose 并存）；`compose.yaml` 的 worker 加网关开关（默认关）；测试断言 compose 文件里所有发布端口都带地址前缀；`AGENTS.md` 目录结构与技术栈加上 executor；`docs/deploy.md` 加一节远程沙箱（只写做法，不在任何机器上执行）
 - [ ] 本机验收：开发 compose 里 worker `-concurrency 0 -remote-lanes 1`，executor 用 `deploy/compose.executor.yaml` 在同一台机器上作为另一个 compose 项目，经宿主地址连网关。注意同机验收时 executor 用的就是平台密钥。跑 `samples.lock` 里最小的 APK（一次模型调用，预计 ≤ $0.10，账本按 `docs/loop.md` 拷进拷出）：任务完成、发现入库、账本那一行带 `executor`、executor 的容器名与标签对；再跑一次，分析中途 `docker compose stop` 掉 executor 进程，确认 30 秒内任务判「the analysis sandbox failed」、Mac 侧的 runner 容器在 15 秒内被杀、主机本地通道的容器不受影响
 
-验收：`tools/check.sh` 通过；本机验收通过，记录写进 `docs/progress.md`。
+- [ ] Mac 侧常驻：`brew install autossh`；生成专用的 ed25519 密钥（只给隧道用，私钥 0600、不进仓库）；`deploy/executor/` 下放 launchd 用户代理模板（autossh、executor 的 compose）与安装脚本 `tools/executor-up.sh`（幂等：已是目标状态的步骤跳过）；executor 用平台密钥（`ZENMUX_API_KEY`，从 `~/.config/rea/executor.env` 读，0600），账本仍记在 contabo
+- [ ] contabo 侧：`compose.prod.yaml` 打开 worker 网关，发布在 `127.0.0.1:端口`，令牌放 `/etc/rea/secrets.env`；`-remote-lanes 1`；`REA_RUNNER_DIGEST` 随发布写入；`tools/deploy.sh` 发布；授权那把专用密钥（只允许这一条转发）。核对：外网扫 contabo 只有 22/80/443；用专用密钥 `ssh contabo` 拿不到 shell、转发到别的端口被拒
+- [ ] 线上验收（经 `https://rea.wqu.guru`，调模型，预计 ≤ $0.20，按 `docs/loop.md` 的远程账本规矩只把验收任务的行并回本地）：Mac 在线时上传一个小 APK，确认它在 Mac 上跑（Mac 上能看到 `rea-job-*` 容器，生产账本那一行带 `executor`），结果在网站上正常展示；停掉 Mac 的 executor 后再传一个，确认由 contabo 本地通道跑完；分析中途断开隧道，确认任务判失败、Mac 上的容器 15 秒内停下
+
+验收：`tools/check.sh` 通过；本机验收与线上验收通过，记录写进 `docs/progress.md`。
 
 ## 不在自主范围内（需要用户）
 - 购买机器、域名与 DNS（M36 只部署到 contabo 与 `rea.wqu.guru`，其他机器与 DNS 记录仍不碰）
