@@ -7,10 +7,10 @@ cd "$root"
 mode="${1:-all}"
 if [ "$mode" = "--staged" ]; then
   changed="$(git diff --cached --name-only --diff-filter=ACMR)"
-  go -C tools/nocomments run . --staged
+  GIT_WORK_TREE="$root" go -C tools/nocomments run . --staged
 else
   changed="$(git ls-files)"
-  go -C tools/nocomments run .
+  GIT_WORK_TREE="$root" go -C tools/nocomments run .
 fi
 
 fail() {
