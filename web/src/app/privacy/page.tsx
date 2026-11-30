@@ -4,6 +4,7 @@ import { Header, SiteNav } from "@/components/Site";
 import { SiteFooter } from "@/components/SiteFooter";
 import styles from "@/components/pages.module.css";
 import { retentionText } from "@/lib/format";
+import { termsVersion } from "@/lib/publication";
 import { loadFormats } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "隐私说明" };
@@ -17,6 +18,7 @@ export default async function PrivacyPage() {
       </Header>
       <main className={styles.prose}>
         <h1>隐私说明</h1>
+        <p className={styles.revision}>版本 {termsVersion} · 上传前需勾选同意本页与使用条款</p>
         <p>本站没有账号，不要求你提供姓名、邮箱或手机号。下面是我们实际会处理的数据。</p>
         <h2>你上传的文件</h2>
         <p>只用于在隔离沙箱里做静态分析，只有你和沙箱能访问；分析完成即删除，没有完成的{retention}自动删除（在此之前可以重试），不会公开、不提供下载。按 GitHub 链接取文件时，链接本身不保存。</p>

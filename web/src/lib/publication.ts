@@ -1,8 +1,8 @@
 import type { Job, JobStatus } from "./types";
 
-export const removalEmail = "hello@wqu.guru";
+export const termsVersion = "2026-11-30";
 
-export const publishNotice = "分析完成后结果会直接公开，任何人都能看到，并展示在公开地图里。原始文件不公开，入库前自动隐去密钥、令牌、证书与个人信息。";
+export const removalEmail = "hello@wqu.guru";
 
 export const removalNotice = `公开后如需删除，发邮件到 ${removalEmail}，附上报告链接。`;
 

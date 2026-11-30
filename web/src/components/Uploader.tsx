@@ -5,18 +5,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { defaultMaxUploadBytes, earlierText, fetchIntake, isFormatRefusal, isReleaseLink, linkErrorText, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
 import { acceptedText, formatBytes } from "@/lib/format";
-import { publishNotice, removalEmail } from "@/lib/publication";
 import { publicQueueText } from "@/lib/queue-view";
 import { addSample, uploadView, type RateSample, type UploadView } from "@/lib/upload-rate";
 import styles from "@/app/home.module.css";
-import consent from "./consent.module.css";
+import { Consent } from "./Consent";
 import { KeySignup } from "./KeySignup";
 import { siteStyles } from "./Site";
 import { UploadMeter } from "./UploadMeter";
 
 type Mode = "platform" | "own";
 
-const needsAgreement = "请先勾选上方说明，确认分析结果会公开。";
+const needsAgreement = "请先勾选同意使用条款与隐私说明，再开始分析。";
 
 const intakeRefreshMs = 30_000;
 const progressPaintMs = 250;
@@ -26,8 +25,8 @@ export function Uploader() {
   const input = useRef<HTMLInputElement>(null);
   const keyId = useId();
   const linkId = useId();
-  const consentId = useId();
   const [agreed, setAgreed] = useState(false);
+  const [nudge, setNudge] = useState(0);
   const [link, setLink] = useState("");
   const [fetching, setFetching] = useState(false);
   const [mode, setMode] = useState<Mode>("platform");
@@ -85,7 +84,7 @@ export function Uploader() {
       return;
     }
     if (!agreed) {
-      setError(needsAgreement);
+      askAgreement();
       return;
     }
     if (mode === "own" && modelKey.trim().length < 16) {
@@ -125,7 +124,7 @@ export function Uploader() {
       return;
     }
     if (!agreed) {
-      setError(needsAgreement);
+      askAgreement();
       return;
     }
     if (mode === "own" && modelKey.trim().length < 16) {
@@ -152,6 +151,11 @@ export function Uploader() {
       setBusy(false);
       setFetching(false);
     }
+  }
+
+  function askAgreement() {
+    setError(needsAgreement);
+    setNudge((count) => count + 1);
   }
 
   function onLink(event: FormEvent<HTMLFormElement>) {
@@ -193,32 +197,18 @@ export function Uploader() {
         </div>
       ) : null}
 
-      <label className={consent.consent} htmlFor={consentId}>
-        <input
-          id={consentId}
-          className={consent.box}
-          type="checkbox"
-          checked={agreed}
-          disabled={busy}
-          onChange={(event) => {
-            setAgreed(event.currentTarget.checked);
-            if (event.currentTarget.checked && error === needsAgreement) setError("");
-          }}
-        />
-        <span className={consent.text}>
-          <span className={consent.title}>我已了解：分析结果会直接公开</span>
-          <span>
-            {publishNotice}如需删除，发邮件到{" "}
-            <a className={consent.mail} href={`mailto:${removalEmail}`}>
-              {removalEmail}
-            </a>
-            。
-          </span>
-        </span>
-      </label>
+      <Consent
+        agreed={agreed}
+        disabled={busy}
+        nudge={nudge}
+        onChange={(value) => {
+          setAgreed(value);
+          if (value && error === needsAgreement) setError("");
+        }}
+      />
 
       <div
-        className={`${styles.drop} ${over ? styles.dropOver : ""} ${busy ? styles.dropBusy : ""}`}
+        className={`${styles.drop} ${over ? styles.dropOver : ""} ${busy ? styles.dropBusy : ""} ${agreed || busy ? "" : styles.dropLocked}`}
         aria-busy={busy}
         onDragOver={(event) => {
           event.preventDefault();
@@ -249,7 +239,7 @@ export function Uploader() {
         )}
         <input ref={input} className={styles.hiddenInput} type="file" onChange={onPick} tabIndex={-1} aria-hidden="true" />
         {busy ? null : (
-          <button type="button" className={styles.pick} onClick={() => input.current?.click()}>
+          <button type="button" className={styles.pick} onClick={() => (agreed ? input.current?.click() : askAgreement())}>
             选择文件
           </button>
         )}

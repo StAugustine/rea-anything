@@ -621,6 +621,19 @@
   background: var(--panel-3);
 }
 
+.dropLocked {
+  border-color: var(--border-2);
+  opacity: 0.55;
+  filter: saturate(0.4);
+  transition:
+    opacity 0.4s ease,
+    filter 0.4s ease;
+}
+
+.dropLocked:hover {
+  opacity: 0.75;
+}
+
 .dropBusy {
   border-style: solid;
   border-color: var(--accent-line);

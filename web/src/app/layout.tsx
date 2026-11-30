@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Noto_Sans_SC } from "next/font/google";
 import type { ReactNode } from "react";
-import { SiteNotice, noticeBootScript } from "@/components/SiteNotice";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -25,11 +24,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN" className={`${inter.variable} ${mono.variable} ${noto.variable}`} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: noticeBootScript }} />
-      </head>
       <body>
-        <SiteNotice />
         {children}
       </body>
     </html>

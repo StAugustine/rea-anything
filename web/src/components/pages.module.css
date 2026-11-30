@@ -24,7 +24,15 @@
   color: var(--text);
 }
 
-.prose h1 + p {
+.prose .revision {
+  margin: -8px 0 20px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.prose h1 + p:not(.revision),
+.prose .revision + p {
   font-size: 17px;
   color: var(--text-3);
 }

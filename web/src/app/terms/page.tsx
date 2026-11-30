@@ -4,6 +4,7 @@ import { Header, SiteNav } from "@/components/Site";
 import { SiteFooter } from "@/components/SiteFooter";
 import styles from "@/components/pages.module.css";
 import { retentionText } from "@/lib/format";
+import { termsVersion } from "@/lib/publication";
 import { loadFormats } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "使用条款" };
@@ -17,6 +18,7 @@ export default async function TermsPage() {
       </Header>
       <main className={styles.prose}>
         <h1>使用条款</h1>
+        <p className={styles.revision}>版本 {termsVersion} · 上传前需勾选同意本页与隐私说明</p>
         <p>本站是个人维护的开源项目，仅供学习与安全研究参考。使用本站即表示你同意以下条款。</p>
         <h2>服务内容</h2>
         <p>你上传应用安装包或可执行文件后，我们在隔离沙箱中对其进行静态分析，生成涵盖架构、外联与权限的图谱。我们不运行、不调试任何上传文件。</p>
