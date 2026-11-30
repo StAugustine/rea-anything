@@ -99,48 +99,47 @@ func (w *Worker) inspectArchive(ctx context.Context, job store.Job, samplePath s
 	return found, nil
 }
 
-func (w *Worker) plan(ctx context.Context, job store.Job, samplePath string, upload store.Upload) (profile.Profile, int64, string) {
+func (w *Worker) plan(ctx context.Context, job store.Job, samplePath string, upload store.Upload) (profile.Intent, profile.Profile, int64, string) {
 	if !profile.IsArchive(upload.Kind) {
-		chosen, ok := profile.For(upload.Kind)
-		if !ok {
-			w.Log.Printf("job %s: no analysis profile for kind %q", job.ID, upload.Kind)
-			return profile.Profile{}, 0, "this file type cannot be analyzed yet"
+		intent := profile.Intent{Kind: upload.Kind}
+		chosen, err := intent.Profile()
+		if err != nil {
+			w.Log.Printf("job %s: %v", job.ID, err)
+			return profile.Intent{}, profile.Profile{}, 0, "this file type cannot be analyzed yet"
 		}
-		return chosen, upload.Size, ""
+		return intent, chosen, upload.Size, ""
 	}
 	found, err := w.inspectArchive(ctx, job, samplePath)
 	if err != nil {
 		w.Log.Printf("job %s: archive inspection failed: %v", job.ID, err)
 		if errors.Is(err, errInspectOutOfMemory) {
-			return profile.Profile{}, 0, outOfMemory
+			return profile.Intent{}, profile.Profile{}, 0, outOfMemory
 		}
-		return profile.Profile{}, 0, archiveUnsafe
+		return profile.Intent{}, profile.Profile{}, 0, archiveUnsafe
 	}
 	if found.Code != "" {
 		w.Log.Printf("job %s: archive rejected (%s): %s", job.ID, found.Code, found.Error)
-		return profile.Profile{}, 0, archiveFailure(found.Code)
+		return profile.Intent{}, profile.Profile{}, 0, archiveFailure(found.Code)
 	}
 	kind, size := found.Choice.Primary.Kind, found.Choice.Primary.Size
-	chosen, ok := profile.InsideArchive(kind)
-	if !ok {
+	intent := profile.Intent{Kind: kind, InsideArchive: true, Encrypted: found.Package.Encrypted}
+	switch {
+	case upload.Kind == string(filekind.IPA):
+		intent.Origin = profile.FromIOS
+	case found.Package.Format == macAppFormat && kind == string(filekind.MachO):
+		intent.Origin = profile.FromMac
+	}
+	chosen, err := intent.Profile()
+	if err != nil {
 		w.Log.Printf("job %s: main program in the archive is %q, which has no profile", job.ID, kind)
 		if filekind.Known(kind) {
-			return profile.Profile{}, 0, "the main program in the archive is a " + kind + " file, which cannot be analyzed yet"
+			return profile.Intent{}, profile.Profile{}, 0, "the main program in the archive is a " + kind + " file, which cannot be analyzed yet"
 		}
-		return profile.Profile{}, 0, noProgramInArchive
+		return profile.Intent{}, profile.Profile{}, 0, noProgramInArchive
 	}
 	if size <= 0 || size > upload.Size*maxExpansion {
 		size = upload.Size
 	}
-	switch {
-	case upload.Kind == string(filekind.IPA):
-		chosen = chosen.FromIOSApp()
-	case found.Package.Format == macAppFormat && kind == string(filekind.MachO):
-		chosen = chosen.FromMacApp()
-	}
-	if found.Package.Encrypted {
-		chosen = chosen.WithEncryptedCode()
-	}
 	w.Log.Printf("job %s: archive holds a %s program of %d bytes (encrypted: %t)", job.ID, kind, size, found.Package.Encrypted)
-	return chosen, size, ""
+	return intent, chosen, size, ""
 }

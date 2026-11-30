@@ -210,7 +210,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) s
 		w.Log.Printf("job %s: sample unavailable: %v", job.ID, err)
 		return failed("the uploaded file is no longer available")
 	}
-	chosen, programBytes, refusal := w.plan(ctx, job, path, upload)
+	_, chosen, programBytes, refusal := w.plan(ctx, job, path, upload)
 	if refusal != "" {
 		return failed(refusal)
 	}
