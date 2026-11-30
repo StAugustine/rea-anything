@@ -252,7 +252,7 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
               <div className={styles.emptyCard}>
                 <span className={styles.emptyTitle}>{filtered ? "无匹配的公开地图" : byApp ? "暂无带应用身份的公开地图" : "暂无公开地图"}</span>
                 <span className={styles.emptyText}>
-                  {filtered ? "换个关键词，或减少筛选条件再试。" : "分析完成后，在报告页切换为「公开」即可展示在这里。"}
+                  {filtered ? "换个关键词，或减少筛选条件再试。" : "上传一个应用，分析完成后会自动展示在这里。"}
                 </span>
                 {filtered ? (
                   <Link className={styles.clear} href={mapsLink({ ...search, q: "", origin: "", platform: "", has: [] })}>

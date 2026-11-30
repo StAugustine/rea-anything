@@ -5,13 +5,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { defaultMaxUploadBytes, earlierText, fetchIntake, isFormatRefusal, isReleaseLink, linkErrorText, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
 import { acceptedText, formatBytes } from "@/lib/format";
+import { publishNotice, removalEmail } from "@/lib/publication";
 import { publicQueueText } from "@/lib/queue-view";
 import { addSample, progressDetail, uploadView, type RateSample, type UploadView } from "@/lib/upload-rate";
 import styles from "@/app/home.module.css";
+import consent from "./consent.module.css";
 import { KeySignup } from "./KeySignup";
 import { siteStyles } from "./Site";
 
 type Mode = "platform" | "own";
+
+const needsAgreement = "请先勾选上方说明，确认分析结果会公开。";
 
 const intakeRefreshMs = 30_000;
 const progressPaintMs = 250;
@@ -21,6 +25,8 @@ export function Uploader() {
   const input = useRef<HTMLInputElement>(null);
   const keyId = useId();
   const linkId = useId();
+  const consentId = useId();
+  const [agreed, setAgreed] = useState(false);
   const [link, setLink] = useState("");
   const [fetching, setFetching] = useState(false);
   const [mode, setMode] = useState<Mode>("platform");
@@ -76,6 +82,10 @@ export function Uploader() {
       setError(`文件过大，上限为 ${formatBytes(maxBytes)}。`);
       return;
     }
+    if (!agreed) {
+      setError(needsAgreement);
+      return;
+    }
     if (mode === "own" && modelKey.trim().length < 16) {
       setError("请先填写 ZenMux 密钥，再选择文件。");
       return;
@@ -109,6 +119,10 @@ export function Uploader() {
     setEarlier(undefined);
     if (!isReleaseLink(link)) {
       setError("仅支持 GitHub Release 文件下载链接，格式如 https://github.com/owner/repo/releases/download/tag/file。");
+      return;
+    }
+    if (!agreed) {
+      setError(needsAgreement);
       return;
     }
     if (mode === "own" && modelKey.trim().length < 16) {
@@ -174,6 +188,30 @@ export function Uploader() {
           <KeySignup />
         </div>
       ) : null}
+
+      <label className={consent.consent} htmlFor={consentId}>
+        <input
+          id={consentId}
+          className={consent.box}
+          type="checkbox"
+          checked={agreed}
+          disabled={busy}
+          onChange={(event) => {
+            setAgreed(event.currentTarget.checked);
+            if (event.currentTarget.checked && error === needsAgreement) setError("");
+          }}
+        />
+        <span className={consent.text}>
+          <span className={consent.title}>我已了解：分析结果会直接公开</span>
+          <span>
+            {publishNotice}如需删除，发邮件到{" "}
+            <a className={consent.mail} href={`mailto:${removalEmail}`}>
+              {removalEmail}
+            </a>
+            。
+          </span>
+        </span>
+      </label>
 
       <div
         className={`${styles.drop} ${over ? styles.dropOver : ""} ${busy ? styles.dropBusy : ""}`}

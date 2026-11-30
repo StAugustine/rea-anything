@@ -5,7 +5,7 @@ import { HomeScene } from "@/components/hero-scene/HomeScene";
 import { Header, SiteNav } from "@/components/Site";
 import { SiteFooter } from "@/components/SiteFooter";
 import { Uploader } from "@/components/Uploader";
-import { formatBytes, retentionText } from "@/lib/format";
+import { retentionText } from "@/lib/format";
 import { loadFormats, loadJob, loadPublic } from "@/lib/server-api";
 import styles from "./home.module.css";
 
@@ -22,15 +22,14 @@ export default async function Home() {
   const keeps = retentionText(support.uploadTtlSeconds);
   const facts = [
     analysed > 0 ? `${analysed} 种格式` : "",
-    support.maxUploadBytes > 0 ? `最大 ${formatBytes(support.maxUploadBytes)}` : "",
-    `通常 ${typicalTime}`,
-    `原始文件 ${keeps}删除`,
+    "断网沙箱",
+    "自带密钥",
   ].filter((part) => part !== "");
   const stats = [
-    { label: "格式", value: analysed > 0 ? `${analysed} 种` : "多种", text: "Android、iOS、Windows、macOS、Linux 的安装包与程序" },
-    { label: "耗时", value: typicalTime, text: "约 20 个节点；小包两三分钟，大型原生程序约十分钟" },
-    { label: "留存", value: support.uploadTtlSeconds > 0 ? keeps : "到期", text: "原始文件自动销毁，仅本人与沙箱可见" },
-    { label: "隐私", value: "入库前", text: "自动隐去密钥、令牌、邮箱与手机号" },
+    { label: "引擎", value: "rea + dsh", text: "DeepSeek Harness 驱动 Ghidra 与 JADX" },
+    { label: "格式", value: analysed > 0 ? `${analysed} 种` : "多种", text: "APK、IPA、EXE、DMG、deb 等" },
+    { label: "耗时", value: typicalTime, text: "支持自带 ZenMux Key 独立通道" },
+    { label: "沙箱", value: "只读不运行", text: keeps ? `入库前脱敏，原包 ${keeps}销毁` : "入库前脱敏，到期自动销毁" },
   ];
   return (
     <HomeScene className={`${styles.page} ${styles.scene}`}>
@@ -39,13 +38,14 @@ export default async function Home() {
       </Header>
 
       <section className={styles.hero} data-scene="hero" data-scene-drag>
+        <span className={styles.heroEyebrow}>DeepSeek Harness · Ghidra · JADX</span>
         <h1 className={styles.title}>
-          <span className={styles.titleLine}>每个应用，</span>
+          <span className={styles.titleLine}>在线跑 rea</span>
           <span className={styles.titleLine}>
-            都是一张<span className={styles.titleAccent}>地图</span>。
+            给 App 照 <span className={styles.titleAccent}>X 光</span>
           </span>
         </h1>
-        <p className={styles.lead}>拖入安装包，看清架构、外联与权限。</p>
+        <p className={styles.lead}>拖入安装包，外联、权限、源码一眼看穿</p>
         <div className={styles.heroActions}>
           <a className={styles.primary} href="#upload">
             选择安装包
@@ -134,12 +134,12 @@ export default async function Home() {
           <div className={styles.feature} data-reveal data-spotlight>
             <div className={`${styles.featureArt} ${styles.featureChips}`} aria-hidden="true">
               <span className={styles.featureSwitch}>
-                <span className={styles.featureSwitchOn}>仅自己</span>
-                <span>公开</span>
+                <span className={styles.featureSwitchOn}>公开</span>
+                <span>共享</span>
               </span>
             </div>
-            <h3 className={styles.featureTitle}>默认私有</h3>
-            <p className={styles.featureText}>是否公开由你决定；即便公开也仅展示报告与图谱，原始文件永不对外分发。</p>
+            <h3 className={styles.featureTitle}>结果公开共享</h3>
+            <p className={styles.featureText}>分析完成即公开，汇入大家共享的应用地图；只展示报告与图谱，原始文件永不对外分发，删除可发邮件。</p>
           </div>
         </div>
       </section>
@@ -164,8 +164,8 @@ export default async function Home() {
         </div>
         <MapGrid items={gallery}>
           <div className={styles.slot}>
-            <span className={styles.slotTitle}>公开你的应用地图</span>
-            <span className={styles.slotText}>分析完成后，在报告页切换为「公开」即可展示在这里。</span>
+            <span className={styles.slotTitle}>加入你的应用地图</span>
+            <span className={styles.slotText}>上传一个应用，分析完成后会自动展示在这里。</span>
           </div>
         </MapGrid>
       </section>

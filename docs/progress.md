@@ -1584,4 +1584,8 @@
 - 2026-11-30 M36 完成：第二批三个原生程序在 runsc 下私有分析完：ripgrep（Rust 静态 ELF）15 条 14 步 $0.0239；Syncthing（Go）18 条 12 步 $0.0234；KeePassXC（AppImage）16 条 11 步 $0.0216，每个约半小时。逐份过目无敏感内容；KeePassXC 的 8 处脱敏未逐条核对来源，是发现里的邮箱一类。局限：Syncthing 的出网清单只有 github.com 与 golang.org，没有它的发现与中继服务器（运行时从配置拼出，静态看不到），报告页已有「没有发现不等于没有」的说明
   - 部署 `a1bf66a`（含另一个会话的磁盘防刷满）后 `/terms`、`/privacy` 200，`rea-watch` 为 ok；随后把 9 份报告以全文证据公开（全部开源）：公开列表 9 条，公开报告页 `public, s-maxage=300`。三个任务的账已并入
   - M36 下只剩更早里程碑遗留的四项（NSIS 注册表与快捷方式、AAB 两项、提前收尾续读、.NET 方法体），不属于上线，留在原处
-
+- 2026-11-30 完成即公开（用户决定：「在正式分析前提示用户，会直接公开结果，如果想删除可以邮箱联系，完全取消默认私密并公开的逻辑」；存量私有结果一并转公开，因为还没有用户；取消属主自助删除已公开结果；「只公开出处」取消，一律公开全部证据）：
+  - 数据：`jobs` 去掉 `visibility` 与 `public_evidence` 两列，旧库打开时先删 `jobs_public` 索引再 `DROP COLUMN`（`store/schema.go` 的 `droppedIndexes` / `droppedColumns`，替代原来的 `addedColumns`）；公开的唯一定义是 `status = completed AND taken_down = 0`（`store/app.go` 的 `publiclyListed`，列表、应用页、按哈希复用、统计共用），新索引 `jobs_listed`。存量已完成的任务因此全部公开
+  - api：去掉 `POST /api/jobs/{id}/visibility` 与 `httpapi/evidence.go`；任务详情与列表不再带 `visibility` / `public_evidence`；非属主只能读已完成且未下架的任务。直接上传、开始分片上传、按链接取文件都要 `X-Publish-Result: agreed`，否则 428 且不落盘。`DELETE /api/jobs/{id}` 保留给还没公开的任务（排队中取消、失败或提前结束的清理），已完成的返回 409「只能发邮件」
+  - 界面：首页上传区上方加勾选「我已了解：分析结果会直接公开」，附删除邮箱，不勾不能上传或拉取；报告页去掉可见性分段、删除按钮与「只公开出处」，属主页脚写删除请发邮件（`mailto` 带报告号）；「我的地图」只对未公开的任务给删除；首页特性卡、页脚、条款、隐私、404、广场空状态等文案同步。共享缓存判断改为匿名请求拿到 `mine: false` 即公开
+  - 夹具与脚本：导出夹具去掉两字段，删 `synth-public-sources` 与对应截图页；e2e 脚本上传带确认头并用 `?rerun=1`（同一样本已有公开结果时不再复用），「发布」步骤改为核对完成即公开、属主删除得到 409

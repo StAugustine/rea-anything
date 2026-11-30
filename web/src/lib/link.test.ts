@@ -41,9 +41,9 @@ describe("submitLink", () => {
     expect(await submitLink("https://github.com/o/r/releases/download/v1/f", "sk-some-user-key-000", true)).toEqual({ jobId: "j1", reused: true, shared: false });
     expect(calls[0]?.url).toBe("/api/uploads/links");
     expect(calls[0]?.init.body).toBe(JSON.stringify({ url: "https://github.com/o/r/releases/download/v1/f" }));
-    expect(calls[0]?.init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(calls[0]?.init.headers).toEqual({ "Content-Type": "application/json", "X-Publish-Result": "agreed" });
     expect(calls[1]?.url).toBe("/api/uploads/links?rerun=1");
-    expect(calls[1]?.init.headers).toEqual({ "Content-Type": "application/json", "X-Model-Key": "sk-some-user-key-000" });
+    expect(calls[1]?.init.headers).toEqual({ "Content-Type": "application/json", "X-Publish-Result": "agreed", "X-Model-Key": "sk-some-user-key-000" });
   });
 });
 

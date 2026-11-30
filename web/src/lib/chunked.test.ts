@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, singleRequestBytes, submitFile, uploadFile, type ResumeStore } from "./api";
+import { ApiError, publishHeader, singleRequestBytes, submitFile, uploadFile, type ResumeStore } from "./api";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -155,6 +155,19 @@ describe("uploadFile in parts", () => {
     });
     await uploadFile(bigFile(size), "sk-user-key-0123456789", undefined, memoryStore());
     expect(keyed).toEqual(["POST /api/uploads/sessions", `POST /api/uploads/sessions/${"a".repeat(32)}/complete`]);
+  });
+
+  it("agrees to publish the result when it opens an upload, in parts or whole", async () => {
+    const server = fakeServer(size, part);
+    const agreed: string[] = [];
+    stub(server);
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (new Headers(init?.headers).get(publishHeader) === "agreed") agreed.push(`${init?.method ?? "GET"} ${input}`);
+      return inner(input, init);
+    });
+    await uploadFile(bigFile(size), "", undefined, memoryStore());
+    expect(agreed).toEqual(["POST /api/uploads/sessions"]);
   });
 
   it("reports an earlier result for the same file and asks for a rerun only when told to", async () => {

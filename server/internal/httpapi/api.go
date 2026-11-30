@@ -25,6 +25,8 @@ const (
 	fileField         = "file"
 	multipartOverhead = 1 << 20
 	modelKeyHeader    = "X-Model-Key"
+	publishHeader     = "X-Publish-Result"
+	publishAgreed     = "agreed"
 )
 
 type API struct {
@@ -77,8 +79,6 @@ type jobView struct {
 	KeySource     string              `json:"key_source,omitempty"`
 	Upload        jobUploadView       `json:"upload"`
 	Status        string              `json:"status"`
-	Visibility    string              `json:"visibility"`
-	Evidence      string              `json:"public_evidence"`
 	QueuePosition int                 `json:"queue_position"`
 	WaitSeconds   int                 `json:"wait_seconds"`
 	OwnKeyWait    *int                `json:"own_key_wait_seconds,omitempty"`
@@ -125,7 +125,6 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/jobs/{id}/retry", a.retryJob)
 	mux.HandleFunc("POST /api/jobs/{id}/key", a.attachKey)
 	mux.HandleFunc("GET /api/jobs/{id}/events", a.streamJob)
-	mux.HandleFunc("POST /api/jobs/{id}/visibility", a.setVisibility)
 	mux.HandleFunc("GET /api/public", a.listPublic)
 	mux.HandleFunc("GET /api/public/facets", a.publicFacets)
 	mux.HandleFunc("GET /api/apps", a.listApps)
@@ -224,6 +223,18 @@ func (a *API) sealUserKey(w http.ResponseWriter, userKey, jobID string) ([]byte,
 	return sealed, true
 }
 
+func public(job store.Job) bool {
+	return job.Status == store.StatusCompleted && !job.TakenDown
+}
+
+func (a *API) agreedToPublish(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get(publishHeader) == publishAgreed {
+		return true
+	}
+	a.fail(w, http.StatusPreconditionRequired, "every result is published once the analysis completes; send "+publishHeader+": "+publishAgreed+" to accept")
+	return false
+}
+
 func (a *API) userKey(w http.ResponseWriter, r *http.Request) (string, bool) {
 	userKey := r.Header.Get(modelKeyHeader)
 	if userKey == "" {
@@ -242,6 +253,9 @@ func (a *API) userKey(w http.ResponseWriter, r *http.Request) (string, bool) {
 
 func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, a.Uploads.MaxBytes+multipartOverhead)
+	if !a.agreedToPublish(w, r) {
+		return
+	}
 	userKey, ok := a.userKey(w, r)
 	if !ok {
 		return
@@ -378,7 +392,7 @@ func (a *API) visibleJob(r *http.Request) (store.Job, bool, error) {
 		return store.Job{}, false, err
 	}
 	owner, known := knownOwner(r)
-	if (known && owner == job.Owner) || job.Visibility == store.VisibilityPublic {
+	if (known && owner == job.Owner) || public(job) {
 		return job, true, nil
 	}
 	return store.Job{}, false, nil
@@ -441,9 +455,9 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		App:      app,
 		Expected: view.Expected, Ahead: view.Ahead,
 		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,
-		ID: job.ID, Status: job.Status, Visibility: job.Visibility, Evidence: job.Evidence, QueuePosition: position, WaitSeconds: view.Wait, OwnKeyWait: view.OwnKey,
-		Error: job.Error, Report: shownReport(job, mine), Steps: job.Steps, SpentUSD: job.SpentUSD,
-		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: shownFindings(job, mine, findings), Endpoints: EndpointsOf(findings),
+		ID: job.ID, Status: job.Status, QueuePosition: position, WaitSeconds: view.Wait, OwnKeyWait: view.OwnKey,
+		Error: job.Error, Report: job.Report, Steps: job.Steps, SpentUSD: job.SpentUSD,
+		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: findings, Endpoints: EndpointsOf(findings),
 		Redactions: job.Redactions, Overview: json.RawMessage(job.Overview),
 	})
 }
@@ -461,6 +475,9 @@ func (a *API) deleteJob(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, store.ErrJobRunning):
 		a.fail(w, http.StatusConflict, "a running analysis cannot be deleted; wait until it ends")
+		return
+	case errors.Is(err, store.ErrJobPublished):
+		a.fail(w, http.StatusConflict, "a completed analysis is public and is removed only on request by email")
 		return
 	case err != nil:
 		a.Log.Printf("delete job: %v", err)

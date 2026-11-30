@@ -11,7 +11,7 @@ import (
 	"rea-anything/server/internal/appid"
 )
 
-const publiclyListed = `j.visibility = '` + VisibilityPublic + `' AND j.status = '` + StatusCompleted + `' AND j.taken_down = 0`
+const publiclyListed = `j.status = '` + StatusCompleted + `' AND j.taken_down = 0`
 
 func (s *Store) SetJobApp(ctx context.Context, jobID string, app appid.App, now time.Time) error {
 	_, err := s.db.ExecContext(ctx,

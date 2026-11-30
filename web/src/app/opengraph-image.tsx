@@ -8,7 +8,7 @@ export const contentType = "image/png";
 export const alt = "rea · 应用 X 光机：拖进一个安装包，看穿它由什么组成、连到哪里、要了哪些权限";
 
 const brand = "rea";
-const eyebrow = "静态逆向";
+const eyebrow = "rea + dsh · 静态逆向";
 const headline = "应用 X 光机";
 const tagline = "拖进一个安装包，看穿它由什么组成、连到哪里、要了哪些权限。";
 const promise = "只读，不运行";

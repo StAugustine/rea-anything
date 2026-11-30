@@ -46,9 +46,6 @@ func (f *fixture) publishWith(t *testing.T, name string, finished time.Time, fin
 	if err := f.api.Store.FinishJob(ctx, created.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, finished); err != nil {
 		t.Fatal(err)
 	}
-	if resp, data := f.postJSON(t, "/api/jobs/"+created.JobID+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
-		t.Fatalf("%d %s", resp.StatusCode, data)
-	}
 }
 
 func (f *fixture) facets(t *testing.T, query string) facetsView {

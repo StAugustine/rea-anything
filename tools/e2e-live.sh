@@ -30,11 +30,6 @@ expect_cache() {
   [ "$got" = "$want" ] || fail "expected Cache-Control \"$want\", got \"$got\": $*"
 }
 
-publish() {
-  curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $1" -H 'Content-Type: application/json' \
-    -d '{"visibility":"public"}' "$base/api/jobs/$2/visibility"
-}
-
 moderate() {
   ssh "$host" "sudo rea-compose exec -T api /usr/local/bin/server $1 -db /data/app.db -job $2" >/dev/null 2>&1 || fail "server $1 -job $2"
 }
@@ -45,13 +40,13 @@ expect_status 308 "http://${base#https://}/"
 curl -s "$base/robots.txt" | grep -q '^Disallow: /$' || fail "robots.txt does not keep the site out of search engines"
 
 step "upload"
-code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -F "file=@$sample" "$base/api/uploads")"
+code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -H 'X-Publish-Result: agreed' -F "file=@$sample" "$base/api/uploads?rerun=1")"
 [ "$code" = "201" ] || fail "upload returned $code: $(cat "$work/upload.json")"
 job="$(jq -r '.job_id' "$work/upload.json")"
 token="$(jq -r '.owner_token' "$work/upload.json")"
 printf 'job %s\n' "$job"
 
-step "private by default"
+step "hidden until completed"
 expect_status 404 "$base/api/jobs/$job"
 
 step "sandbox runs under runsc"
@@ -75,8 +70,7 @@ done
 [ "$status" = "completed" ] || fail "job ended as $status: $(jq -r '.error // ""' "$work/job.json")"
 printf 'findings %s, steps %s, spent $%s\n' "$(jq '.findings | length' "$work/job.json")" "$(jq -r '.steps' "$work/job.json")" "$(jq -r '.spent_usd' "$work/job.json")"
 
-step "publish and cache headers"
-[ "$(publish "$token" "$job")" = "200" ] || fail "publish failed"
+step "public once completed and cache headers"
 expect_status 200 "$base/jobs/$job/report"
 expect_cache "public, s-maxage=300" "$base/jobs/$job/report"
 expect_cache "private, no-store" "$base/api/jobs/$job"
@@ -85,12 +79,10 @@ curl -s "$base/api/public" | jq -e --arg id "$job" '.jobs | map(.id) | index($id
 step "takedown and restore"
 moderate takedown "$job"
 expect_status 404 "$base/api/jobs/$job"
-[ "$(publish "$token" "$job")" = "403" ] || fail "a taken-down report was published again"
 moderate restore "$job"
-[ "$(publish "$token" "$job")" = "200" ] || fail "a restored report could not be published"
+expect_status 200 "$base/api/jobs/$job"
 
-step "delete"
-expect_status 204 -X DELETE -H "Authorization: Bearer $token" "$base/api/jobs/$job"
-expect_status 404 "$base/jobs/$job/report"
+step "owner cannot delete a published report"
+expect_status 409 -X DELETE -H "Authorization: Bearer $token" "$base/api/jobs/$job"
 
 printf 'e2e-live passed: %s\n' "$job"

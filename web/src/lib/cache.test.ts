@@ -3,10 +3,10 @@ import { cacheControlFor, jobIdOfReportPath, viewOf } from "./cache";
 
 describe("viewOf", () => {
   it("treats only an anonymously readable public job as public", () => {
-    expect(viewOf(200, { visibility: "public" })).toBe("public");
-    expect(viewOf(200, { visibility: "private" })).toBe("owner");
+    expect(viewOf(200, { mine: false })).toBe("public");
+    expect(viewOf(200, { mine: true })).toBe("owner");
     expect(viewOf(404, { error: "job not found" })).toBe("owner");
-    expect(viewOf(500, { visibility: "public" })).toBe("owner");
+    expect(viewOf(500, { mine: false })).toBe("owner");
     expect(viewOf(200, null)).toBe("owner");
     expect(viewOf(200, "public")).toBe("owner");
   });

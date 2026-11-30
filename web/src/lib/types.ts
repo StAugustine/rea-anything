@@ -31,10 +31,6 @@ export type JobStatus =
   | "token_limit"
   | "timeout";
 
-export type Visibility = "private" | "public";
-
-export type PublicEvidence = "full" | "sources";
-
 export type OriginKind = "class" | "file" | "function" | "check" | "other";
 
 export interface Origin {
@@ -105,8 +101,6 @@ export interface Job {
   key_source?: "platform" | "user";
   upload: JobUpload;
   status: JobStatus;
-  visibility: Visibility;
-  public_evidence: PublicEvidence;
   queue_position: number;
   wait_seconds?: number;
   own_key_wait_seconds?: number;
@@ -129,7 +123,6 @@ export interface Job {
 export interface Listing {
   id: string;
   status: JobStatus;
-  visibility: Visibility;
   app_name?: string;
   headline?: string;
   kind: string;

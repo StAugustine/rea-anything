@@ -100,7 +100,7 @@ func (a *API) snapshot(ctx context.Context, id string) (statusEvent, error) {
 	}, nil
 }
 
-func (a *API) pump(ctx context.Context, stream *eventStream, job store.Job, mine bool, lastSeq int) error {
+func (a *API) pump(ctx context.Context, stream *eventStream, job store.Job, lastSeq int) error {
 	jobID := job.ID
 	var previous statusEvent
 	var shown store.Activity
@@ -123,7 +123,7 @@ func (a *API) pump(ctx context.Context, stream *eventStream, job store.Job, mine
 			}
 			previous, sentStatus, lastWrite = current, true, a.Now()
 		}
-		for _, item := range shownFindings(job, mine, findings) {
+		for _, item := range findings {
 			if err := stream.send("finding", strconv.Itoa(item.Seq), item); err != nil {
 				return err
 			}
@@ -181,7 +181,7 @@ func (a *API) streamJob(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	ctx, cancel := context.WithTimeout(r.Context(), a.Events.MaxStream)
 	defer cancel()
-	if err := a.pump(ctx, &eventStream{w: w, flusher: flusher}, job, ownedBy(r, job), resumeFrom(r)); err != nil && ctx.Err() == nil {
+	if err := a.pump(ctx, &eventStream{w: w, flusher: flusher}, job, resumeFrom(r)); err != nil && ctx.Err() == nil {
 		a.Log.Printf("stream job %s: %v", job.ID, err)
 	}
 }
@@ -249,7 +249,7 @@ func (a *API) outlookOf(ctx context.Context, job store.Job, kind string, size in
 	}
 	lookup := a.rangeLookup(ctx)
 	view := outlook{Expected: lookup(estimate.BucketOf(kind, size)), Ahead: []estimate.Ahead{}}
-	if job.Status != store.StatusQueued || job.Visibility != store.VisibilityPrivate {
+	if job.Status != store.StatusQueued {
 		return view
 	}
 	around, err := a.Store.QueueAround(ctx, job.ID)

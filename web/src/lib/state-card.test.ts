@@ -10,7 +10,7 @@ const jobs = readdirSync(directory)
   .map((name) => ({ name: name.slice(0, -".json".length), job: JSON.parse(readFileSync(directory + name, "utf8")) as Job }));
 
 function cardOf(job: Job) {
-  return stateCard({ status: job.status, error: job.error, findings: job.findings.length, limitations: job.overview?.limitations, takenDown: job.taken_down, queuePosition: job.queue_position, waitSeconds: job.wait_seconds, mine: job.mine, visibility: job.visibility });
+  return stateCard({ status: job.status, error: job.error, findings: job.findings.length, limitations: job.overview?.limitations, takenDown: job.taken_down, queuePosition: job.queue_position, waitSeconds: job.wait_seconds, mine: job.mine });
 }
 
 describe("state cards", () => {
@@ -125,9 +125,9 @@ describe("state cards", () => {
   });
 
   it("says who can see a finished map according to who is looking", () => {
-    expect(stateCard({ status: "completed", findings: 3, mine: true, visibility: "private" }).body).toContain("仅自己可见");
-    expect(stateCard({ status: "completed", findings: 3, mine: true, visibility: "public" }).body).toContain("已设为公开");
-    expect(stateCard({ status: "completed", findings: 3, mine: false, visibility: "public" }).body).toBe("此为公开地图，由上传者主动公开。");
+    expect(stateCard({ status: "completed", findings: 3, mine: true }).body).toContain("已公开");
+    expect(stateCard({ status: "completed", findings: 3, mine: true }).body).toContain("发邮件");
+    expect(stateCard({ status: "completed", findings: 3, mine: false }).body).toBe("此为公开地图。");
   });
 
   it("stays general in a list, where position, activity and reasons are not known", () => {

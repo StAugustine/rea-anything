@@ -53,7 +53,7 @@ jq --sort-keys '. + {mine: true, taken_down: false, key_source: "platform", wait
 - 内存不够：`synth-oom`（7 条后停下）、`synth-oom-empty`（没有发现）。
 - 模型那一侧：`synth-key-rejected`、`synth-key-no-credit`（自带密钥）、`synth-platform-key-rejected`（平台密钥）、`synth-model-down`（4 条后连不上）。
 - 没有结果：`synth-failed-internal`、`-key`、`-expired`、`-too-large`、`-unsafe`、`-inner-kind`。`error` 的文字逐字取自 `server/internal/worker` 与 `server/internal/dshrun`，后端改了文案这里要跟着改。
-- 其他：`synth-taken-down`（已下架）、`synth-public`（别人看到的公开视图，没有文件名与密钥来源）、`synth-public-sources`（「只公开出处」的公开视图：`public_evidence` 为 `sources`，证据没有 `detail`）、`synth-limited`（四种「结果有限」各一条，说明文字是占位）。
+- 其他：`synth-taken-down`（已下架）、`synth-public`（别人看到的公开视图，没有文件名与密钥来源）、`synth-limited`（四种「结果有限」各一条，说明文字是占位）。
 
 上传时就被拒的情况（不认识的类型、认得但不分析、磁盘将满、按链接取文件失败）不产生任务，不在这里，由夹具服务按接口回放。
 

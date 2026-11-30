@@ -28,6 +28,9 @@ func viewOf(state upload.Progress) sessionView {
 }
 
 func (a *API) beginUpload(w http.ResponseWriter, r *http.Request) {
+	if !a.agreedToPublish(w, r) {
+		return
+	}
 	userKey, ok := a.userKey(w, r)
 	if !ok {
 		return

@@ -65,7 +65,7 @@ func (s *Store) AdminJobs(ctx context.Context, status string, limit int) (jobs [
 		where, args = `j.status = ?`, []any{status}
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT j.id, j.owner, j.status, j.visibility, j.key_source, COALESCE(j.error, ''), j.spent_usd, j.steps, j.taken_down,
+		`SELECT j.id, j.owner, j.status, j.key_source, COALESCE(j.error, ''), j.spent_usd, j.steps, j.taken_down,
 		 j.created_at, j.started_at, j.finished_at, u.kind, u.size
 		 FROM jobs j JOIN uploads u ON u.id = j.upload_id WHERE `+where+` ORDER BY j.created_at DESC, j.id LIMIT ?`, append(args, limit)...)
 	if err != nil {
@@ -76,7 +76,7 @@ func (s *Store) AdminJobs(ctx context.Context, status string, limit int) (jobs [
 		var job AdminJob
 		var created int64
 		var started, finished sql.NullInt64
-		if err := rows.Scan(&job.ID, &job.Owner, &job.Status, &job.Visibility, &job.KeySource, &job.Error, &job.SpentUSD, &job.Steps, &job.TakenDown,
+		if err := rows.Scan(&job.ID, &job.Owner, &job.Status, &job.KeySource, &job.Error, &job.SpentUSD, &job.Steps, &job.TakenDown,
 			&created, &started, &finished, &job.Kind, &job.Size); err != nil {
 			return nil, fmt.Errorf("list jobs: %w", err)
 		}
@@ -131,8 +131,7 @@ func (s *Store) Totals(ctx context.Context) (Totals, error) {
 		return Totals{}, err
 	}
 	err = s.db.QueryRowContext(ctx,
-		`SELECT (SELECT COUNT(DISTINCT owner) FROM jobs), (SELECT COUNT(*) FROM jobs WHERE visibility = ? AND taken_down = 0), (SELECT COUNT(*) FROM jobs WHERE taken_down = 1)`,
-		VisibilityPublic).Scan(&totals.Owners, &totals.Public, &totals.TakenDown)
+		`SELECT (SELECT COUNT(DISTINCT owner) FROM jobs), (SELECT COUNT(*) FROM jobs j WHERE `+publiclyListed+`), (SELECT COUNT(*) FROM jobs WHERE taken_down = 1)`).Scan(&totals.Owners, &totals.Public, &totals.TakenDown)
 	if err != nil {
 		return Totals{}, fmt.Errorf("count totals: %w", err)
 	}

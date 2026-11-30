@@ -30,9 +30,6 @@ func (f *fixture) publish(t *testing.T, name, identity string, finished time.Tim
 	if err := f.api.Store.FinishJob(ctx, created.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, finished); err != nil {
 		t.Fatal(err)
 	}
-	if resp, data := f.postJSON(t, "/api/jobs/"+created.JobID+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
-		t.Fatalf("%d %s", resp.StatusCode, data)
-	}
 }
 
 func (f *fixture) search(t *testing.T, query string) (reply, []string, string) {
@@ -64,8 +61,7 @@ func TestPublicMapsCanBeSearchedByNameAndPackageAndPagedThrough(t *testing.T) {
 	f.publish(t, "Notes 100%", "Package com.acme.notes.", base.Add(2*time.Minute))
 	f.publish(t, "计算器", "包名 org.example.calc。", base.Add(3*time.Minute))
 	f.publish(t, "Level Pro", "Package org.other.levelpro.", base.Add(3*time.Minute))
-	private := f.upload(t, "")
-	f.finish(t, private.JobID)
+	f.upload(t, "")
 
 	for query, want := range map[string]string{
 		"":                             "Level Pro,计算器,Notes 100%,Level|计算器,Level Pro,Notes 100%,Level",

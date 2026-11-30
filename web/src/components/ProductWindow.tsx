@@ -84,7 +84,7 @@ export function ProductWindow({ job }: { job: Job }) {
           完成
         </span>
         <span className={styles.windowRule} aria-hidden="true" />
-        <span className={styles.windowFacts}>真实分析结果，由上传者公开</span>
+        <span className={styles.windowFacts}>真实分析结果，来自公开地图</span>
         <span className={styles.windowFacts}>
           {job.findings.length} 个发现{took ? ` · ${took}` : ""}
         </span>

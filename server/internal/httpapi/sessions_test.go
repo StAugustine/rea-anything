@@ -285,8 +285,8 @@ func TestSameFileFromTheSameOwnerReturnsTheEarlierJobUnlessARerunIsAsked(t *test
 		t.Fatalf("the newest job for this file is the one still queued: %d %+v", resp.StatusCode, pending)
 	}
 	resp, stranger := post("", "/api/uploads")
-	if resp.StatusCode != http.StatusCreated || stranger.Reused || stranger.JobID == first.JobID || stranger.JobID == forced.JobID {
-		t.Fatalf("another owner never receives someone else's job: %d %+v", resp.StatusCode, stranger)
+	if resp.StatusCode != http.StatusOK || !stranger.Reused || !stranger.Public || stranger.JobID != first.JobID {
+		t.Fatalf("another owner is offered the completed public job, never the queued one: %d %+v", resp.StatusCode, stranger)
 	}
 	f.api.Uploads.PartBytes = 1 << 20
 	data := apk(t)

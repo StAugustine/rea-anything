@@ -143,7 +143,7 @@ while IFS="$tab" read -r kind file sha256 license url purpose; do
   [ "$from" != "$kind" ] || from=""
   [ -z "$from" ] || continue
   step "$kind: $file"
-  code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -F "file=@samples/$kind/$file" "$base/api/uploads")"
+  code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -H 'X-Publish-Result: agreed' -F "file=@samples/$kind/$file" "$base/api/uploads?rerun=1")"
   case "$code" in
     201)
       case "$purpose" in
@@ -176,7 +176,7 @@ if [ -z "$set_name" ] && { [ -z "$only" ] || [ "$only" = "zip" ]; }; then
   step "zip without a program"
   printf 'nothing to analyze here\n' >"$work/notes.txt"
   (cd "$work" && zip -q empty.zip notes.txt)
-  code="$(curl -s -o "$work/empty-upload.json" -w '%{http_code}' -F "file=@$work/empty.zip" "$base/api/uploads")"
+  code="$(curl -s -o "$work/empty-upload.json" -w '%{http_code}' -H 'X-Publish-Result: agreed' -F "file=@$work/empty.zip" "$base/api/uploads?rerun=1")"
   if [ "$code" = "201" ]; then
     empty_job="$(jq -r '.job_id' "$work/empty-upload.json")"
     empty_token="$(jq -r '.owner_token' "$work/empty-upload.json")"

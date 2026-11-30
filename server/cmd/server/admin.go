@@ -51,7 +51,7 @@ func oneLine(text string, limit int) string {
 
 func flagsOf(job store.AdminJob) string {
 	marks := []string{}
-	if job.Visibility == store.VisibilityPublic {
+	if !job.TakenDown && job.Status == store.StatusCompleted {
 		marks = append(marks, "public")
 	}
 	if job.TakenDown {

@@ -60,7 +60,6 @@ describe("fixture api", () => {
     const view = (await finished.json()) as Job;
     expect(finished.headers.get("cache-control")).toBe("private, no-store");
     expect(view.mine).toBe(false);
-    expect(view.visibility).toBe("public");
     expect(view.upload.filename).toBeUndefined();
     expect(view.key_source).toBeUndefined();
     for (const hidden of ["synth-queued", "apk-cicada-timeout", "synth-taken-down", "no-such-job"]) {
@@ -73,7 +72,7 @@ describe("fixture api", () => {
   it("lists public jobs newest first and filters them", async () => {
     const all = ((await (await fetch(`${base}/api/public?limit=60`)).json()) as { jobs: Listing[] }).jobs;
     expect(all.length).toBeGreaterThanOrEqual(10);
-    expect(all.every((entry) => entry.status === "completed" && entry.visibility === "public")).toBe(true);
+    expect(all.every((entry) => entry.status === "completed" && entry.taken_down !== true)).toBe(true);
     const finished = all.map((entry) => entry.finished_at ?? "");
     expect(finished).toEqual([...finished].sort().reverse());
     const few = ((await (await fetch(`${base}/api/public?limit=3`)).json()) as { jobs: Listing[] }).jobs;

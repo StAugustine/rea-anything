@@ -66,11 +66,6 @@ expect_cache() {
   [ "$got" = "$want" ] || fail "expected Cache-Control \"$want\", got \"$got\": $*"
 }
 
-publish() {
-  curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $1" -H 'Content-Type: application/json' \
-    -d '{"visibility":"public"}' "$base/api/jobs/$2/visibility"
-}
-
 moderate() {
   docker compose exec -T api /usr/local/bin/server "$1" -db /data/app.db -job "$2" >"$work/moderate.log" 2>&1 \
     || { cat "$work/moderate.log" >&2; fail "server $1 -job $2"; }
@@ -122,7 +117,7 @@ allowed="$(sandbox_fetch proxied https://zenmux.ai/api/v1/models)"
 
 step "upload"
 stored_before="$(stored_uploads)"
-curl -s -o "$work/upload.json" -w '%{http_code}' -F "file=@$sample" "$base/api/uploads" >"$work/upload.code"
+curl -s -o "$work/upload.json" -w '%{http_code}' -H 'X-Publish-Result: agreed' -F "file=@$sample" "$base/api/uploads?rerun=1" >"$work/upload.code"
 [ "$(cat "$work/upload.code")" = "201" ] || [ "$(cat "$work/upload.code")" = "200" ] || fail "upload returned $(cat "$work/upload.code"): $(cat "$work/upload.json")"
 job="$(jq -r '.job_id' "$work/upload.json")"
 token="$(jq -r '.owner_token' "$work/upload.json")"
@@ -153,12 +148,9 @@ printf 'findings %s, steps %s, spent $%s\n' "$findings" "$(jq -r '.steps' "$work
 [ "$findings" -ge "$min_findings" ] || fail "only $findings findings, need $min_findings"
 jq -e '.overview.app_name | length > 0' "$work/job.json" >/dev/null || fail "overview is missing"
 
-step "publish"
-expect_status 404 "$base/api/jobs/$job"
-expect_cache "private, no-store" "$base/jobs/$job/report"
-expect_cache "private, no-store" -H "Cookie: rea_owner=$token" "$base/jobs/$job/report"
-expect_status 200 -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-  -d '{"visibility":"public"}' "$base/api/jobs/$job/visibility"
+step "public once completed"
+expect_status 404 -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+  -d '{"visibility":"private"}' "$base/api/jobs/$job/visibility"
 expect_status 200 "$base/api/jobs/$job"
 expect_status 200 "$base/jobs/$job/report"
 curl -s "$base/api/public" | jq -e --arg id "$job" '.jobs | map(.id) | index($id) != null' >/dev/null || fail "job missing from the public list"
@@ -187,14 +179,12 @@ docker compose stop worker >/dev/null 2>&1 || fail "could not stop the worker"
 moderate takedown "$job"
 expect_status 404 "$base/api/jobs/$job"
 expect_cache "private, no-store" "$base/jobs/$job/report"
-[ "$(publish "$token" "$job")" = "403" ] || fail "a taken-down report was published again"
-curl -s -o "$work/again.json" -w '%{http_code}' -F "file=@$sample" "$base/api/uploads" >"$work/again.code"
+curl -s -o "$work/again.json" -w '%{http_code}' -H 'X-Publish-Result: agreed' -F "file=@$sample" "$base/api/uploads?rerun=1" >"$work/again.code"
 [ "$(cat "$work/again.code")" = "201" ] || fail "second upload returned $(cat "$work/again.code"): $(cat "$work/again.json")"
 again="$(jq -r '.job_id' "$work/again.json")"
 again_token="$(jq -r '.owner_token' "$work/again.json")"
 curl -s -H "Authorization: Bearer $again_token" "$base/api/jobs/$again" | jq -e '.taken_down == true' >/dev/null \
   || fail "a new upload of a taken-down sample is not marked"
-[ "$(publish "$again_token" "$again")" = "403" ] || fail "a new upload of a taken-down sample could be published"
 
 step "delete"
 expect_status 404 -X DELETE "$base/api/jobs/$again"
@@ -204,16 +194,11 @@ expect_status 404 -H "Authorization: Bearer $again_token" "$base/api/jobs/$again
 
 step "restore"
 moderate restore "$job"
-expect_status 404 "$base/api/jobs/$job"
-[ "$(publish "$token" "$job")" = "200" ] || fail "a restored report could not be published"
 expect_status 200 "$base/api/jobs/$job"
 
-step "delete a published report"
-expect_status 204 -X DELETE -H "Authorization: Bearer $token" "$base/api/jobs/$job"
-expect_status 404 -H "Authorization: Bearer $token" "$base/api/jobs/$job"
-expect_status 404 "$base/jobs/$job/report"
-curl -s "$base/api/public" | jq -e --arg id "$job" '.jobs | map(.id) | index($id) == null' >/dev/null || fail "deleted job is still in the public list"
-curl -s -H "Authorization: Bearer $token" "$base/api/mine" | jq -e '.jobs | length == 0' >/dev/null || fail "deleted job is still in the owner's list"
+step "a published report cannot be deleted by its owner"
+expect_status 409 -X DELETE -H "Authorization: Bearer $token" "$base/api/jobs/$job"
+expect_status 200 "$base/api/jobs/$job"
 [ "$(stored_uploads)" = "$stored_before" ] || fail "uploaded files were left behind: $(stored_uploads) stored, $stored_before before the run"
 
 printf 'e2e passed\n'

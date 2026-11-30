@@ -59,6 +59,9 @@ func (a *API) fetchUpload(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusNotFound, "fetching from links is not enabled on this server")
 		return
 	}
+	if !a.agreedToPublish(w, r) {
+		return
+	}
 	var wanted linkRequest
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, linkRequestBytes))
 	if err := decoder.Decode(&wanted); err != nil {

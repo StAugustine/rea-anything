@@ -2,8 +2,6 @@ package httpapi
 
 import (
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -27,7 +25,6 @@ const (
 type listingView struct {
 	ID         string     `json:"id"`
 	Status     string     `json:"status"`
-	Visibility string     `json:"visibility"`
 	AppName    string     `json:"app_name,omitempty"`
 	Headline   string     `json:"headline,omitempty"`
 	Kind       string     `json:"kind"`
@@ -73,7 +70,7 @@ func toListing(item store.Listing, mine bool) listingView {
 		categories = []string{}
 	}
 	view := listingView{
-		ID: item.Job.ID, Status: item.Job.Status, Visibility: item.Job.Visibility,
+		ID: item.Job.ID, Status: item.Job.Status,
 		AppName: overview.AppName, Headline: overview.Headline, Kind: item.Kind, Size: item.Size,
 		Categories: categories, CreatedAt: item.Job.CreatedAt, FinishedAt: item.Job.FinishedAt,
 		Origins: item.Origins, Inferred: item.Inferred, AppID: item.AppID, Version: item.Version,
@@ -204,70 +201,6 @@ func (a *API) listMine(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := a.Store.ListByOwner(r.Context(), owner, listLimit(r))
 	a.respondList(w, items, err)
-}
-
-func decodeBody(w http.ResponseWriter, r *http.Request, into any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(into); err != nil {
-		return err
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return errors.New("unexpected data after JSON body")
-	}
-	return nil
-}
-
-func (a *API) setVisibility(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Visibility string  `json:"visibility"`
-		Evidence   *string `json:"evidence"`
-	}
-	if err := decodeBody(w, r, &body); err != nil || !validPublication(body.Visibility, body.Evidence) {
-		a.fail(w, http.StatusBadRequest, `expected {"visibility": "private" | "public", "evidence"?: "full" | "sources"}`)
-		return
-	}
-	owner, known := knownOwner(r)
-	job, err := a.Store.GetJob(r.Context(), r.PathValue("id"))
-	if errors.Is(err, store.ErrNotFound) || (err == nil && (!known || job.Owner != owner)) {
-		a.fail(w, http.StatusNotFound, "job not found")
-		return
-	}
-	if err != nil {
-		a.Log.Printf("set visibility: %v", err)
-		a.fail(w, http.StatusInternalServerError, "visibility could not be changed")
-		return
-	}
-	if body.Visibility == store.VisibilityPublic {
-		switch {
-		case job.TakenDown:
-			a.fail(w, http.StatusForbidden, "this report was taken down and cannot be published again")
-			return
-		case job.Status != store.StatusCompleted:
-			a.fail(w, http.StatusConflict, "only a completed analysis can be published")
-			return
-		}
-	}
-	if body.Evidence != nil {
-		if err := a.Store.SetEvidence(r.Context(), job.ID, owner, *body.Evidence); err != nil {
-			a.Log.Printf("set evidence: %v", err)
-			a.fail(w, http.StatusInternalServerError, "visibility could not be changed")
-			return
-		}
-	}
-	if err := a.Store.SetVisibility(r.Context(), job.ID, owner, body.Visibility); err != nil {
-		a.Log.Printf("set visibility: %v", err)
-		a.fail(w, http.StatusInternalServerError, "visibility could not be changed")
-		return
-	}
-	a.getJob(w, r)
-}
-
-func validPublication(visibility string, evidence *string) bool {
-	if visibility != store.VisibilityPrivate && visibility != store.VisibilityPublic {
-		return false
-	}
-	return evidence == nil || *evidence == store.EvidenceFull || *evidence == store.EvidenceSources
 }
 
 type intakeView struct {

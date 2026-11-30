@@ -68,7 +68,6 @@ function planPages(fixtures) {
     { name: "job--sheet", path: `/jobs/${byName.get("apk-level").id}`, click: '[data-map-kind="finding"]', narrowOnly: true, sheet: true },
     { name: "job--menu", path: `/jobs/${byName.get("synth-public").id}`, click: 'summary[aria-label="更多"]' },
     { name: "report--menu", path: `/jobs/${byName.get("synth-public").id}/report`, anonymous: true, click: 'summary[aria-label="更多"]' },
-    { name: "report--sources-selected", path: `/jobs/${byName.get("synth-public-sources").id}/report`, anonymous: true, click: '[data-map-kind="finding"]', wide: true },
   ];
   for (const { name, job } of fixtures) {
     pages.push({ name: `job--${name}`, path: `/jobs/${job.id}` });

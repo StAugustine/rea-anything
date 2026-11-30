@@ -42,12 +42,12 @@ export async function SiteFooter() {
           </li>
           <li className={styles.fact}>
             <svg aria-hidden="true" className={styles.factIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <rect x="5" y="11" width="14" height="9" rx="2" />
-              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
             </svg>
             <span className={styles.factText}>
-              <span className={styles.factTitle}>默认私有</span>
-              <span className={styles.factBody}>默认仅自己可见，公开后可随时撤回。</span>
+              <span className={styles.factTitle}>结果公开</span>
+              <span className={styles.factBody}>分析完成即公开；需要删除可发邮件联系。</span>
             </span>
           </li>
           <li className={styles.fact}>

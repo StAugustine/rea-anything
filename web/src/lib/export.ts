@@ -1,6 +1,5 @@
 import { categoryName, confidenceText, formatBytes, kindName, limitationName, reportLimitations } from "./format";
 import { endpointAddress, endpointVia } from "./endpoints";
-import { evidenceWithheld, withheldNote } from "./publication";
 import { categories, type Endpoint, type Finding, type Job, type Lens } from "./types";
 
 export const exportDisclaimer = "由 rea anything 静态分析自动生成，可能有遗漏或错误，仅供学习与安全研究参考。";
@@ -76,7 +75,6 @@ export function toMarkdown(job: Job): string {
     `- SHA-256：${code(job.upload.sha256)}`,
     `- 分析时间：${job.finished_at ?? job.created_at}`,
     `- 发现：${job.findings.length} 条${job.redactions > 0 ? `，已隐去 ${job.redactions} 处敏感信息` : ""}`,
-    ...(evidenceWithheld(job) ? [`- ${withheldNote}`] : []),
     "",
     `_${exportDisclaimer}_`,
     "",

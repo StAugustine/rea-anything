@@ -43,9 +43,6 @@ func seeded(t *testing.T) string {
 	}
 	finish("done", store.Result{Status: store.StatusCompleted, Report: "the whole report text", SpentUSD: 0.02, Steps: 12}, now.Add(-170*time.Minute))
 	finish("broke", store.Result{Status: store.StatusFailed, Error: "the analysis sandbox failed\nsecond line", SpentUSD: 0.005, Steps: 3}, now.Add(-110*time.Minute))
-	if err := db.SetVisibility(ctx, "done", "owner-hash-aaaaaaaaaaaa", store.VisibilityPublic); err != nil {
-		t.Fatal(err)
-	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}

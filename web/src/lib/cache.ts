@@ -10,7 +10,7 @@ export function cacheControlFor(view: ReportViewKind): string {
 
 export function viewOf(status: number, body: unknown): ReportViewKind {
   if (status !== 200 || typeof body !== "object" || body === null) return "owner";
-  return (body as { visibility?: unknown }).visibility === "public" ? "public" : "owner";
+  return (body as { mine?: unknown }).mine === false ? "public" : "owner";
 }
 
 export function jobIdOfReportPath(pathname: string): string | undefined {

@@ -504,7 +504,6 @@
   "id": "57adeb38807a18a999f8192eaba04c9d",
   "key_source": "platform",
   "mine": true,
-  "public_evidence": "full",
   "queue_position": 0,
   "redactions": 0,
   "spent_usd": 0.031540368,
@@ -519,6 +518,5 @@
     "sha256": "9a688b20df92a9345b482e78fc145226e932f4e1d8f40500bad788916986bb31",
     "size": 17242962
   },
-  "visibility": "private",
   "wait_seconds": 0
 }

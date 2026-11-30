@@ -1,18 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ApiError, fetchJob, setVisibility } from "@/lib/api";
+import { fetchJob } from "@/lib/api";
 import { exportFilename, toExport, toMarkdown } from "@/lib/export";
 import { countTrios } from "@/lib/clusters";
 import { formatBytes, initialOf, limitedResultTitle, platformOf, reportLimitations, stoppedReason } from "@/lib/format";
 import { spendText } from "@/lib/progress";
-import { evidenceChoice, evidenceWithheld, reportWithheldNote, sourcesOnlyHint, sourcesOnlyLabel, withheldNote } from "@/lib/publication";
+import { isPublished, publicationNote, removalEmail, removalMailto } from "@/lib/publication";
 import { isoDay, reportGaps, reportSections, saysStaticOnly } from "@/lib/report-gaps";
 import { buildLenses, lensCount, mutedInLens, type LensId } from "@/lib/lenses";
-import type { Job, Visibility } from "@/lib/types";
+import type { Job } from "@/lib/types";
 import type { MapSelection } from "./EvidenceMap";
-import { DeleteJob } from "./DeleteJob";
 import { EndpointList } from "./EndpointList";
 import { FindingDetail } from "./FindingDetail";
 import { FindingsView } from "./FindingsView";
@@ -23,18 +21,11 @@ import Link from "next/link";
 import footerStyles from "./footer.module.css";
 import { WorkspaceMenu, siteStyles } from "./Site";
 
-function visibilityNote(job: Job): string {
-  if (job.taken_down) return "已下架，无法再次公开";
-  return job.visibility === "public" ? "已公开，将在公开地图展示" : "仅自己可见";
-}
-
 export function ReportView({ initial, reportHref }: { initial: Job; reportHref?: string | undefined }) {
-  const router = useRouter();
   const [job, setJob] = useState(initial);
   const [lensId, setLensId] = useState<LensId>("all");
   const [selected, setSelected] = useState<number>();
   const [origin, setOrigin] = useState<Extract<MapSelection, { kind: "origin" }>>();
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -89,32 +80,6 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
   const stopped = stoppedReason(job.status);
   const headline = job.overview?.headline ?? (stopped ? `${stopped}，以下为已检出的发现。` : "本次分析未生成概览，以下为已检出的发现。");
 
-  async function changeVisibility(next: Visibility) {
-    if (busy || next === job.visibility) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      setJob(await setVisibility(job.id, next));
-    } catch (failure) {
-      setMessage(failure instanceof ApiError && failure.status === 409 ? "分析完成后方可公开。" : "修改失败，请稍后重试。");
-    }
-    setBusy(false);
-  }
-
-  async function changeEvidence(sourcesOnly: boolean) {
-    if (busy) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      const changed = await setVisibility(job.id, job.visibility, evidenceChoice(sourcesOnly));
-      setJob(changed);
-      if (changed.visibility === "public") setMessage(sourcesOnly ? "已改为只公开出处，公开页最多 5 分钟后更新。" : "已改为公开证据原文，公开页最多 5 分钟后更新。");
-    } catch {
-      setMessage("修改失败，请稍后重试。");
-    }
-    setBusy(false);
-  }
-
   function save(kind: "md" | "json") {
     const body = kind === "md" ? toMarkdown(job) : `${JSON.stringify(toExport(job), null, 2)}\n`;
     const url = URL.createObjectURL(new Blob([body], { type: kind === "md" ? "text/markdown;charset=utf-8" : "application/json;charset=utf-8" }));
@@ -128,21 +93,21 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setMessage(job.visibility === "public" ? "链接已复制。" : publishable ? "链接已复制。当前仅自己可见，公开后他人方可访问。" : "链接已复制。该结果不可公开，仅限本人访问。");
+      setMessage(published ? "链接已复制。" : "链接已复制。该结果未公开，仅限本人访问。");
     } catch {
       setMessage("复制失败，请手动复制地址栏链接。");
     }
   }
 
-  const publishable = job.status === "completed" && !job.taken_down;
-  const reportable = job.visibility === "public" && reportHref !== undefined;
+  const published = isPublished(job);
+  const reportable = published && reportHref !== undefined;
 
   const counts = countTrios(job.findings);
   const observed = job.findings.filter((finding) => finding.confidence === "observed").length;
   const gaps = reportGaps(job.report);
   const sections = reportSections(job.report);
   const day = isoDay(job.finished_at ?? job.created_at);
-  const meta = [platformOf(job.upload.kind), formatBytes(job.upload.size), day, job.mine ? visibilityNote(job) : ""].filter((part) => part !== "");
+  const meta = [platformOf(job.upload.kind), formatBytes(job.upload.size), day, job.mine ? publicationNote(job) : ""].filter((part) => part !== "");
 
   return (
     <div className={jobStyles.page}>
@@ -151,22 +116,10 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
           <span aria-hidden="true">←</span> 返回地图
         </Link>
         <div className={styles.tools}>
-          {job.mine ? (
-            <div role="group" aria-label="可见性" className={siteStyles.segmented}>
-              <button type="button" className={siteStyles.segment} aria-pressed={job.visibility === "private"} disabled={busy} onClick={() => void changeVisibility("private")}>
-                仅自己
-              </button>
-              <button type="button" className={siteStyles.segment} aria-pressed={job.visibility === "public"} disabled={busy || job.taken_down || job.status !== "completed"} onClick={() => void changeVisibility("public")}>
-                公开
-              </button>
-            </div>
-          ) : null}
-          {job.mine && !publishable ? <span className={styles.topNote}>{job.taken_down ? "已下架，无法再次公开" : "分析完成后方可公开"}</span> : null}
-          <button type="button" className={job.visibility === "public" ? siteStyles.buttonDark : siteStyles.buttonQuiet} onClick={() => void copyLink()}>
-            {job.visibility === "public" ? "复制分享链接" : "复制链接"}
+          <button type="button" className={published ? siteStyles.buttonDark : siteStyles.buttonQuiet} onClick={() => void copyLink()}>
+            {published ? "复制分享链接" : "复制链接"}
           </button>
-          <WorkspaceMenu reportHref={job.visibility === "public" ? reportHref : undefined} />
-          {job.mine ? <DeleteJob jobId={job.id} name={name} onDeleted={() => router.replace("/mine")} /> : null}
+          <WorkspaceMenu reportHref={published ? reportHref : undefined} />
         </div>
       </header>
 
@@ -179,7 +132,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             <span className={styles.appName}>{name}</span>
             <span className={styles.appMeta}>
               {meta.join(" · ")}
-              {job.app && job.visibility === "public" && !job.taken_down ? (
+              {job.app && published ? (
                 <>
                   {" · "}
                   <Link className={styles.appLink} href={`/apps/${job.app.id}?v=${job.id}`}>
@@ -203,17 +156,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             {observed} 条实证 · {job.findings.length - observed} 条推断
           </span>
           <span className={styles.pill}>静态分析 · 未运行</span>
-          {evidenceWithheld(job) ? <span className={styles.pill}>{withheldNote}</span> : null}
         </div>
-        {job.mine && publishable ? (
-          <label className={styles.evidenceChoice}>
-            <input type="checkbox" className={styles.evidenceBox} checked={job.public_evidence === "sources"} disabled={busy} onChange={(event) => void changeEvidence(event.currentTarget.checked)} />
-            <span className={styles.evidenceText}>
-              <span className={styles.evidenceTitle}>{sourcesOnlyLabel}</span>
-              <span className={styles.evidenceHint}>{sourcesOnlyHint}</span>
-            </span>
-          </label>
-        ) : null}
         {limitations.length > 0 ? (
           <aside className={styles.limited} aria-label="结果有限">
             <strong className={styles.limitedTitle}>{limitedResultTitle(limitations)}</strong>
@@ -373,8 +316,6 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             </summary>
             <pre className={styles.reportText}>{job.report}</pre>
           </details>
-        ) : evidenceWithheld(job) ? (
-          <p className={styles.expertFacts}>{reportWithheldNote}</p>
         ) : null}
       </section>
 
@@ -386,6 +327,11 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
               报告 {job.id.slice(0, 8)} · {day} · 静态分析 · 已隐去 {job.redactions} 处敏感信息
             </span>
             {reportable ? <span className={footerStyles.reportMeta}>举报页面公开：请仅描述位置，勿粘贴密钥或个人隐私本身。</span> : null}
+            {job.mine && published ? (
+              <span className={footerStyles.reportMeta}>
+                需要删除这份报告？发邮件到 <a href={removalMailto(job.id)}>{removalEmail}</a>，我们核实后下架。
+              </span>
+            ) : null}
           </div>
           <div className={footerStyles.reportActions}>
             <Link className={footerStyles.reportTerms} href="/terms">

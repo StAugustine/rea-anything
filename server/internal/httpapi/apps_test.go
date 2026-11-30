@@ -17,7 +17,7 @@ type release struct {
 	identity map[string]any
 	name     string
 	finished time.Time
-	private  bool
+	failed   bool
 }
 
 func (f *fixture) release(t *testing.T, item release) createdView {
@@ -43,14 +43,12 @@ func (f *fixture) release(t *testing.T, item release) createdView {
 	if err := f.api.Store.SetOverview(ctx, created.JobID, fmt.Sprintf(`{"app_name":%q,"headline":"A headline."}`, item.name)); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.api.Store.FinishJob(ctx, created.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, item.finished); err != nil {
+	result := store.Result{Status: store.StatusCompleted, Report: "r"}
+	if item.failed {
+		result = store.Result{Status: store.StatusFailed, Error: "the sandbox failed"}
+	}
+	if err := f.api.Store.FinishJob(ctx, created.JobID, result, item.finished); err != nil {
 		t.Fatal(err)
-	}
-	if item.private {
-		return created
-	}
-	if resp, data := f.postJSON(t, "/api/jobs/"+created.JobID+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
-		t.Fatalf("%d %s", resp.StatusCode, data)
 	}
 	return created
 }
@@ -100,20 +98,20 @@ func TestPublicAppsGroupOnlyWhatSharesAVerifiedKey(t *testing.T) {
 	f.release(t, release{identity: android("org.example.app", "9.9", keyTwo), name: "Example by someone else", finished: at.Add(2 * time.Hour)})
 	f.release(t, release{identity: android("org.example.app", "0.1", ""), name: "Example unsigned", finished: at.Add(3 * time.Hour)})
 	f.release(t, release{identity: android("org.example.app", "0.2", ""), name: "Example unsigned again", finished: at.Add(4 * time.Hour)})
-	f.release(t, release{identity: android("org.example.app", "2.0", keyOne), name: "Example private", finished: at.Add(5 * time.Hour), private: true})
-	f.release(t, release{identity: android("org.hidden.app", "1.0", keyOne), name: "Hidden", finished: at.Add(6 * time.Hour), private: true})
+	f.release(t, release{identity: android("org.example.app", "2.0", keyOne), name: "Example failed", finished: at.Add(5 * time.Hour), failed: true})
+	f.release(t, release{identity: android("org.hidden.app", "1.0", keyOne), name: "Hidden", finished: at.Add(6 * time.Hour), failed: true})
 	f.release(t, release{identity: map[string]any{"platform": "ios", "identifier": "app.ish.iSH", "version": "1.3.2", "team": "CK5SXRTBR7"}, name: "iSH", finished: at.Add(7 * time.Hour)})
 	f.release(t, release{name: "No identity", finished: at.Add(8 * time.Hour)})
 
 	listed := f.apps(t, "")
 	if len(listed) != 5 {
-		t.Fatalf("one app per verified key, one per unverified upload, nothing for private or unidentified jobs: %d", len(listed))
+		t.Fatalf("one app per verified key, one per unverified upload, nothing for failed or unidentified jobs: %d", len(listed))
 	}
 	var main appCardView
 	verified := 0
 	for _, item := range listed {
 		if item.Identifier == "org.hidden.app" {
-			t.Fatal("an app with only private jobs is not listed")
+			t.Fatal("an app with only failed jobs is not listed")
 		}
 		if item.Verified {
 			verified++
@@ -123,7 +121,7 @@ func TestPublicAppsGroupOnlyWhatSharesAVerifiedKey(t *testing.T) {
 		}
 	}
 	if verified != 2 || main.Versions != 2 || main.Latest == nil || main.Latest.ID != newer.JobID || main.Latest.Version != "1.3" {
-		t.Fatalf("the private 2.0 is not counted and the newest public release leads: %+v", main)
+		t.Fatalf("the failed 2.0 is not counted and the newest public release leads: %+v", main)
 	}
 	if listed[0].Platform != "ios" || listed[0].Verified || listed[0].Signer != "" || listed[0].Team != "CK5SXRTBR7" {
 		t.Fatalf("newest first; an iOS app is a claim with a team and no signer: %+v", listed[0])

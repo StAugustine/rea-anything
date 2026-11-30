@@ -47,10 +47,6 @@
   text-align: center;
 }
 
-.topNote {
-  font-size: 12px;
-  color: var(--text-note);
-}
 
 .limited {
   max-width: min(720px, 100%);
@@ -83,49 +79,11 @@
   font-size: 14px;
 }
 
-.evidenceChoice {
-  max-width: min(720px, 100%);
-  box-sizing: border-box;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 18px;
-  border: 1px solid var(--border-2);
-  border-radius: 16px;
-  background: var(--panel-2);
-  text-align: left;
-  cursor: pointer;
-}
 
-.evidenceBox {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 2px 0 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
 
-.evidenceBox:disabled {
-  cursor: not-allowed;
-}
 
-.evidenceText {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 
-.evidenceTitle {
-  font-size: 14px;
-  color: var(--text);
-}
 
-.evidenceHint {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--text-note);
-}
 
 .lensDetail {
   scroll-margin: 16px;

@@ -64,7 +64,6 @@ function publicView(job: Json): Json {
   return {
     ...without(job, ["key_source"]),
     mine: false,
-    visibility: "public",
     upload: without(job["upload"] as Json, ["filename", "expires_at"]),
   };
 }
@@ -89,13 +88,12 @@ const hasChecks: Record<string, (job: Json) => boolean> = {
   observed: (job) => findingsOf(job).length > 0 && findingsOf(job).every((finding) => finding["confidence"] === "observed"),
 };
 
-function listing(job: Json, visibility: unknown, mine = false): Json {
+function listing(job: Json, mine = false): Json {
   const overview = (job["overview"] ?? {}) as Json;
   const upload = job["upload"] as Json;
   const entry: Json = {
     id: job["id"],
     status: job["status"],
-    visibility,
     kind: upload["kind"],
     size: upload["size"],
     categories: findingsOf(job).map((finding) => finding["category"]),
@@ -264,7 +262,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     const job = lookup(key);
     if (job === undefined) return undefined;
     if (isOwner(request)) return job;
-    return published(job) || job["visibility"] === "public" ? publicView(job) : undefined;
+    return published(job) ? publicView(job) : undefined;
   };
 
   const listed = (request: IncomingMessage, url: URL, entries: Json[]): Json => {
@@ -293,7 +291,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
 
   const publicList = (request: IncomingMessage, url: URL): Json => {
     const entries = matching(url, true, true)
-      .map((job) => listing(job, "public"))
+      .map((job) => listing(job))
       .sort((a, b) => String(b["finished_at"]).localeCompare(String(a["finished_at"])));
     return listed(request, url, entries);
   };
@@ -337,7 +335,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
 
   const release = (job: Json): Json => {
     const app = job["app"] as Json;
-    const entry = listing(job, "public");
+    const entry = listing(job);
     if (typeof app["build"] === "string") entry["build"] = app["build"];
     return entry;
   };
@@ -368,7 +366,7 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     if (!isOwner(request)) return { jobs: [] };
     const entries = [...jobs.values()]
       .filter((job) => job["mine"] === true)
-      .map((job) => listing(job, job["visibility"], true))
+      .map((job) => listing(job, true))
       .sort((a, b) => String(b["created_at"]).localeCompare(String(a["created_at"])));
     return listed(request, url, entries);
   };

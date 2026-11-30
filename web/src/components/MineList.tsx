@@ -6,6 +6,7 @@ import { fetchMine } from "@/lib/api";
 import { compareLink } from "@/lib/compare";
 import { formatDate, initialOf, platformOf } from "@/lib/format";
 import { stateCard, type StateCard } from "@/lib/state-card";
+import { isPublished } from "@/lib/publication";
 import { isTerminal, type Listing } from "@/lib/types";
 import { DeleteJob } from "./DeleteJob";
 import { OrbitMap } from "./OrbitMap";
@@ -13,11 +14,11 @@ import mine from "./mine.module.css";
 import styles from "./pages.module.css";
 
 function cardOf(item: Listing): StateCard {
-  return stateCard({ status: item.status, error: item.error, findings: item.categories.length, takenDown: item.taken_down, limited: item.limited, mine: true, visibility: item.visibility, live: false });
+  return stateCard({ status: item.status, error: item.error, findings: item.categories.length, takenDown: item.taken_down, limited: item.limited, mine: true, live: false });
 }
 
 function statusText(item: Listing, card: StateCard): string {
-  if (item.status === "completed" && !item.taken_down) return `${item.limited ? "结果有限 · " : ""}${item.visibility === "public" ? "已公开" : "仅自己"}`;
+  if (isPublished(item)) return `${item.limited ? "结果有限 · " : ""}已公开`;
   return card.label;
 }
 

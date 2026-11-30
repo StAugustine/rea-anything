@@ -1,14 +1,20 @@
-import type { Job, PublicEvidence } from "./types";
+import type { Job, JobStatus } from "./types";
 
-export const sourcesOnlyLabel = "公开时只保留出处，不公开证据原文";
-export const sourcesOnlyHint = "证据原文和完整的 rea 输出都可能摘录反编译出的代码。勾选后，别人只看到类别、结论、可信度与代码位置；你自己始终看到全部。";
-export const reportWithheldNote = "完整的 rea 输出随证据原文一起未公开；上面的发现与出网地址不受影响。";
-export const withheldNote = "证据原文未公开 · 只列出处";
+export const removalEmail = "hello@wqu.guru";
 
-export function evidenceWithheld(job: Pick<Job, "mine" | "public_evidence">): boolean {
-  return !job.mine && job.public_evidence === "sources";
+export const publishNotice = "分析完成后结果会直接公开，任何人都能看到，并展示在公开地图里。原始文件不公开，入库前自动隐去密钥、令牌、证书与个人信息。";
+
+export const removalNotice = `公开后如需删除，发邮件到 ${removalEmail}，附上报告链接。`;
+
+export function removalMailto(jobId: string): string {
+  return `mailto:${removalEmail}?subject=${encodeURIComponent(`删除报告 ${jobId}`)}`;
 }
 
-export function evidenceChoice(sourcesOnly: boolean): PublicEvidence {
-  return sourcesOnly ? "sources" : "full";
+export function isPublished(job: { status: JobStatus; taken_down?: boolean | undefined }): boolean {
+  return job.status === "completed" && job.taken_down !== true;
+}
+
+export function publicationNote(job: Pick<Job, "status" | "taken_down">): string {
+  if (job.taken_down) return "已下架";
+  return isPublished(job) ? "已公开，展示在公开地图" : "未公开";
 }

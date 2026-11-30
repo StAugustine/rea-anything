@@ -12,7 +12,6 @@
   "id": "0d3160046cb21d710eef4d6f5de6933e",
   "key_source": "platform",
   "mine": true,
-  "public_evidence": "full",
   "queue_position": 0,
   "redactions": 0,
   "spent_usd": 0,
@@ -26,6 +25,5 @@
     "sha256": "fbe2fa19b05adc4d1335f7a2456c138b8483b643746c45dee6c6fb14ca7a6db8",
     "size": 1342270
   },
-  "visibility": "private",
   "wait_seconds": 0
 }

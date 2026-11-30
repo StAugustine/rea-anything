@@ -3,7 +3,7 @@ import { orderReleases, pickReleases, releaseLabel } from "./app-view";
 import type { Listing } from "./types";
 
 function release(id: string, version: string | undefined, build: string | undefined, finished: string): Listing {
-  const item: Listing = { id, status: "completed", visibility: "public", kind: "apk", size: 1, categories: [], created_at: finished, finished_at: finished };
+  const item: Listing = { id, status: "completed", kind: "apk", size: 1, categories: [], created_at: finished, finished_at: finished };
   if (version !== undefined) item.version = version;
   if (build !== undefined) item.build = build;
   return item;

@@ -1,13 +1,15 @@
 package store
 
 type column struct {
-	table      string
-	name       string
-	definition string
+	table string
+	name  string
 }
 
-var addedColumns = []column{
-	{table: "jobs", name: "public_evidence", definition: `TEXT NOT NULL DEFAULT 'full'`},
+var droppedIndexes = []string{"jobs_public"}
+
+var droppedColumns = []column{
+	{table: "jobs", name: "visibility"},
+	{table: "jobs", name: "public_evidence"},
 }
 
 const schema = `
@@ -41,7 +43,6 @@ CREATE TABLE IF NOT EXISTS jobs (
 	upload_id TEXT NOT NULL REFERENCES uploads (id),
 	owner TEXT NOT NULL,
 	status TEXT NOT NULL,
-	visibility TEXT NOT NULL,
 	key_source TEXT NOT NULL,
 	error TEXT NOT NULL DEFAULT '',
 	report TEXT NOT NULL DEFAULT '',
@@ -79,7 +80,7 @@ CREATE TABLE IF NOT EXISTS rate_events (
 	at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS rate_events_lookup ON rate_events (subject, at);
-CREATE INDEX IF NOT EXISTS jobs_public ON jobs (finished_at) WHERE visibility = 'public';
+CREATE INDEX IF NOT EXISTS jobs_listed ON jobs (finished_at) WHERE status = 'completed' AND taken_down = 0;
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs (owner, created_at);
 
 CREATE TABLE IF NOT EXISTS takedowns (

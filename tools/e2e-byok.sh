@@ -71,7 +71,7 @@ if [ "$parallel" = "1" ]; then
   step "upload on the platform key"
   platform_sample="$(find samples/fdroid-level -name '*.apk' | head -n 1)"
   [ -n "$platform_sample" ] || fail "no platform sample; run tools/fetch-samples.sh"
-  code="$(curl -s -o "$work/platform.json" -w '%{http_code}' -F "file=@$platform_sample" "$base/api/uploads")"
+  code="$(curl -s -o "$work/platform.json" -w '%{http_code}' -H 'X-Publish-Result: agreed' -F "file=@$platform_sample" "$base/api/uploads?rerun=1")"
   [ "$code" = "201" ] || fail "platform upload returned $code"
   [ "$(jq -r '.key_source' "$work/platform.json")" = "platform" ] || fail "the platform job was not on the platform key"
   platform_job="$(jq -r '.job_id' "$work/platform.json")"
@@ -79,7 +79,7 @@ if [ "$parallel" = "1" ]; then
 fi
 
 step "upload with the user's own key"
-code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -H "X-Model-Key: $ZENMUX_API_KEY" -F "file=@$sample" "$base/api/uploads")"
+code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -H 'X-Publish-Result: agreed' -H "X-Model-Key: $ZENMUX_API_KEY" -F "file=@$sample" "$base/api/uploads?rerun=1")"
 [ "$code" = "201" ] || fail "upload returned $code"
 [ "$(jq -r '.key_source' "$work/upload.json")" = "user" ] || fail "the job was not queued on the user's key"
 job="$(jq -r '.job_id' "$work/upload.json")"

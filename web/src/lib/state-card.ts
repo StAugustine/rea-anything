@@ -61,7 +61,6 @@ export interface CardInput {
   quietSeconds?: number | undefined;
   limited?: boolean | undefined;
   mine?: boolean | undefined;
-  visibility?: "private" | "public" | undefined;
   live?: boolean | undefined;
   spentUsd?: number | undefined;
   keySource?: string | undefined;
@@ -135,12 +134,7 @@ function ended(input: CardInput): StateCard {
       const title = reasons ? `分析完成，但该应用${reasons}，结果有限。` : "分析完成，但结果有限。";
       return { key: "limited", tone: "early", label: "完成 · 结果有限", title, body: `${count}${places}。未覆盖范围已列于报告中。`, actions: ["report"] };
     }
-    const audience =
-      input.mine === false
-        ? "此为公开地图，由上传者主动公开。"
-        : input.visibility === "public"
-          ? "已设为公开，持有链接者均可查看；可在报告页随时改回私有。"
-          : "默认仅自己可见；可在报告页核对后再决定是否公开。";
+    const audience = input.mine === false ? "此为公开地图。" : "已公开，展示在公开地图里；如需删除请发邮件联系。";
     return { key: "completed", tone: "done", label: "完成", title: `分析完成：${count}${places}。`, body: audience, actions: ["report"] };
   }
   const keptCount = `已保留 ${input.findings} 条已有发现`;

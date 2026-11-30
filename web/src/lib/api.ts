@@ -1,5 +1,5 @@
 import { unsupportedText } from "./format";
-import type { Job, Listing, PublicEvidence, Visibility } from "./types";
+import type { Job, Listing } from "./types";
 
 export const defaultMaxUploadBytes = 100 * 1024 * 1024;
 
@@ -78,8 +78,14 @@ export interface ResumeStore {
 
 export type ProgressListener = (sentBytes: number, totalBytes: number) => void;
 
+export const publishHeader = "X-Publish-Result";
+
 function keyHeaders(modelKey: string): Record<string, string> {
   return modelKey === "" ? {} : { "X-Model-Key": modelKey };
+}
+
+function intakeHeaders(modelKey: string): Record<string, string> {
+  return { [publishHeader]: "agreed", ...keyHeaders(modelKey) };
 }
 
 interface Outgoing {
@@ -155,7 +161,7 @@ async function openSession(file: File, modelKey: string, store: ResumeStore | un
   const created = await parse<Session>(
     await fetch("/api/uploads/sessions", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...keyHeaders(modelKey) },
+      headers: { "Content-Type": "application/json", ...intakeHeaders(modelKey) },
       body: JSON.stringify({ filename: file.name, size: file.size }),
     }),
   );
@@ -231,7 +237,7 @@ export async function submitFile(file: File, modelKey: string, options: SubmitOp
   const onProgress = options.onProgress;
   onProgress?.(0, file.size);
   const onBytes = onProgress ? (sent: number) => onProgress(Math.min(sent, file.size), file.size) : undefined;
-  return submitted(await parse<Created>(await send(rerun ? "/api/uploads?rerun=1" : "/api/uploads", { method: "POST", body: form, headers: keyHeaders(modelKey) }, onBytes)));
+  return submitted(await parse<Created>(await send(rerun ? "/api/uploads?rerun=1" : "/api/uploads", { method: "POST", body: form, headers: intakeHeaders(modelKey) }, onBytes)));
 }
 
 export async function uploadFile(file: File, modelKey: string, onProgress?: ProgressListener, store: ResumeStore | undefined = browserStore()): Promise<string> {
@@ -247,8 +253,7 @@ export function isReleaseLink(value: string): boolean {
 }
 
 export async function submitLink(link: string, modelKey: string, rerun = false): Promise<Submitted> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (modelKey !== "") headers["X-Model-Key"] = modelKey;
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...intakeHeaders(modelKey) };
   const response = await fetch(rerun ? "/api/uploads/links?rerun=1" : "/api/uploads/links", { method: "POST", headers, body: JSON.stringify({ url: link.trim() }) });
   return submitted(await parse<Created>(response));
 }
@@ -314,16 +319,6 @@ export function retryErrorText(error: unknown): string {
 
 export async function fetchJob(id: string): Promise<Job> {
   return parse<Job>(await fetch(`/api/jobs/${encodeURIComponent(id)}`, { cache: "no-store" }));
-}
-
-export async function setVisibility(id: string, visibility: Visibility, evidence?: PublicEvidence): Promise<Job> {
-  return parse<Job>(
-    await fetch(`/api/jobs/${encodeURIComponent(id)}/visibility`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(evidence === undefined ? { visibility } : { visibility, evidence }),
-    }),
-  );
 }
 
 export async function deleteJob(id: string): Promise<void> {

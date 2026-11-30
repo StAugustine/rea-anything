@@ -15,7 +15,7 @@ export default function NotFound() {
       <main className={styles.main}>
         <span className={styles.code}>404</span>
         <h1 className={styles.title}>页面不存在</h1>
-        <p className={styles.text}>链接可能有误，或该地图设为私有、已删除、已下架。私有地图仅限上传设备访问。</p>
+        <p className={styles.text}>链接可能有误，或该地图尚未完成、已删除、已下架。未完成的分析仅限上传设备访问。</p>
         <div className={styles.actions}>
           <Link className={styles.primary} href="/">
             回首页

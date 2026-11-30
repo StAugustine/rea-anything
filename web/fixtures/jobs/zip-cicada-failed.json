@@ -463,7 +463,6 @@
   "id": "ade36abbe27fa20ddc2e2a77b9fd46ac",
   "key_source": "platform",
   "mine": true,
-  "public_evidence": "full",
   "queue_position": 0,
   "redactions": 2,
   "report": "Credential handling and login-item APIs are visible. Verifying actual usage before claiming persistence.",
@@ -479,6 +478,5 @@
     "sha256": "0a90cb47ebb907e5a4dd66cc59641e5e89834abe50ace6b29f00ed12c39711ff",
     "size": 18388405
   },
-  "visibility": "private",
   "wait_seconds": 0
 }

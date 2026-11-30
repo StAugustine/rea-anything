@@ -21,12 +21,6 @@ const (
 	StatusCompleted = "completed"
 	StatusFailed    = "failed"
 
-	VisibilityPrivate = "private"
-	VisibilityPublic  = "public"
-
-	EvidenceFull    = "full"
-	EvidenceSources = "sources"
-
 	KeyPlatform = "platform"
 	KeyUser     = "user"
 
@@ -38,6 +32,7 @@ var (
 	ErrNotFound          = errors.New("not found")
 	ErrInvalidTransition = errors.New("invalid state transition")
 	ErrJobRunning        = errors.New("job is running")
+	ErrJobPublished      = errors.New("job is published")
 )
 
 type Upload struct {
@@ -58,8 +53,6 @@ type Job struct {
 	UploadID   string
 	Owner      string
 	Status     string
-	Visibility string
-	Evidence   string
 	KeySource  string
 	Error      string
 	Report     string
@@ -125,15 +118,23 @@ func applySchema(ctx context.Context, db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	for _, added := range addedColumns {
-		if err := retryBusy(ctx, func() error { return addColumn(ctx, db, added) }); err != nil {
-			return fmt.Errorf("add column %s.%s: %w", added.table, added.name, err)
+	for _, index := range droppedIndexes {
+		if err := retryBusy(ctx, func() error {
+			_, err := db.ExecContext(ctx, `DROP INDEX IF EXISTS `+index)
+			return err
+		}); err != nil {
+			return fmt.Errorf("drop index %s: %w", index, err)
+		}
+	}
+	for _, dropped := range droppedColumns {
+		if err := retryBusy(ctx, func() error { return dropColumn(ctx, db, dropped) }); err != nil {
+			return fmt.Errorf("drop column %s.%s: %w", dropped.table, dropped.name, err)
 		}
 	}
 	return nil
 }
 
-func addColumn(ctx context.Context, db *sql.DB, added column) (err error) {
+func dropColumn(ctx context.Context, db *sql.DB, dropped column) (err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -144,11 +145,11 @@ func addColumn(ctx context.Context, db *sql.DB, added column) (err error) {
 		}
 	}()
 	var present int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, added.table, added.name).Scan(&present); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, dropped.table, dropped.name).Scan(&present); err != nil {
 		return err
 	}
-	if present == 0 {
-		if _, err := tx.ExecContext(ctx, `ALTER TABLE `+added.table+` ADD COLUMN `+added.name+` `+added.definition); err != nil {
+	if present > 0 {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE `+dropped.table+` DROP COLUMN `+dropped.name); err != nil {
 			return err
 		}
 	}
@@ -277,9 +278,9 @@ func (s *Store) CreateJob(ctx context.Context, j Job, sealedKey []byte) (err err
 		}
 	}()
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO jobs (id, upload_id, owner, status, visibility, key_source, created_at, taken_down) VALUES (?, ?, ?, ?, ?, ?, ?,
+		`INSERT INTO jobs (id, upload_id, owner, status, key_source, created_at, taken_down) VALUES (?, ?, ?, ?, ?, ?,
 		 EXISTS (SELECT 1 FROM takedowns t JOIN uploads u ON u.sha256 = t.sha256 WHERE u.id = ?))`,
-		j.ID, j.UploadID, j.Owner, StatusQueued, VisibilityPrivate, source, millis(j.CreatedAt), j.UploadID); err != nil {
+		j.ID, j.UploadID, j.Owner, StatusQueued, source, millis(j.CreatedAt), j.UploadID); err != nil {
 		return fmt.Errorf("create job: %w", err)
 	}
 	if sealedKey != nil {
@@ -348,13 +349,13 @@ func (s *Store) PruneEvents(ctx context.Context, before time.Time) error {
 	return nil
 }
 
-const jobColumns = `id, upload_id, owner, status, visibility, public_evidence, key_source, error, report, spent_usd, steps, overview, redactions, taken_down, created_at, started_at, finished_at`
+const jobColumns = `id, upload_id, owner, status, key_source, error, report, spent_usd, steps, overview, redactions, taken_down, created_at, started_at, finished_at`
 
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
 	var created int64
 	var started, finished sql.NullInt64
-	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.Evidence, &j.KeySource, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &j.Overview, &j.Redactions, &j.TakenDown, &created, &started, &finished); err != nil {
+	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.KeySource, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &j.Overview, &j.Redactions, &j.TakenDown, &created, &started, &finished); err != nil {
 		return Job{}, err
 	}
 	j.CreatedAt, j.StartedAt, j.FinishedAt = fromMillis(created), optionalTime(started), optionalTime(finished)
@@ -500,9 +501,9 @@ func (s *Store) PublicJobFor(ctx context.Context, sha256 string) (string, error)
 	var id string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT j.id FROM jobs j JOIN uploads u ON u.id = j.upload_id
-		 WHERE u.sha256 = ? AND j.visibility = ? AND j.status = ? AND j.taken_down = 0
+		 WHERE u.sha256 = ? AND `+publiclyListed+`
 		 ORDER BY j.finished_at DESC, j.id DESC LIMIT 1`,
-		sha256, VisibilityPublic, StatusCompleted).Scan(&id)
+		sha256).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -631,24 +632,6 @@ func (s *Store) QueuePosition(ctx context.Context, id string) (int, error) {
 	return position, nil
 }
 
-func (s *Store) SetVisibility(ctx context.Context, id, owner, visibility string) error {
-	if visibility != VisibilityPrivate && visibility != VisibilityPublic {
-		return fmt.Errorf("visibility %q: %w", visibility, ErrInvalidTransition)
-	}
-	result, err := s.db.ExecContext(ctx,
-		`UPDATE jobs SET visibility = ? WHERE id = ? AND owner = ? AND (? = ? OR (status = ? AND taken_down = 0))`,
-		visibility, id, owner, visibility, VisibilityPrivate, StatusCompleted)
-	return expectOneRow(result, err, "set visibility", ErrNotFound)
-}
-
-func (s *Store) SetEvidence(ctx context.Context, id, owner, evidence string) error {
-	if evidence != EvidenceFull && evidence != EvidenceSources {
-		return fmt.Errorf("evidence %q: %w", evidence, ErrInvalidTransition)
-	}
-	result, err := s.db.ExecContext(ctx, `UPDATE jobs SET public_evidence = ? WHERE id = ? AND owner = ?`, evidence, id, owner)
-	return expectOneRow(result, err, "set evidence", ErrNotFound)
-}
-
 func (s *Store) AddFinding(ctx context.Context, jobID string, f Finding) (int, error) {
 	evidence, err := json.Marshal(f.Evidence)
 	if err != nil {
@@ -721,7 +704,7 @@ func KnownHas(name string) bool {
 
 func (s *Store) list(ctx context.Context, action, where, order string, args ...any) (listings []Listing, err error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT j.id, j.status, j.visibility, j.overview, j.error, j.taken_down, j.created_at, j.finished_at, u.kind, u.size,
+		`SELECT j.id, j.status, j.overview, j.error, j.taken_down, j.created_at, j.finished_at, u.kind, u.size,
 		 COALESCE((SELECT group_concat(category, ',') FROM (SELECT category FROM findings f WHERE f.job_id = j.id ORDER BY seq)), ''),
 		 `+originsOf+`, (SELECT COUNT(*) FROM findings f WHERE f.job_id = j.id AND f.confidence != 'observed'),
 		 COALESCE(a.app_id, ''), COALESCE(a.version, '')
@@ -735,7 +718,7 @@ func (s *Store) list(ctx context.Context, action, where, order string, args ...a
 		var created int64
 		var finished sql.NullInt64
 		var categories string
-		if err := rows.Scan(&item.Job.ID, &item.Job.Status, &item.Job.Visibility, &item.Job.Overview, &item.Job.Error, &item.Job.TakenDown, &created, &finished, &item.Kind, &item.Size, &categories, &item.Origins, &item.Inferred, &item.AppID, &item.Version); err != nil {
+		if err := rows.Scan(&item.Job.ID, &item.Job.Status, &item.Job.Overview, &item.Job.Error, &item.Job.TakenDown, &created, &finished, &item.Kind, &item.Size, &categories, &item.Origins, &item.Inferred, &item.AppID, &item.Version); err != nil {
 			return nil, fmt.Errorf("%s: %w", action, err)
 		}
 		item.Job.CreatedAt, item.Job.FinishedAt = fromMillis(created), optionalTime(finished)
@@ -759,8 +742,8 @@ type PublicFilter struct {
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 func (f PublicFilter) base(withKinds, withHas bool) (string, []any) {
-	where := `j.visibility = ? AND j.status = ? AND j.taken_down = 0`
-	args := []any{VisibilityPublic, StatusCompleted}
+	where := publiclyListed
+	args := []any{}
 	if withKinds && len(f.Kinds) > 0 {
 		where += ` AND u.kind IN (?` + strings.Repeat(`, ?`, len(f.Kinds)-1) + `)`
 		for _, kind := range f.Kinds {
@@ -871,8 +854,11 @@ func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) 
 	if err != nil {
 		return nil, fmt.Errorf("delete job: %w", err)
 	}
-	if status == StatusRunning {
+	switch status {
+	case StatusRunning:
 		return nil, fmt.Errorf("delete job: %w", ErrJobRunning)
+	case StatusCompleted:
+		return nil, fmt.Errorf("delete job: %w", ErrJobPublished)
 	}
 	for _, statement := range []string{
 		`DELETE FROM findings WHERE job_id = ?`,
@@ -885,7 +871,7 @@ func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) 
 			return nil, fmt.Errorf("delete job: %w", err)
 		}
 	}
-	result, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE id = ? AND owner = ? AND status <> ?`, id, owner, StatusRunning)
+	result, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE id = ? AND owner = ? AND status NOT IN (?, ?)`, id, owner, StatusRunning, StatusCompleted)
 	if err := expectOneRow(result, err, "delete job", ErrJobRunning); err != nil {
 		return nil, err
 	}
@@ -939,7 +925,7 @@ func (s *Store) Takedown(ctx context.Context, id string, now time.Time) (sha256 
 		if _, err := tx.ExecContext(ctx, `INSERT INTO takedowns (sha256, job_id, created_at) VALUES (?, ?, ?) ON CONFLICT (sha256) DO NOTHING`, sha256, id, millis(now)); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE jobs SET visibility = ?, taken_down = 1 WHERE `+sameSampleJobs, VisibilityPrivate, sha256)
+		_, err = tx.ExecContext(ctx, `UPDATE jobs SET taken_down = 1 WHERE `+sameSampleJobs, sha256)
 		return err
 	})
 	return sha256, err

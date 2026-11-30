@@ -214,7 +214,7 @@ export default async function AppPage({ params, searchParams }: Props) {
               ))}
             </ol>
             <p className={styles.note}>
-              {app.verified ? "上传同包名且同签名密钥的其它版本并公开，将自动归并至此。" : "未验证签名的上传不与其它版本合并。"}
+              {app.verified ? "上传同包名且同签名密钥的其它版本，完成后将自动归并至此。" : "未验证签名的上传不与其它版本合并。"}
             </p>
           </section>
 

@@ -12,8 +12,8 @@ const siteUrl = process.env.SITE_URL ?? "http://localhost:3000";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: { default: "rea anything · 每个应用，都是一张地图", template: "%s · rea anything" },
-  description: "拖入应用即可查看架构、外联与权限。只读分析，不运行文件，仅供学习与安全研究参考。",
+  title: { default: "rea anything · 在线跑 rea，给 App 照 X 光", template: "%s · rea anything" },
+  description: "拖入安装包，DeepSeek Harness + Ghidra + JADX 断网静态分析，外联、权限、源码一眼看穿。",
 };
 
 export const viewport: Viewport = {
