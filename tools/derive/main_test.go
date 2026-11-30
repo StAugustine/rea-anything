@@ -93,7 +93,7 @@ func TestPlantedArchiveIsReproducibleAndCarriesEveryPlantedValue(t *testing.T) {
 		seen[item.Value] = true
 	}
 	var listed bytes.Buffer
-	if err := runPlanted([]string{"-values"}, &listed); err != nil || strings.Count(listed.String(), "\n") != len(plantedValues()) {
+	if err := runPlanted([]string{"-values"}, &listed); err != nil || strings.Count(listed.String(), "\n") != len(removedValues()) || strings.Contains(listed.String(), valueOf("private address")) {
 		t.Fatalf("%q %v", listed.String(), err)
 	}
 	if err := runPlanted(nil, &listed); err == nil {

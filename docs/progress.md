@@ -1508,3 +1508,10 @@
   - 界面三张卡，自带密钥与平台密钥分开写；夹具 `synth-key-rejected`、`synth-key-no-credit`、`synth-platform-key-rejected`、`synth-model-down`；`docs/design.md` 状态卡表加三行；`SHOTS_ONLY` 跑这几页全部通过
   - 没做：坏密钥那次是在整套服务里跑的（任务以旧文案 `the analysis sandbox failed` 结束，这正是要改的现象），改完后没有再用坏密钥在整套服务里跑一遍，由单元测试按真实事件的格式覆盖
   - 协作：同一个工作目录里另一个会话（`rea-anything-f9`）在改页脚。我上一次提交（`4a53ab4`）用了 `git add -A`，把它当时未提交的页脚、提示条、布局与 `report.module.css` 的改动一并提交并推送了；已推送的历史不改，之后只按路径暂存自己的文件
+- 2026-11-29 M35 出网地址清单（用户问能不能分析出出口域名和 IP；决定内网地址公开也不打码、不用 loop、一次做完）
+  - 脱敏去掉内网地址四条规则；`tools/derive planted-asar -values` 只列必须被抹掉的假值，假的内网地址与内网主机名仍种在样本里（样本逐字节不变，sha256 与 `samples.lock` 一致），但不再算泄漏。worker 的两条脱敏测试改成核对地址被保留
+  - 后端 `internal/endpoint` 从发现文字抽地址，任务详情的 `endpoints` 读时算出；在 15 个导出夹具上逐个看过结果，排掉了程序集版本号 `4.0.0.0` 与 Java 系统属性 `os.name` / `user.name` 两类误报
+  - 七种分析约定要求把地址写全、内网的也写；`rea-runner` 镜像已重建
+  - 报告页「它连向哪里」：`tools/shots.sh` 全部通过（256 页）；看了 Cicada APK 报告页 1440 与 390 的截图
+  - 真实分析一次：Cicada 1.10.1 的 APK，完成，21 条发现、28 步、$0.0352；`endpoints` 列出 6 个主机（api.ant-ling.com、chat.ant-ling.com、openrouter.ai、zenmux.ai、api.github.com、cicada.indaloop.app），都是「看到请求」，与此前那次超时运行在发现里写到的服务地址一致。累计 $1.9250 / $3.00
+  - 没做：没有用带内网地址的样本跑真实分析看模型会不会写出来（由约定、单元测试与 worker 测试覆盖）；域名解析成 IP 不做，那需要按样本内容对外发请求

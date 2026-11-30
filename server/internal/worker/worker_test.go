@@ -311,13 +311,16 @@ func TestSecretsAreRedactedBeforeStorage(t *testing.T) {
 	}
 	f := findings[0]
 	stored := strings.Join([]string{f.Label, f.Summary, f.Evidence[0].Source, f.Evidence[0].Detail, job.Report}, "\n")
-	for _, secret := range []string{"AKIAIOSFODNN7EXAMPLE", "10.1.2.3", "S3cretPassw0rd!", testKey, "ghp_abcdefghijklmnopqrstuvwxyz0123456789", "ops@example.com", "sk-proj-abcdefghijklmnopqrstuvwx", "hunter2pass"} {
+	for _, secret := range []string{"AKIAIOSFODNN7EXAMPLE", "S3cretPassw0rd!", testKey, "ghp_abcdefghijklmnopqrstuvwxyz0123456789", "ops@example.com", "sk-proj-abcdefghijklmnopqrstuvwx", "hunter2pass"} {
 		if strings.Contains(stored, secret) {
 			t.Errorf("%q reached storage: %s", secret, stored)
 		}
 	}
 	if !strings.Contains(f.Label, "Embedded key [redacted:aws-key]") || !strings.Contains(f.Evidence[0].Source, "com.app.Config") {
 		t.Errorf("context lost: %+v", f)
+	}
+	if !strings.Contains(f.Summary, "Backend at 10.1.2.3:8080") || !strings.Contains(job.Report, "@api.example.com") {
+		t.Errorf("network addresses are evidence and must be kept: %s", stored)
 	}
 	if place := f.Evidence[0].Origin; place == nil || *place != (origin.Origin{Kind: origin.KindClass, Key: "com.app.Config"}) {
 		t.Errorf("the origin must come from the redacted source: %+v", place)
@@ -459,11 +462,11 @@ func TestOverviewIsValidatedRedactedAndStored(t *testing.T) {
 	}}
 	h := newHarness(t, box)
 	job := h.runOne(t, "j1")
-	if job.Status != store.StatusCompleted || job.Redactions != 2 {
+	if job.Status != store.StatusCompleted || job.Redactions != 1 {
 		t.Fatalf("%+v", job)
 	}
-	if strings.Contains(job.Overview, "ops@example.com") || strings.Contains(job.Overview, "10.0.0.9") {
-		t.Fatalf("overview not redacted: %s", job.Overview)
+	if strings.Contains(job.Overview, "ops@example.com") || !strings.Contains(job.Overview, "server 10.0.0.9") {
+		t.Fatalf("overview must lose the e-mail and keep the address: %s", job.Overview)
 	}
 	if !strings.Contains(job.Overview, `"app_name":"Level"`) || !strings.Contains(job.Overview, `"lessons":{"title":"g","body":"h"}`) {
 		t.Fatalf("overview lost content: %s", job.Overview)

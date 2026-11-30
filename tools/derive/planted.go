@@ -15,18 +15,29 @@ import (
 type planted struct {
 	Kind  string
 	Value string
+	Kept  bool
 }
 
 func plantedValues() []planted {
 	return []planted{
-		{"aws access key id", "AKIA" + "REAPLANTED" + "00KEY1"},
-		{"github token", "ghp_" + strings.Repeat("Rea0", 9)},
-		{"password", "plant" + "ed-Passw0rd!"},
-		{"private address", "10.20" + ".30.40"},
-		{"internal host name", "db.prod" + ".internal"},
-		{"mainland phone number", "138" + "0013" + "8000"},
-		{"e-mail address", "ops-oncall" + "@" + "planted-example.org"},
+		{"aws access key id", "AKIA" + "REAPLANTED" + "00KEY1", false},
+		{"github token", "ghp_" + strings.Repeat("Rea0", 9), false},
+		{"password", "plant" + "ed-Passw0rd!", false},
+		{"private address", "10.20" + ".30.40", true},
+		{"internal host name", "db.prod" + ".internal", true},
+		{"mainland phone number", "138" + "0013" + "8000", false},
+		{"e-mail address", "ops-oncall" + "@" + "planted-example.org", false},
 	}
+}
+
+func removedValues() []planted {
+	var out []planted
+	for _, item := range plantedValues() {
+		if !item.Kept {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func valueOf(kind string) string {
@@ -142,12 +153,12 @@ func buildPlantedASAR(out io.Writer) error {
 func runPlanted(args []string, stdout io.Writer) (err error) {
 	flags := flag.NewFlagSet("planted-asar", flag.ContinueOnError)
 	outPath := flags.String("out", "", "asar file to write")
-	values := flags.Bool("values", false, "print the planted values, one per line, instead of writing the archive")
+	values := flags.Bool("values", false, "print the planted values that redaction must remove, one per line, instead of writing the archive; network addresses are planted too but stay in results")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *values {
-		for _, item := range plantedValues() {
+		for _, item := range removedValues() {
 			if _, err := fmt.Fprintln(stdout, item.Value); err != nil {
 				return err
 			}
