@@ -50,7 +50,7 @@ func (a *API) beginUpload(w http.ResponseWriter, r *http.Request) {
 	issued := ""
 	if !known {
 		var err error
-		if owner, issued, err = issueOwner(w, r); err != nil {
+		if owner, issued, err = a.issueOwner(w, r); err != nil {
 			a.Log.Printf("issue owner: %v", err)
 			a.fail(w, http.StatusInternalServerError, "could not start a session")
 			return

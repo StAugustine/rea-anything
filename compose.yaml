@@ -50,6 +50,7 @@ services:
       - -byok-lanes=${REA_BYOK_CONCURRENCY:-1}
       - -metrics-addr=0.0.0.0:9090
       - -link-fetch=${REA_LINK_FETCH:-true}
+      - -secure-cookies=${REA_SECURE_COOKIES:-false}
     environment:
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}
     volumes: ["${REA_DATA_DIR:?set REA_DATA_DIR to an absolute host path}:/data"]

@@ -82,8 +82,10 @@ firewall() {
   ufw allow 80/tcp comment http >/dev/null
   ufw allow 443/tcp comment https >/dev/null
   ufw allow 443/udp comment http3 >/dev/null
+  sandbox="${REA_SANDBOX_SUBNET:-172.30.251.0/24}"
+  ufw insert 1 deny in from "$sandbox" comment sandbox >/dev/null 2>&1 || ufw deny in from "$sandbox" comment sandbox >/dev/null
   ufw --force enable >/dev/null
-  say "ufw" "22 80 443 open, rest denied"
+  say "ufw" "22 80 443 open, sandbox $sandbox denied, rest denied"
   if place "$here/fail2ban-sshd.local" /etc/fail2ban/jail.d/sshd.local 0644; then
     systemctl restart fail2ban
     say "fail2ban" "written, restarted"

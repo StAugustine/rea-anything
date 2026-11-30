@@ -47,7 +47,7 @@ func knownOwner(r *http.Request) (string, bool) {
 	return ownerID(token), true
 }
 
-func issueOwner(w http.ResponseWriter, r *http.Request) (owner, token string, err error) {
+func (a *API) issueOwner(w http.ResponseWriter, r *http.Request) (owner, token string, err error) {
 	raw := make([]byte, ownerTokenBytes)
 	if _, err := rand.Read(raw); err != nil {
 		return "", "", fmt.Errorf("generate owner token: %w", err)
@@ -55,7 +55,7 @@ func issueOwner(w http.ResponseWriter, r *http.Request) (owner, token string, er
 	token = hex.EncodeToString(raw)
 	http.SetCookie(w, &http.Cookie{
 		Name: ownerCookie, Value: token, Path: "/", MaxAge: ownerCookieMaxAge,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: a.SecureCookies || r.TLS != nil,
 	})
 	return ownerID(token), token, nil
 }

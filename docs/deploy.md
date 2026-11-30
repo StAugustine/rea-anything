@@ -7,8 +7,8 @@
 | 项 | 实际 |
 | --- | --- |
 | 机器 | Contabo Cloud VPS 8 Core：8 vCPU（AMD EPYC，KVM，无嵌套虚拟化）/ 24GB / 300GB SSD，Ubuntu 24.04，德国。ssh 别名 `contabo`，用户 `ubuntu`（免密 sudo），只认密钥、禁 root 与密码 |
-| 防火墙 | ufw 默认拒绝入站；22、80/tcp、443/tcp、443/udp 放行。Docker 发布的端口不经过 ufw，所以除 Caddy 的 80/443 外不得发布任何端口；fail2ban 管 sshd |
-| 入口 | `deploy/compose.prod.yaml` 里的 Caddy（版本按摘要固定）自动向 Let's Encrypt 申请证书，HTTP 308 跳 HTTPS，反代到 edge，不缓冲（`flush_interval -1`）；edge 不再发布到宿主。api 信 edge 与 Caddy 两个固定地址（`REA_EDGE_ADDRESS`、`REA_FRONT_PROXY_ADDRESS`） |
+| 防火墙 | ufw 默认拒绝入站；22、80/tcp、443/tcp、443/udp 放行，但排在最前面的一条拒绝来自沙箱网段（`REA_SANDBOX_SUBNET`，默认 172.30.251.0/24）的一切入站：否则沙箱能连到宿主的 sshd（2026-11-30 巡检实测连得通）。这条只管发往宿主本身的流量，沙箱到 egress-proxy 走网桥转发、不受影响。Docker 发布的端口不经过 ufw，所以除 Caddy 的 80/443 外不得发布任何端口；fail2ban 管 sshd |
+| 入口 | `deploy/compose.prod.yaml` 里的 Caddy（版本按摘要固定）自动向 Let's Encrypt 申请证书，HTTP 308 跳 HTTPS，反代到 edge，不缓冲（`flush_interval -1`），并加上 HSTS、`nosniff`、禁止被嵌入框架（`X-Frame-Options` 与 CSP `frame-ancestors`）和 `Referrer-Policy`；api 以 `-secure-cookies`（`REA_SECURE_COOKIES=true`）给属主 cookie 加 `Secure`——TLS 在 Caddy 终止，api 自己看不到 TLS，不开这个开关 cookie 会在明文 HTTP 上发出；edge 不再发布到宿主。api 信 edge 与 Caddy 两个固定地址（`REA_EDGE_ADDRESS`、`REA_FRONT_PROXY_ADDRESS`） |
 | 沙箱 | gVisor `runsc`（systrap，`--network=sandbox`）。gVisor 的网络栈到不了 Docker 内置 DNS，所以 `rea-sandbox` 用固定网段、egress-proxy 用固定地址（`REA_EGRESS_ADDRESS`，默认 172.30.251.10），worker 按地址把代理交给沙箱；模型域名由代理解析 |
 | 设置与密钥 | 非机密在 `deploy/prod.env`（每日额度 $2.00、不设累计上限、并发各 1、`REA_SITE_INDEXABLE` 不设）；机密在机器上的 `/etc/rea/secrets.env`（root 0600：`ZENMUX_API_KEY`、生产自己的 `REA_KEY_SEAL_SECRET`）；备份密钥在 `/etc/rea/backup.env`，只给备份用，必须在机器之外另存一份 |
 | 发布与回滚 | 没有镜像仓库：`tools/deploy.sh [commit]` 把该 commit 的 `git archive` 放到 `/srv/rea/releases/<commit>`，在机器上构建、镜像按 commit 打 tag，`up --wait`，`/srv/rea/current` 指向它，保留最近 5 个版本。回滚就是对上一个 commit 再跑一次（镜像还在，不用重建）。容器 `restart: unless-stopped`，随 Docker 开机自启 |

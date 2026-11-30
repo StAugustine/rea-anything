@@ -219,6 +219,21 @@ func TestUploadIssuesOwnerAndQueuesJob(t *testing.T) {
 	}
 }
 
+func TestOwnerCookieIsSecureOnlyWhenTheSiteSaysItIsServedOverHTTPS(t *testing.T) {
+	for _, secure := range []bool{false, true} {
+		f := newFixture(t)
+		f.api.SecureCookies = secure
+		resp, data := f.post(t, "", "file", "app.apk", apk(t))
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("%d %s", resp.StatusCode, data)
+		}
+		cookies := resp.Cookies()
+		if len(cookies) != 1 || cookies[0].Secure != secure {
+			t.Fatalf("secure-cookies=%v cookies %+v", secure, cookies)
+		}
+	}
+}
+
 func TestSecondUploadReusesOwnerAndQueuesBehind(t *testing.T) {
 	f := newFixture(t)
 	first := f.upload(t, "")

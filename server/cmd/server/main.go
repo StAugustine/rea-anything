@@ -182,6 +182,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	accept := flags.String("accept", string(filekind.APK), "comma-separated file kinds accepted for analysis")
 	trustedProxies := flags.String("trusted-proxies", "", "comma-separated addresses or CIDRs of proxies whose forwarding header is believed")
 	trustedIPHeader := flags.String("trusted-ip-header", httpapi.DefaultForwardedHeader, "forwarding header read from trusted proxies")
+	secureCookies := flags.Bool("secure-cookies", false, "mark the owner cookie Secure even when TLS ends at a proxy in front; turn on whenever the public address is HTTPS")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -233,6 +234,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 
 		TrustedIPHeader: *trustedIPHeader,
 		TrustedProxies:  proxies,
+		SecureCookies:   *secureCookies,
 	}
 	if *linkFetch {
 		api.Links = remote.New(*maxUpload, *linkTimeout, *linkSlots)

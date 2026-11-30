@@ -40,6 +40,7 @@ type API struct {
 	TrustedIPHeader string
 	TrustedProxies  []netip.Prefix
 	WorkerLanes     estimate.Lanes
+	SecureCookies   bool
 
 	ranges rangeCache
 }
@@ -261,7 +262,7 @@ func (a *API) createUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	issued := ""
 	if !known {
-		if owner, issued, err = issueOwner(w, r); err != nil {
+		if owner, issued, err = a.issueOwner(w, r); err != nil {
 			a.Log.Printf("issue owner: %v", err)
 			a.fail(w, http.StatusInternalServerError, "could not start a session")
 			return
