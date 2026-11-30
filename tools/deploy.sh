@@ -34,7 +34,7 @@ install -m 0755 deploy/watch.sh /usr/local/bin/rea-watch
 install -m 0644 deploy/rea-backup.service deploy/rea-backup.timer deploy/rea-watch.service deploy/rea-watch.timer /etc/systemd/system/
 previous="$(readlink /srv/rea/current || true)"
 ln -sfn "$DIR" /srv/rea/current
-if ! { rea-compose build -q && rea-compose up -d --remove-orphans --wait --wait-timeout 180; }; then
+if ! { rea-compose build -q </dev/null && rea-compose up -d --remove-orphans --wait --wait-timeout 180 </dev/null; }; then
   [ -z "$previous" ] || ln -sfn "$previous" /srv/rea/current
   printf 'deploy of %s failed; /srv/rea/current points back at %s, the containers were not rolled back\n' "$REA_RELEASE" "${previous:-nothing}" >&2
   exit 1
@@ -42,7 +42,16 @@ fi
 systemctl daemon-reload
 systemctl enable --now rea-backup.timer rea-watch.timer >/dev/null 2>&1
 ls -1dt /srv/rea/releases/* | tail -n +6 | xargs -r rm -rf
-rea-compose ps --format '{{.Service}} {{.Status}}'
+kept="$(ls -1 /srv/rea/releases)"
+docker image ls --format '{{.Repository}}:{{.Tag}}' \
+  | awk -F: '$1 ~ /^rea-(edge|web|server|egress-proxy|runner)$/ && $2 ~ /^[0-9a-f]{12}$/' \
+  | while IFS=: read -r repository tag; do
+      printf '%s\n' "$kept" | grep -qxF "$tag" || docker image rm "$repository:$tag" >/dev/null 2>&1 || true
+    done
+docker image prune -f >/dev/null
+docker builder prune -f --filter until=168h >/dev/null
+install -m 0755 deploy/restore.sh /usr/local/bin/rea-restore
+rea-compose ps --format '{{.Service}} {{.Status}}' </dev/null
 REMOTE
 
 site="$(sed -n 's/^REA_SITE_URL=//p' deploy/prod.env)"
