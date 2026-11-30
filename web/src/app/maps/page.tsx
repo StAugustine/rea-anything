@@ -95,7 +95,7 @@ function Cards({ jobs }: { jobs: readonly Listing[] }) {
         const name = job.app_name ?? "未命名应用";
         return (
           <li key={job.id}>
-            <Link className={styles.card} href={`/jobs/${job.id}/report`}>
+            <Link className={styles.card} href={`/jobs/${job.id}`}>
               <span className={styles.thumb} aria-hidden="true">
                 <OrbitMap items={job.categories.map((category) => ({ category }))} initial={initialOf(name)} label="" whole />
               </span>

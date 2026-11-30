@@ -13,7 +13,7 @@ export function viewOf(status: number, body: unknown): ReportViewKind {
   return (body as { mine?: unknown }).mine === false ? "public" : "owner";
 }
 
-export function jobIdOfReportPath(pathname: string): string | undefined {
-  const match = /^\/jobs\/([^/]+)\/report(?:\/.*)?$/.exec(pathname);
+export function jobIdOfViewPath(pathname: string): string | undefined {
+  const match = /^\/jobs\/([^/]+)(?:\/opengraph-image[^/]*)?$/.exec(pathname);
   return match?.[1];
 }

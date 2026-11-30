@@ -64,7 +64,7 @@ export default async function FormatsPage() {
       <main className={styles.main}>
         <section className={styles.intro}>
           <span className={styles.eyebrow}>支持的格式</span>
-          <h1 className={styles.title}>{full > 0 ? `${full} 种格式，拖进来就能看。` : "支持的格式"}</h1>
+          <h1 className={styles.title}>{full > 0 ? `${full} 种格式，拖进来就能看` : "支持的格式"}</h1>
           <p className={styles.lede}>
             按文件内容识别类型，不看扩展名；压缩包、安装器会先解开再找主程序。
             {maxUploadBytes > 0 ? `单个文件最大 ${formatBytes(maxUploadBytes)}。` : ""}

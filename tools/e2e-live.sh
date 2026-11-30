@@ -71,8 +71,8 @@ done
 printf 'findings %s, steps %s, spent $%s\n' "$(jq '.findings | length' "$work/job.json")" "$(jq -r '.steps' "$work/job.json")" "$(jq -r '.spent_usd' "$work/job.json")"
 
 step "public once completed and cache headers"
-expect_status 200 "$base/jobs/$job/report"
-expect_cache "public, s-maxage=300" "$base/jobs/$job/report"
+expect_status 200 "$base/jobs/$job"
+expect_cache "public, s-maxage=300" "$base/jobs/$job"
 expect_cache "private, no-store" "$base/api/jobs/$job"
 curl -s "$base/api/public" | jq -e --arg id "$job" '.jobs | map(.id) | index($id) != null' >/dev/null || fail "job missing from the public list"
 

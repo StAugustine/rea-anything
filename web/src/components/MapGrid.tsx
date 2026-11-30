@@ -11,7 +11,7 @@ export function MapGrid({ items, children }: { items: readonly Listing[]; childr
       {items.map((item) => {
         const name = item.app_name ?? "未命名应用";
         return (
-          <Link key={item.id} href={`/jobs/${item.id}/report`} className={styles.card}>
+          <Link key={item.id} href={`/jobs/${item.id}`} className={styles.card}>
             <span className={styles.thumb} aria-hidden="true">
               <OrbitMap items={item.categories.map((category) => ({ category }))} initial={initialOf(name)} label="" whole />
             </span>

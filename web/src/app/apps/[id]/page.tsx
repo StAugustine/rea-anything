@@ -226,7 +226,7 @@ export default async function AppPage({ params, searchParams }: Props) {
               </span>
               <p className={styles.summaryLine}>{selected.headline ?? "本次分析未生成一句话概览。"}</p>
               <div className={styles.actions}>
-                <Link className={styles.primary} href={`/jobs/${selected.id}/report`}>
+                <Link className={styles.primary} href={`/jobs/${selected.id}`}>
                   打开报告
                 </Link>
                 {ordered

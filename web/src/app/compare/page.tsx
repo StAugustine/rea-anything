@@ -58,7 +58,7 @@ function Change({ change }: { change: CategoryChange }) {
 
 function Side({ tag, job }: { tag: string; job: Job }) {
   return (
-    <Link className={styles.side} href={`/jobs/${job.id}/report`}>
+    <Link className={styles.side} href={`/jobs/${job.id}`}>
       <span className={styles.sideTag}>{tag}</span>
       <span className={styles.sideName}>{nameOf(job)}</span>
       <span className={styles.sideMeta}>

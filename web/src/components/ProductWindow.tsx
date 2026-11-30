@@ -29,7 +29,7 @@ export function ProductWindow({ job }: { job: Job }) {
           <span />
         </span>
         <span className={styles.windowTitle}>{name} — rea</span>
-        <Link className={styles.windowOpen} href={`/jobs/${job.id}/report`}>
+        <Link className={styles.windowOpen} href={`/jobs/${job.id}`}>
           查看报告
         </Link>
       </div>

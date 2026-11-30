@@ -68,7 +68,7 @@ export function MineList() {
         <ul className={mine.cards}>
           {items.map((item) => ({ item, card: cardOf(item) })).map(({ item, card }) => (
             <li key={item.id} className={`${mine.card} ${picked.includes(item.id) ? mine.cardPicked : ""}`}>
-              <Link href={isTerminal(item.status) ? `/jobs/${item.id}/report` : `/jobs/${item.id}`} className={mine.open}>
+              <Link href={`/jobs/${item.id}`} className={mine.open}>
                 <span className={mine.thumb} aria-hidden="true">
                   <OrbitMap items={item.categories.map((category) => ({ category }))} initial={initialOf(item.app_name ?? "?")} label="" whole />
                 </span>

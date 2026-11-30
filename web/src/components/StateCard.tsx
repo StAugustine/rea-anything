@@ -33,8 +33,8 @@ function Action({ action, card, jobId, mine }: { action: CardAction; card: Card;
   switch (action) {
     case "report":
       return (
-        <Link href={`/jobs/${jobId}/report`} className={styles.primary}>
-          {card.tone !== "done" ? "查看已有结果" : mine ? "生成报告" : "查看报告"}
+        <Link href={`/jobs/${jobId}#summary`} className={styles.primary}>
+          {card.tone !== "done" ? "查看已有结果" : "查看结论"}
         </Link>
       );
     case "retry":
@@ -64,8 +64,8 @@ function Action({ action, card, jobId, mine }: { action: CardAction; card: Card;
   }
 }
 
-export function StateCard({ card, jobId, mine }: { card: Card; jobId: string; mine: boolean }) {
-  const actions = card.actions.filter((action) => mine || (action !== "retry" && action !== "retry_key"));
+export function StateCard({ card, jobId, mine, inPlace = false }: { card: Card; jobId: string; mine: boolean; inPlace?: boolean }) {
+  const actions = card.actions.filter((action) => (mine || (action !== "retry" && action !== "retry_key")) && !(inPlace && action === "report"));
   return (
     <section className={`${styles.stateCard} ${styles[`state_${card.tone}`]}`} aria-label="状态">
       <div aria-live="polite" className={styles.stateWords}>

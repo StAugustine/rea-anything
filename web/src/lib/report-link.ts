@@ -19,7 +19,7 @@ export function reportIssueUrl(configured: string | undefined, siteUrl: string, 
   if (!repository) return undefined;
   const issue = new URL(`${repository.pathname.replace(/\/+$/, "")}/issues/new`, repository);
   issue.searchParams.set("template", issueTemplate);
-  issue.searchParams.set(reportField, new URL(`/jobs/${encodeURIComponent(jobId)}/report`, siteUrl).toString());
+  issue.searchParams.set(reportField, new URL(`/jobs/${encodeURIComponent(jobId)}`, siteUrl).toString());
   return issue.toString();
 }
 

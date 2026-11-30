@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cacheControlFor, jobIdOfReportPath, viewOf } from "./cache";
+import { cacheControlFor, jobIdOfViewPath, viewOf } from "./cache";
 
 describe("viewOf", () => {
   it("treats only an anonymously readable public job as public", () => {
@@ -19,12 +19,13 @@ describe("cacheControlFor", () => {
   });
 });
 
-describe("jobIdOfReportPath", () => {
-  it("finds the job in report and share-image paths only", () => {
-    expect(jobIdOfReportPath("/jobs/abc/report")).toBe("abc");
-    expect(jobIdOfReportPath("/jobs/abc/report/opengraph-image")).toBe("abc");
-    expect(jobIdOfReportPath("/jobs/abc")).toBeUndefined();
-    expect(jobIdOfReportPath("/jobs/abc/reports")).toBeUndefined();
-    expect(jobIdOfReportPath("/mine")).toBeUndefined();
+describe("jobIdOfViewPath", () => {
+  it("finds the job in the job page and its share image only", () => {
+    expect(jobIdOfViewPath("/jobs/abc")).toBe("abc");
+    expect(jobIdOfViewPath("/jobs/abc/opengraph-image")).toBe("abc");
+    expect(jobIdOfViewPath("/jobs/abc/opengraph-image-1a2b3c")).toBe("abc");
+    expect(jobIdOfViewPath("/jobs/abc/report")).toBeUndefined();
+    expect(jobIdOfViewPath("/jobs/abc/events")).toBeUndefined();
+    expect(jobIdOfViewPath("/mine")).toBeUndefined();
   });
 });

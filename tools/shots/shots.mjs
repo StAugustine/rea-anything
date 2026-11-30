@@ -22,7 +22,7 @@ const liveMoments = [
   { name: "finished", afterMs: 11000 },
 ];
 const stillGapMs = 1000;
-const stillPages = ["home", "maps", "mine", "job--synth-queued", "job--synth-running", "job--synth-running-empty", "job--apk-level", "report--apk-level"];
+const stillPages = ["home", "maps", "mine", "job--synth-queued", "job--synth-running", "job--synth-running-empty", "job--apk-level", "job--anonymous"];
 const liveId = createHash("sha256").update("live").digest("hex").slice(0, 32);
 
 function loadFixtures() {
@@ -30,10 +30,6 @@ function loadFixtures() {
     .filter((file) => file.endsWith(".json"))
     .sort()
     .map((file) => ({ name: file.slice(0, -".json".length), job: JSON.parse(readFileSync(join(fixturesDir, "jobs", file), "utf8")) }));
-}
-
-function isTerminal(job) {
-  return job.status !== "queued" && job.status !== "running";
 }
 
 function planPages(fixtures) {
@@ -60,20 +56,18 @@ function planPages(fixtures) {
     { name: "terms", path: "/terms" },
     { name: "privacy", path: "/privacy" },
     { name: "compare", path: `/compare?a=${byName.get("apk-level-m4").id}&b=${byName.get("apk-level").id}` },
-    { name: "report--anonymous", path: `/jobs/${byName.get("apk-level").id}/report`, anonymous: true },
+    { name: "job--anonymous", path: `/jobs/${byName.get("apk-level").id}`, anonymous: true },
+    { name: "job--old-report-address", path: `/jobs/${byName.get("apk-level").id}/report`, anonymous: true },
     { name: "missing", path: `/jobs/${"0".repeat(32)}`, expect: 404 },
     { name: "job--finding-selected", path: `/jobs/${byName.get("apk-level").id}`, click: '[data-map-kind="finding"]', wide: true },
     { name: "job--origin-selected", path: `/jobs/${byName.get("ipa-ish").id}`, click: '[data-map-kind="origin"]', wide: true },
-    { name: "report--origin-selected", path: `/jobs/${byName.get("macho-jq").id}/report`, click: '[data-map-kind="origin"]', wide: true },
+    { name: "job--origin-selected-native", path: `/jobs/${byName.get("macho-jq").id}`, click: '[data-map-kind="origin"]', wide: true },
     { name: "job--sheet", path: `/jobs/${byName.get("apk-level").id}`, click: '[data-map-kind="finding"]', narrowOnly: true, sheet: true },
     { name: "job--menu", path: `/jobs/${byName.get("synth-public").id}`, click: 'summary[aria-label="更多"]' },
-    { name: "report--menu", path: `/jobs/${byName.get("synth-public").id}/report`, anonymous: true, click: 'summary[aria-label="更多"]' },
+    { name: "job--menu-anonymous", path: `/jobs/${byName.get("synth-public").id}`, anonymous: true, click: 'summary[aria-label="更多"]' },
   ];
   for (const { name, job } of fixtures) {
     pages.push({ name: `job--${name}`, path: `/jobs/${job.id}` });
-    if (isTerminal(job)) {
-      pages.push({ name: `report--${name}`, path: `/jobs/${job.id}/report` });
-    }
   }
   return pages;
 }
@@ -243,7 +237,7 @@ async function captureImage({ name, path, type, size }) {
 
 function shareCardImage(name) {
   const job = fixtures.find((fixture) => fixture.name === name)?.job;
-  return { name, path: `/jobs/${job?.id}/report/opengraph-image`, type: "image/png", size: shareSize };
+  return { name, path: `/jobs/${job?.id}/opengraph-image`, type: "image/png", size: shareSize };
 }
 
 mkdirSync(join(outDir, "share"), { recursive: true });

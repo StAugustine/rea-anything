@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { cacheControlFor, jobIdOfReportPath, viewHeader, viewOf, type ReportViewKind } from "@/lib/cache";
+import { cacheControlFor, jobIdOfViewPath, viewHeader, viewOf, type ReportViewKind } from "@/lib/cache";
 
 const apiOrigin = process.env.API_ORIGIN ?? "http://127.0.0.1:8080";
 
@@ -13,7 +13,7 @@ async function anonymousView(id: string): Promise<ReportViewKind> {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const id = jobIdOfReportPath(request.nextUrl.pathname);
+  const id = jobIdOfViewPath(request.nextUrl.pathname);
   const view = id ? await anonymousView(id) : "owner";
   const headers = new Headers(request.headers);
   headers.set(viewHeader, view);
@@ -22,4 +22,4 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
-export const config = { matcher: ["/jobs/:id/report/:path*"] };
+export const config = { matcher: ["/jobs/:id", "/jobs/:id/:image(opengraph-image.*)"] };

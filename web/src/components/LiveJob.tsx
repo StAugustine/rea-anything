@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { fetchJob } from "@/lib/api";
 import { formatBytes, initialOf, platformOf } from "@/lib/format";
@@ -12,16 +11,19 @@ import { rangeText } from "@/lib/queue-view";
 import { elapsedSeconds, isFirstLoad, quietText, remaining, stages, tabTitle } from "@/lib/stage";
 import { shortHash } from "@/lib/queue-view";
 import { stateCard } from "@/lib/state-card";
+import { buildLenses } from "@/lib/lenses";
 import { isTerminal, type Finding, type Job } from "@/lib/types";
+import { DossierHead, DossierTail } from "./Dossier";
+import { EndpointList } from "./EndpointList";
 import type { MapSelection } from "./EvidenceMap";
 import { FindingsView } from "./FindingsView";
 import { FindingInspector, OriginInspector } from "./Inspector";
 import { QueuedJob } from "./QueuedJob";
-import { Logo, WorkspaceMenu } from "./Site";
+import { Header, SiteNav, WorkspaceMenu } from "./Site";
 import { NotifyToggle, useArmed, useNotices } from "./NotifyToggle";
 import { StateCard } from "./StateCard";
 import styles from "./workbench.module.css";
-import { isPublished, publicationNote } from "@/lib/publication";
+import { isPublished } from "@/lib/publication";
 
 const feedSize = 4;
 const tickMs = 1000;
@@ -34,6 +36,19 @@ function useLiveJob(initial: Job) {
   const [job, setJob] = useState(initial);
   const [live, dispatch] = useReducer(reduce, initial, initialLive);
   const active = !isTerminal(live.status);
+
+  useEffect(() => {
+    if (!isTerminal(initial.status) || initial.mine) return;
+    let cancelled = false;
+    fetchJob(initial.id)
+      .then((owned) => {
+        if (!cancelled && owned.mine) setJob(owned);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [initial.id, initial.status, initial.mine]);
 
   useEffect(() => {
     if (!active) return;
@@ -91,6 +106,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const panel = useRef<HTMLElement>(null);
   const stage = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState<"" | "done" | "failed">("");
+  const [shared, setShared] = useState("");
   const [now, setNow] = useState<number>();
   const [armed, setArmed] = useArmed(job.id);
   const [quietAt, setQuietAt] = useState<number>();
@@ -199,41 +215,74 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     }
   }
 
-  return (
-    <div className={styles.page}>
-      <header className={styles.top}>
-        <div className={styles.identity}>
-          <Logo />
-          <span className={styles.rule} aria-hidden="true" />
-          <h1 className={styles.fileName}>{fileLabel}</h1>
-          <span className={styles.fileMeta}>
-            {platformOf(job.upload.kind)} · {formatBytes(job.upload.size)} · {shortHash(job.upload.sha256)}
-          </span>
-        </div>
-        <div className={styles.topRight}>
-          {job.mine ? (
-            <span className={styles.chip}>
-              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-              </svg>
-              {finished ? publicationNote({ status: live.status, taken_down: job.taken_down }) : "完成后公开"}
-            </span>
-          ) : null}
-          {finished && total > 0 ? (
-            <Link href={`/jobs/${job.id}/report`} className={styles.primary}>
-              {job.mine ? "生成报告" : "查看报告"}
-            </Link>
-          ) : (
-            <span className={`${styles.primary} ${styles.primaryOff}`} aria-disabled="true">
-              {job.mine ? "生成报告" : "查看报告"}
-            </span>
-          )}
-          <WorkspaceMenu reportHref={isPublished({ status: live.status, taken_down: job.taken_down }) ? reportHref : undefined} />
-        </div>
-      </header>
+  async function shareLink() {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/jobs/${job.id}`);
+      setShared("链接已复制");
+    } catch {
+      setShared("复制失败，请手动复制地址栏链接");
+    }
+  }
 
-      <div className={styles.grid}>
+  function pickFromList(seq: number) {
+    setFilter("all");
+    select({ kind: "finding", seq });
+    stage.current?.scrollIntoView({ block: "start" });
+  }
+
+  const lenses = finished ? buildLenses(job.findings, job.overview, name) : [];
+  const lens = lenses.find((item) => (item.shows ?? "all") === filter) ?? lenses[0];
+
+  return (
+    <div className={`${styles.page} ${finished ? styles.pageDone : ""}`}>
+      <Header>
+        <SiteNav />
+      </Header>
+
+      {finished ? null : (
+        <div className={styles.top}>
+          <div className={styles.identity}>
+            <h1 className={styles.fileName}>{fileLabel}</h1>
+            <span className={styles.fileMeta}>
+              {platformOf(job.upload.kind)} · {formatBytes(job.upload.size)} · {shortHash(job.upload.sha256)}
+            </span>
+          </div>
+          <div className={styles.topRight}>
+            {job.mine ? (
+              <span className={styles.chip}>
+                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+                </svg>
+                完成后公开
+              </span>
+            ) : null}
+            <WorkspaceMenu />
+          </div>
+        </div>
+      )}
+
+      {finished ? (
+        <DossierHead
+          job={job}
+          options={options}
+          filter={filter}
+          onFilter={setFilter}
+          tools={
+            <>
+              <span className={styles.note} role="status">
+                {shared}
+              </span>
+              <button type="button" className={styles.primary} onClick={() => void shareLink()}>
+                {isPublished(job) ? "复制分享链接" : "复制链接"}
+              </button>
+              <WorkspaceMenu reportHref={isPublished(job) ? reportHref : undefined} />
+            </>
+          }
+        />
+      ) : null}
+
+      <div className={`${styles.grid} ${finished ? styles.gridDone : ""}`}>
         <nav className={styles.rail} aria-label="筛选">
           <span className={styles.eyebrow}>筛选</span>
           {options.map((option) => (
@@ -293,7 +342,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           {showIndexing ? (
             <section className={styles.indexing} aria-label="正在索引">
               <span className={styles.eyebrowMono}>正在索引</span>
-              <h2 className={styles.indexingTitle}>分析仍在进行，并非卡死。</h2>
+              <h2 className={styles.indexingTitle}>分析仍在进行，并非卡死</h2>
               <p className={styles.indexingText}>
                 {isFirstLoad(live.activity)
                   ? `${reading}。正在首次加载代码（通常耗时最长），期间暂不会生成新节点。`
@@ -320,15 +369,24 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           ) : null}
           <div className={styles.mainHead}>
             <div className={styles.narrate}>
-              <span className={styles.eyebrowMono}>{finished ? `${card.label} · ${total} 个发现` : eyebrowText(live.status, total, live.findings.at(-1))}</span>
+              <span className={styles.eyebrowMono}>{finished ? (lens && lens.shows !== undefined ? lens.eyebrow : `全貌 · ${total} 个发现`) : eyebrowText(live.status, total, live.findings.at(-1))}</span>
               {finished || !elapsed ? null : (
                 <span className={`${styles.eyebrowMono} ${styles.narrowFacts}`}>
                   <span data-live-clock="">用时 {elapsed}</span> · 第 {live.steps} 步 · {total} 个发现
                 </span>
               )}
               <p className={styles.narration} aria-live="polite">
-                {finished ? card.title : narrationOf(live)}
+                {finished ? (lens && lens.shows !== undefined ? lens.title : total > 0 ? "选一个节点，看它的证据与出处。" : card.title) : narrationOf(live)}
               </p>
+            </div>
+            <div className={styles.chips} role="group" aria-label="筛选">
+              {options.map((option) => (
+                <button key={option.id} type="button" className={styles.chipFilter} aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>
+                  <span className={`${styles.swatch} ${styles[`swatch_${option.id}`]}`} aria-hidden="true" />
+                  {option.name}
+                  <span className={styles.filterCount}>{option.count}</span>
+                </button>
+              ))}
             </div>
             <div className={styles.views} role="group" aria-label="视图">
               <button type="button" className={styles.view} aria-pressed={view === "map"} onClick={() => setView("map")}>
@@ -372,15 +430,24 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
             />
           ) : (
             <>
-              <StateCard card={card} jobId={job.id} mine={job.mine} />
+              {finished && lens ? (
+                <article className={styles.lensCard} key={lens.id}>
+                  <span className={styles.eyebrow}>{lens.eyebrow}</span>
+                  <h2 className={styles.lensTitle}>{lens.title}</h2>
+                  <p className={styles.lensBody}>{lens.body}</p>
+                </article>
+              ) : null}
+              {finished && (card.key === "completed" || card.key === "limited") ? null : <StateCard card={card} jobId={job.id} mine={job.mine} inPlace={finished} />}
               {finished ? null : (
                 <div className={styles.narrowOnly}>
                   <NotifyToggle armed={armed} onChange={setArmed} label="完成时通知我" />
                 </div>
               )}
-              {finished && total === 0 ? null : (
+              {finished ? (
+                total > 0 ? <p className={styles.hint}>点击地图上任意节点，查看它的证据与出处。</p> : null
+              ) : (
               <section className={styles.feed}>
-                <span className={styles.eyebrow}>{finished ? "最近几条发现" : "最新发现"}</span>
+                <span className={styles.eyebrow}>最新发现</span>
                 {feed.map((item) => (
                   <button key={item.seq} type="button" className={styles.feedItem} onClick={() => select({ kind: "finding", seq: item.seq })}>
                     <span className={styles.feedLabel}>{item.label}</span>
@@ -400,6 +467,14 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
         </aside>
       </div>
 
+      {finished ? (
+        <>
+          {job.endpoints ? <EndpointList endpoints={job.endpoints} findings={job.findings} onPick={pickFromList} /> : null}
+          <DossierTail job={job} reportHref={reportHref} />
+        </>
+      ) : null}
+
+      {finished ? null : (
       <section className={styles.bar} aria-label="进度">
         {finished ? null : (
           <span className={styles.sweepTrack} aria-hidden="true">
@@ -437,6 +512,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           <span>花费 {spendText(live.spentUsd)}</span>
         </span>
       </section>
+      )}
     </div>
   );
 }

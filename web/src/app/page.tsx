@@ -51,7 +51,7 @@ export default async function Home() {
             选择安装包
           </a>
           {sample ? (
-            <Link className={styles.secondary} href={`/jobs/${sample.id}/report`}>
+            <Link className={styles.secondary} href={`/jobs/${sample.id}`}>
               查看公开示例
             </Link>
           ) : null}
@@ -90,9 +90,7 @@ export default async function Home() {
 
       <section id="how" className={styles.block} data-scene="how">
         <h2 className={styles.heading} data-reveal>
-          每个发现，
-          <br />
-          都带着出处。
+          工作原理
         </h2>
         <div className={styles.features}>
           <div className={styles.feature} data-reveal data-spotlight>
@@ -146,9 +144,7 @@ export default async function Home() {
 
       <section id="upload" className={styles.block} data-scene="upload">
         <h2 className={styles.heading} data-reveal>
-          拖入应用，
-          <br />
-          生成图谱。
+          开始逆向
         </h2>
         <div className={styles.uploadCard} data-scene-quiet data-reveal>
           <Uploader />

@@ -11,7 +11,7 @@ import { AttachKey } from "./AttachKey";
 import { deleteErrorText } from "./DeleteJob";
 import styles from "./queue.module.css";
 import { NotifyToggle } from "./NotifyToggle";
-import { Logo, WorkspaceMenu } from "./Site";
+import { Header, SiteNav, WorkspaceMenu } from "./Site";
 
 const tickMs = 20_000;
 const mostDots = 8;
@@ -76,10 +76,11 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
 
   return (
     <div className={styles.page}>
-      <header className={styles.top}>
+      <Header>
+        <SiteNav />
+      </Header>
+      <div className={styles.top}>
         <div className={styles.identity}>
-          <Logo />
-          <span className={styles.rule} aria-hidden="true" />
           <span className={styles.fileName}>{fileName}</span>
           <span className={styles.fileMeta}>
             {formatBytes(job.upload.size)} · {shortHash(job.upload.sha256)}
@@ -92,7 +93,7 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
           </span>
           <WorkspaceMenu />
         </div>
-      </header>
+      </div>
 
       <nav aria-label="进度" className={styles.flow}>
         <ol className={styles.flowList}>
