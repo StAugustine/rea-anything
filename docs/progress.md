@@ -2,7 +2,8 @@
 
 ## 当前
 - 里程碑：M0–M25 验收通过。M26–M29 解包做完并接成可上传的类型，都没有端到端真实分析通过的记录；M30（AAB）没有接入；M31 两项评估后没有做；M32 三项做完两项。2026-11-29 用户答复了待确认 12–14，预算提到 $3.00，ZenMux 已恢复，Docker 虚拟机内存调到约 19.5GB；M26–M29、M32、M33、M34 已验收
-- 当前里程碑：M36 上线 contabo 内测已完成（2026-11-30）；`https://rea.wqu.guru` 内测运行，公开广场有 9 份开源应用的报告
+- 上一个里程碑：M36 上线 contabo 内测已完成（2026-11-30）；`https://rea.wqu.guru` 内测运行，公开广场有 9 份开源应用的报告
+- 当前里程碑：M37 远程沙箱（2026-11-30 开始，设计见 `docs/remote-executor.md`）
 - 累计模型花费：$2.3174 / $5.00（2026-11-30 提到 $5.00）
 
 ## 待确认
@@ -77,6 +78,13 @@
    - B：仓库保持私有，另开一个公开的仓库只放举报用的 issue 模板，`REA_REPORT_URL` 指向它。
    - C：改成邮件举报（需要待确认 17 的联系邮箱，并改页面）。
 
+19. **远程沙箱上线到真机**（2026-11-30，M37，不阻塞 M37 的代码与本机验收）。M37 只在本机验收；接到 contabo 与内网 Mac 之前需要你决定或去做：
+   - **样本会离开生产机**：原始二进制会被传到 Mac 上分析，用完即删。AGENTS.md 写的是「仅上传者本人与沙箱可访问」，Mac 上的 executor 也算沙箱，但在另一台机器上。同意的话这一条改成「……与沙箱（含远程沙箱）可访问」，Mac 要开 FileVault、样本目录不进 Time Machine
+   - **先量瓶颈**：生产 `REA_CONCURRENCY=1`。如果 contabo（8 vCPU / 24GB）还有余量，先把它调到 2–3（零代码），看是否已经够用
+   - contabo 与 Mac 都装 Tailscale；worker 网关只发布在 contabo 的 Tailscale 地址上（Docker 发布的端口不经过 ufw）
+   - Mac：colima 加 runsc（Apple Silicon 的 Lima 里能否跑 runsc 尚未验证，跑不通就要另议）、专用的非管理员账户、pf 规则按这个账户禁止访问 RFC 1918 网段
+   - 给 Mac 单开一把 ZenMux 密钥，必须在 ZenMux 侧设额度，只放在 Mac 上
+   - 推荐：先 `-lanes 1` 跑几天，看失联日志再加
 ## 记录
 - 2026-11-27 初始化仓库、零注释检查、本地 lint 与单元测试门禁、构建计划与循环协议
 - 2026-11-27 M0：`runner/Dockerfile` 构建通过（linux/arm64，2.57GB）。rea-agents 6.10.1（lockfile 锁定，跳过可选依赖 frida）、Ghidra 12.2 + JDK 25、jadx-headless-mcp 0.7.1；`rea doctor` 对 ghidra、jadx 均 healthy
