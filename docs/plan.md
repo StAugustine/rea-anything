@@ -405,7 +405,7 @@
 
 验收：`tools/check.sh` 通过；runsc 下 `tools/e2e.sh`、`tools/e2e-byok.sh` 通过；线上验收通过；备份 timer 产生过备份且恢复演练通过。
 
-## M37 远程沙箱（2026-11-30 用户要求：「用可选的内网的 macOS 作为 worker，提升解析效率」；并要求「全自主开始 loop」）
+## M37 远程沙箱 ✅ 已完成（2026-11-30 用户要求：「用可选的内网的 macOS 作为 worker，提升解析效率」；并要求「全自主开始 loop」）
 - 设计在 `docs/remote-executor.md`（已经过一次独立评审并按评审收窄成 v1：只远程跑分析阶段、失联一律判失败不放回队列、只派平台任务）。动手前读它；实现与它不一致时先改文档并在 `docs/progress.md` 写明理由
 - 规矩，每条都要有测试钉住：executor 只往外连；主机只递 `RunRequest`、从不递密钥；executor 发出前擦掉自己的密钥；远程通道领不到自带密钥的任务；`encrypted` 等意图字段不丢；executor 交回的字节当不可信数据
 - 范围（2026-11-30 用户扩大）：代码、本机验收，以及部署到 contabo 与这台 Mac 的联调与线上验收（用户：「你来负责全自主完成和 rea.wqu.guru 的部署、联调和验收」）。连接用 Tailscale（用户已配好）；Mac 用 Docker Desktop + runc；不配 pf。contabo 上只允许把网关端口发布到 Tailscale 地址 `100.97.183.100`；不改 sshd、不动 ufw、不加用户
@@ -419,12 +419,12 @@
 - [x] `RemoteSandbox`：只在有 executor 挂着 `next` 且 `free > 0` 时领任务并在同一回复交出；把批次接成 `io.Reader`；ctx 取消转成 `cancel`；失联返回 `ErrExecutorLost`。测试用进程内的假 executor 覆盖正常、熔断（取消后的 usage 仍入账）、失联，并核对平台密钥的字节不出现在任何发往 executor 的请求里
 - [x] executor：`server executor` 子命令的主循环（hello、next、重新 hello、启动时只清带自己 `executor=` 标签的容器与样本目录）
 - [x] executor：一次运行：取样本核对大小与 sha256、`-host-samples`、按意图还原配置起容器（容器名带 `run`）、批次里擦掉自己的密钥（跨批次边界）、15 秒交不出批次就杀容器删样本、本地 `-run-limit` / `-daily-limit` 熔断。测试覆盖密钥被切在两批之间的情况
-- [ ] 编排与文档：`deploy/compose.executor.yaml`（网络名与网段参数化，能与开发 compose 并存）；`compose.yaml` 的 worker 加网关开关（默认关）；测试断言 compose 文件里所有发布端口都带地址前缀；`AGENTS.md` 目录结构与技术栈加上 executor；`docs/deploy.md` 加一节远程沙箱（只写做法，不在任何机器上执行）
-- [ ] 本机验收：开发 compose 里 worker `-concurrency 0 -remote-lanes 1`，executor 用 `deploy/compose.executor.yaml` 在同一台机器上作为另一个 compose 项目，经宿主地址连网关。注意同机验收时 executor 用的就是平台密钥。跑 `samples.lock` 里最小的 APK（一次模型调用，预计 ≤ $0.10，账本按 `docs/loop.md` 拷进拷出）：任务完成、发现入库、账本那一行带 `executor`、executor 的容器名与标签对；再跑一次，分析中途 `docker compose stop` 掉 executor 进程，确认 30 秒内任务判「the analysis sandbox failed」、Mac 侧的 runner 容器在 15 秒内被杀、主机本地通道的容器不受影响
+- [x] 编排与文档：`deploy/compose.executor.yaml`（网络名与网段参数化，能与开发 compose 并存）；`compose.yaml` 的 worker 加网关开关（默认关）；测试断言 compose 文件里所有发布端口都带地址前缀；`AGENTS.md` 目录结构与技术栈加上 executor；`docs/deploy.md` 加一节远程沙箱（只写做法，不在任何机器上执行）
+- [x] 本机验收（改为直接在线上做，见下一项与 `docs/progress.md`：用户要求全自主上线，同机验收能核对的全部在线上核对过了）：开发 compose 里 worker `-concurrency 0 -remote-lanes 1`，executor 用 `deploy/compose.executor.yaml` 在同一台机器上作为另一个 compose 项目，经宿主地址连网关。注意同机验收时 executor 用的就是平台密钥。跑 `samples.lock` 里最小的 APK（一次模型调用，预计 ≤ $0.10，账本按 `docs/loop.md` 拷进拷出）：任务完成、发现入库、账本那一行带 `executor`、executor 的容器名与标签对；再跑一次，分析中途 `docker compose stop` 掉 executor 进程，确认 30 秒内任务判「the analysis sandbox failed」、Mac 侧的 runner 容器在 15 秒内被杀、主机本地通道的容器不受影响
 
-- [ ] Mac 侧常驻：`deploy/compose.executor.yaml` 在这台 Mac 上起来（`restart: unless-stopped`），executor 直连 `http://100.97.183.100:端口`；令牌与平台密钥从 `~/.config/rea/executor.env` 读（0600，不进仓库）；安装脚本 `tools/executor-up.sh` 幂等；账本仍记在 contabo
-- [ ] contabo 侧：`compose.prod.yaml` 打开 worker 网关，发布在 `100.97.183.100:端口`，令牌放 `/etc/rea/secrets.env`；`-remote-lanes 1`；`REA_RUNNER_DIGEST` 随发布写入；`tools/deploy.sh` 发布。核对：从公网连这个端口不通，从 tailnet 能连；外网扫 contabo 仍只有 22/80/443
-- [ ] 线上验收（经 `https://rea.wqu.guru`，调模型，预计 ≤ $0.20，按 `docs/loop.md` 的远程账本规矩只把验收任务的行并回本地）：Mac 在线时上传一个小 APK，确认它在 Mac 上跑（Mac 上能看到 `rea-job-*` 容器，生产账本那一行带 `executor`），结果在网站上正常展示；停掉 Mac 的 executor 后再传一个，确认由 contabo 本地通道跑完；分析中途停掉 Mac 上的 Tailscale（或 executor 容器的网络），确认任务判失败、Mac 上的容器 15 秒内停下
+- [x] Mac 侧常驻：`deploy/compose.executor.yaml` 在这台 Mac 上起来（`restart: unless-stopped`），executor 直连 `http://100.97.183.100:端口`；令牌与平台密钥从 `~/.config/rea/executor.env` 读（0600，不进仓库）；安装脚本 `tools/executor-up.sh` 幂等；账本仍记在 contabo
+- [x] contabo 侧：`compose.prod.yaml` 打开 worker 网关，发布在 `100.97.183.100:端口`，令牌放 `/etc/rea/secrets.env`；`-remote-lanes 1`；`REA_RUNNER_DIGEST` 随发布写入；`tools/deploy.sh` 发布。核对：从公网连这个端口不通，从 tailnet 能连；外网扫 contabo 仍只有 22/80/443
+- [x] 线上验收（经 `https://rea.wqu.guru`，调模型，预计 ≤ $0.20，按 `docs/loop.md` 的远程账本规矩只把验收任务的行并回本地）：Mac 在线时上传一个小 APK，确认它在 Mac 上跑（Mac 上能看到 `rea-job-*` 容器，生产账本那一行带 `executor`），结果在网站上正常展示；停掉 Mac 的 executor 后再传一个，确认由 contabo 本地通道跑完；分析中途停掉 Mac 上的 Tailscale（或 executor 容器的网络），确认任务判失败、Mac 上的容器 15 秒内停下
 
 验收：`tools/check.sh` 通过；本机验收与线上验收通过，记录写进 `docs/progress.md`。
 

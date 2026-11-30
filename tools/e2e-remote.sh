@@ -52,7 +52,13 @@ wait_done() {
 }
 
 upload() {
-  code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -H 'X-Publish-Result: agreed' -F "file=@$sample" "$base/api/uploads?rerun=1")"
+  if [ -n "${REA_E2E_UPLOAD_FROM_HOST:-}" ]; then
+    scp -q "$sample" "$host:/tmp/e2e-remote-sample"
+    code="$(ssh "$host" "curl -s -o /tmp/e2e-remote-upload.json -w '%{http_code}' -H 'X-Publish-Result: agreed' -F file=@/tmp/e2e-remote-sample '$base/api/uploads?rerun=1'; rm -f /tmp/e2e-remote-sample")"
+    ssh "$host" "cat /tmp/e2e-remote-upload.json; rm -f /tmp/e2e-remote-upload.json" >"$work/upload.json"
+  else
+    code="$(curl -s -o "$work/upload.json" -w '%{http_code}' -H 'X-Publish-Result: agreed' -F "file=@$sample" "$base/api/uploads?rerun=1")"
+  fi
   [ "$code" = "201" ] || fail "upload returned $code: $(cat "$work/upload.json")"
   job="$(jq -r '.job_id' "$work/upload.json")"
   token="$(jq -r '.owner_token' "$work/upload.json")"

@@ -3,8 +3,8 @@
 ## 当前
 - 里程碑：M0–M25 验收通过。M26–M29 解包做完并接成可上传的类型，都没有端到端真实分析通过的记录；M30（AAB）没有接入；M31 两项评估后没有做；M32 三项做完两项。2026-11-29 用户答复了待确认 12–14，预算提到 $3.00，ZenMux 已恢复，Docker 虚拟机内存调到约 19.5GB；M26–M29、M32、M33、M34 已验收
 - 上一个里程碑：M36 上线 contabo 内测已完成（2026-11-30）；`https://rea.wqu.guru` 内测运行，公开广场有 9 份开源应用的报告
-- 当前里程碑：M37 远程沙箱（2026-11-30 开始，设计见 `docs/remote-executor.md`）
-- 累计模型花费：$2.3174 / $5.00（2026-11-30 提到 $5.00）
+- 当前里程碑：M37 远程沙箱已完成（2026-11-30）：这台 Mac 作为远程沙箱接到 rea.wqu.guru，Mac 在线且有空位时平台任务优先在 Mac 上跑
+- 累计模型花费：$2.3772 / $5.00（2026-11-30 提到 $5.00）
 
 ## 待确认
 第 1 项会让循环提前停；其余不阻塞，已按"推荐"先做，回复后再改。
@@ -1601,3 +1601,7 @@
 - 2026-11-30 M37：`tools/runner-digest.sh` 与 runner 镜像标签 `rea.runner-digest`；部署脚本与开发构建命令传入。工作区干净时与按 HEAD 算出的值相同，改动 `unpack/` 下的文件值就变。没有构建验证（磁盘不足，待确认 20）
 - 2026-11-30 M37：`server/internal/executor` 的网关（令牌、会话、一次性样本令牌、序号、取消、失联、输出上限）与 `RemoteSandbox`（先预留 executor 空位再领任务；只认意图对应的分析命令与主机的 runner 镜像；不读 `Spec.Env`）；worker 加 `-executor-listen`、`-executor-token-file`、`-runner-digest`、`-remote-lanes`。测试核对平台密钥不出现在发往 executor 的任何字节里。与设计的两处出入已写回文档：取消后不再多读 10 秒的花费（与本地一致）；下载时间计入运行期限
 - 2026-11-30 M37：`server executor`（`internal/executor` 的 Agent）：注册、每条通道各自长轮询、会话失效时重新注册、取样本核对大小与 sha256、按意图还原配置起容器（标签 `executor=<名字>`，启动时只清自己的）、回传前擦掉自己的密钥（只扣下可能是密钥开头的尾巴，普通输出不延迟）、本地单次与每日花费上限、主机要求取消或 15 秒联系不上就停容器、样本用完即删。runner 的环境变量改由 `sandbox.RunnerEnvironment` 统一给出，worker 与 executor 共用
+- 2026-11-30 M37 上线：contabo 网关只发布在 Tailscale 地址 `100.97.183.100:8470`（公网连不上，iptables 只对这个地址做了映射；本机 `nc` 显示「连通」是 Clash TUN 代答的握手）；本地平台通道 1 → 2、远程通道 2；Mac 上 `tools/executor-up.sh` 起 executor（Docker Desktop + runc，2 条通道，每条最多 8GB / 2 核）
+- 2026-11-30 M37 联调中修掉的：①本地与远程通道同时抢任务，第一个验收任务被 contabo 领走 → 本地平台通道在 executor 有空位时让出；②executor 在取样本、查价格时不发心跳，主机 30 秒后判失联 → 领到即开始心跳，价格缓存 10 分钟；③这台 Mac 到 contabo 的 tailnet 只有约 30KB/s（1.3MB 样本 38 秒）→ 样本改走公网 HTTPS 签名链接、经本机 Clash 下载（3–16 秒），失败退回 tailnet；④executor 的账本卷没有写权限 → 改挂宿主目录（本地计费打不开就停，按设计是失败即关闭）；⑤executor 启动时 socket-proxy 未就绪会崩一次 → 启动时等它
+- 2026-11-30 M37 线上验收（`tools/e2e-remote.sh`，同一个 F-Droid APK）：在 Mac 上跑完 166 秒、17 条发现、$0.0224、生产账本那几行都带 `executor: mac`、样本删除（同一个 APK 在 contabo 上 393 秒）；`--lost` 分析中途停掉 executor，Mac 上的容器立刻停下、任务判「the analysis sandbox failed」；`--fallback` 停掉 executor 70 秒后上传，任务在 contabo 本地跑完、账本记在主机。六个验收任务共 $0.0598 已并入 `.loop/spend.jsonl`。本机 IP 当天的免费额度（5 次）用完，后两项从 contabo 本机上传（`REA_E2E_UPLOAD_FROM_HOST=1`）
+- 2026-11-30 M37 遗留：公网样本链接在 15 分钟内可重复使用（tailnet 那条只能用一次），持有链接还要有 executor 令牌；Mac 上的沙箱是 runc、没有 pf（用户选定）；排队估计没算远程通道（偏保守）；Mac 睡眠时远程通道关闭，任务照常由 contabo 跑
