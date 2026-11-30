@@ -95,6 +95,27 @@ func removeOwnLeftovers(ctx context.Context, engine *sandbox.Docker, name string
 	return nil
 }
 
+const (
+	dockerAttempts = 30
+	dockerPause    = 2 * time.Second
+)
+
+func patiently(ctx context.Context, read func() (string, error)) (string, error) {
+	var err error
+	for range dockerAttempts {
+		var value string
+		if value, err = read(); err == nil {
+			return value, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(dockerPause):
+		}
+	}
+	return "", err
+}
+
 func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
 	o, err := parseExecutorFlags(args, stderr)
 	if err != nil {
@@ -114,7 +135,7 @@ func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
 		return err
 	}
 	startup := context.WithoutCancel(ctx)
-	runnerDigest, err := engine.ImageLabel(startup, o.image, runnerDigestLabel)
+	runnerDigest, err := patiently(startup, func() (string, error) { return engine.ImageLabel(startup, o.image, runnerDigestLabel) })
 	if err != nil {
 		return err
 	}

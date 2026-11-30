@@ -354,13 +354,28 @@ func (w *Worker) reserve(ctx context.Context, analyzer Sandbox) (context.Context
 	return reserver.Reserve(ctx)
 }
 
+type Roomy interface {
+	HasRoom() bool
+}
+
+func (w *Worker) yieldsToRemote(lane store.Lane) bool {
+	if lane != store.LanePlatform || w.RemoteLanes == 0 {
+		return false
+	}
+	remote, ok := w.Remote.(Roomy)
+	return ok && remote.HasRoom()
+}
+
 func (w *Worker) drain(ctx context.Context, lane store.Lane, analyzer Sandbox) {
 	for {
 		laneCtx, release, err := w.reserve(ctx, analyzer)
 		if err != nil {
 			return
 		}
-		job, err := w.Store.ClaimNextJobIn(ctx, lane, w.Now())
+		job, err := store.Job{}, store.ErrNotFound
+		if !w.yieldsToRemote(lane) {
+			job, err = w.Store.ClaimNextJobIn(ctx, lane, w.Now())
+		}
 		switch {
 		case err == nil:
 			w.process(laneCtx, job, analyzer)

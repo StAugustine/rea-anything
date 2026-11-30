@@ -1157,6 +1157,29 @@ func TestRemoteLanesRunOnlyPlatformJobsOnTheRemoteSandbox(t *testing.T) {
 	}
 }
 
+type roomySandbox struct {
+	fakeSandbox
+	room bool
+}
+
+func (r *roomySandbox) HasRoom() bool { return r.room }
+
+func TestLocalPlatformLanesLeaveJobsToAnIdleExecutor(t *testing.T) {
+	h := newHarness(t, &fakeSandbox{})
+	remote := &roomySandbox{room: true}
+	h.worker.Remote, h.worker.RemoteLanes = remote, 1
+	if !h.worker.yieldsToRemote(store.LanePlatform) {
+		t.Fatal("a local platform lane must leave the job to an executor with a free lane")
+	}
+	if h.worker.yieldsToRemote(store.LaneUser) || h.worker.yieldsToRemote(store.LaneRemote) {
+		t.Fatal("only the local platform lane yields")
+	}
+	remote.room = false
+	if h.worker.yieldsToRemote(store.LanePlatform) {
+		t.Fatal("a busy or absent executor must not hold jobs back")
+	}
+}
+
 func TestLaneCountsAreChecked(t *testing.T) {
 	cases := map[string]func(*Worker){
 		"no platform lane at all":               func(w *Worker) { w.Concurrency = 0 },

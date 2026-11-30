@@ -428,10 +428,19 @@ func TestReserveWaitsForAFreeLane(t *testing.T) {
 	if _, _, err := remote.Reserve(ctx); err == nil {
 		t.Fatal("reserved a lane with no executor")
 	}
+	if remote.HasRoom() {
+		t.Fatal("room reported with no executor")
+	}
 	f.hello(1)
+	if !remote.HasRoom() {
+		t.Fatal("an idle executor must report room")
+	}
 	first, release, err := remote.Reserve(context.Background())
 	if err != nil || first == nil {
 		t.Fatal(err)
+	}
+	if remote.HasRoom() {
+		t.Fatal("a busy executor must not report room")
 	}
 	waiting, cancelWait := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancelWait()

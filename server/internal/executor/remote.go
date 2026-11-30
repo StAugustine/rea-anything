@@ -58,6 +58,14 @@ func (r *Remote) Reserve(ctx context.Context) (context.Context, func(), error) {
 	}
 }
 
+func (r *Remote) HasRoom() bool {
+	g := r.gateway
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.expireIdleLocked()
+	return g.freestLocked() != nil
+}
+
 func (g *Gateway) freestLocked() *session {
 	var best *session
 	for _, s := range g.sessions {
