@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"rea-anything/server/internal/profile"
 )
 
 const (
@@ -49,6 +51,16 @@ type Spec struct {
 	CPUs         float64
 	PIDs         int64
 	Labels       map[string]string
+	Remote       *Remote
+}
+
+type Remote struct {
+	Job         string
+	Intent      profile.Intent
+	LocalSample string
+	SHA256      string
+	Bytes       int64
+	RunsOn      func(executor string)
 }
 
 type Docker struct {

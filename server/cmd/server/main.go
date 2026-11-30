@@ -271,9 +271,10 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 type workerOptions struct {
 	dbPath, uploadDir, socket, image, network, runtime string
 	dockerHost, runnerProxy, hostUploads               string
+	executorListen, executorTokenFile, runnerDigest    string
 	ledger, userLedger, model, modelsURL               string
 	runLimit, dailyLimit, totalLimit, cpus, timeScale  float64
-	maxSteps, concurrency, userLanes                   int
+	maxSteps, concurrency, userLanes, remoteLanes      int
 	maxTokens, memoryBytes, pids                       int64
 	timeout, poll                                      time.Duration
 }
@@ -308,8 +309,15 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 	flags.Int64Var(&o.pids, "pids", 512, "runner process limit")
 	flags.IntVar(&o.concurrency, "concurrency", 1, "platform-key analyses run at the same time, each in its own one-shot container with its own memory and CPU limits")
 	flags.IntVar(&o.userLanes, "byok-concurrency", 0, "extra lanes that only run jobs with the owner's own key; 0 leaves those jobs to idle platform lanes")
+	flags.IntVar(&o.remoteLanes, "remote-lanes", 0, "lanes that run platform-key analyses on remote executors, open only while an executor is connected")
+	flags.StringVar(&o.executorListen, "executor-listen", "", "address the executor gateway listens on; empty keeps it closed")
+	flags.StringVar(&o.executorTokenFile, "executor-token-file", "", "file holding the bearer token executors must present")
+	flags.StringVar(&o.runnerDigest, "runner-digest", "", "rea.runner-digest label an executor's runner image must carry")
 	if err := flags.Parse(args); err != nil {
 		return o, err
+	}
+	if o.remoteLanes > 0 && o.executorListen == "" {
+		return o, errRemoteWithoutGateway
 	}
 	if o.timeScale < 1 || o.timeScale > maxTimeScale {
 		return o, fmt.Errorf("time-scale must be between 1 and %d", maxTimeScale)
@@ -375,13 +383,24 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 		Poll: o.poll, Log: logger, Now: time.Now, Concurrency: o.concurrency,
 		UserLanes: o.userLanes,
 	}
+	gatewayDone := finished()
+	if o.executorListen != "" {
+		gateway, done, err := startGateway(ctx, gatewayOptions{
+			listen: o.executorListen, tokenFile: o.executorTokenFile, runnerDigest: o.runnerDigest,
+			memoryBytes: o.memoryBytes, cpus: o.cpus, pids: o.pids,
+		}, logger)
+		if err != nil {
+			return errors.Join(err, db.Close())
+		}
+		runner.Remote, runner.RemoteLanes, gatewayDone = gateway.Sandbox(o.image), o.remoteLanes, done
+	}
 	runErr := runner.Run(ctx)
 	if runErr != nil {
 		return errors.Join(runErr, db.Close())
 	}
 	<-swept
 	<-reaped
-	return db.Close()
+	return errors.Join(<-gatewayDone, db.Close())
 }
 
 func removeLeftovers(ctx context.Context, engine worker.Leftovers, db *store.Store, logger *log.Logger, every time.Duration) {

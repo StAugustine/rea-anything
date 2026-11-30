@@ -93,3 +93,18 @@ func Digest() (string, error) {
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
+
+func PeakMemory() (int64, error) {
+	var peak int64
+	for _, intent := range Intents() {
+		found, err := intent.Profile()
+		if err != nil {
+			return 0, err
+		}
+		peak = max(peak, found.MemoryBytes)
+		for _, tier := range found.Tiers {
+			peak = max(peak, tier.MemoryBytes)
+		}
+	}
+	return peak, nil
+}

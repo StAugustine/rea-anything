@@ -210,7 +210,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) s
 		w.Log.Printf("job %s: sample unavailable: %v", job.ID, err)
 		return failed("the uploaded file is no longer available")
 	}
-	_, chosen, programBytes, refusal := w.plan(ctx, job, path, upload)
+	intent, chosen, programBytes, refusal := w.plan(ctx, job, path, upload)
 	if refusal != "" {
 		return failed(refusal)
 	}
@@ -267,7 +267,9 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) s
 	}
 	var outcome dshrun.Outcome
 	var streamErr error
-	exit, runErr := analyzer.Run(runCtx, w.spec(job, chosen, path, creds.key, memory), func(stdout io.Reader) {
+	spec := w.spec(job, chosen, path, creds.key, memory)
+	spec.Remote = &sandbox.Remote{Job: job.ID, Intent: intent, LocalSample: upload.Path, SHA256: upload.SHA256, Bytes: upload.Size, RunsOn: meter.RunsOn}
+	exit, runErr := analyzer.Run(runCtx, spec, func(stdout io.Reader) {
 		outcome, streamErr = dshrun.Consume(stdout, meter, limits, events.handle)
 	})
 	result := store.Result{Report: scrub.clean(events.report), SpentUSD: meter.Spent(), Steps: outcome.Steps}
@@ -345,18 +347,37 @@ func (w *Worker) Run(ctx context.Context) error {
 	return nil
 }
 
+type Reserver interface {
+	Reserve(ctx context.Context) (context.Context, func(), error)
+}
+
+func (w *Worker) reserve(ctx context.Context, analyzer Sandbox) (context.Context, func(), error) {
+	reserver, ok := analyzer.(Reserver)
+	if !ok {
+		return ctx, func() {}, nil
+	}
+	return reserver.Reserve(ctx)
+}
+
 func (w *Worker) drain(ctx context.Context, lane store.Lane, analyzer Sandbox) {
 	for {
+		laneCtx, release, err := w.reserve(ctx, analyzer)
+		if err != nil {
+			return
+		}
 		job, err := w.Store.ClaimNextJobIn(ctx, lane, w.Now())
 		switch {
 		case err == nil:
-			w.process(ctx, job, analyzer)
+			w.process(laneCtx, job, analyzer)
+			release()
 			continue
 		case ctx.Err() != nil:
+			release()
 			return
 		case !errors.Is(err, store.ErrNotFound):
 			w.Log.Printf("claim job: %v", err)
 		}
+		release()
 		select {
 		case <-ctx.Done():
 			return
