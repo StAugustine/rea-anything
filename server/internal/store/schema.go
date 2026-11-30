@@ -1,5 +1,15 @@
 package store
 
+type column struct {
+	table      string
+	name       string
+	definition string
+}
+
+var addedColumns = []column{
+	{table: "jobs", name: "public_evidence", definition: `TEXT NOT NULL DEFAULT 'full'`},
+}
+
 const schema = `
 CREATE TABLE IF NOT EXISTS uploads (
 	id TEXT PRIMARY KEY,

@@ -163,6 +163,7 @@
   "id": "422e40a20d58c22a4b5c108550093cb1",
   "key_source": "platform",
   "mine": true,
+  "public_evidence": "full",
   "queue_position": 0,
   "redactions": 0,
   "spent_usd": 0.019883717999999998,

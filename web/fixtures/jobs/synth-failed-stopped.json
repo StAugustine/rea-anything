@@ -215,6 +215,7 @@
   "id": "3d4b0cfe36f8a4f735fb5d7560c9c0f0",
   "key_source": "platform",
   "mine": true,
+  "public_evidence": "full",
   "queue_position": 0,
   "redactions": 0,
   "spent_usd": 0.019883717999999998,

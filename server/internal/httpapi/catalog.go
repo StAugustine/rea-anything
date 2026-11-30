@@ -220,10 +220,11 @@ func decodeBody(w http.ResponseWriter, r *http.Request, into any) error {
 
 func (a *API) setVisibility(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Visibility string `json:"visibility"`
+		Visibility string  `json:"visibility"`
+		Evidence   *string `json:"evidence"`
 	}
-	if err := decodeBody(w, r, &body); err != nil || (body.Visibility != store.VisibilityPrivate && body.Visibility != store.VisibilityPublic) {
-		a.fail(w, http.StatusBadRequest, `expected {"visibility": "private" | "public"}`)
+	if err := decodeBody(w, r, &body); err != nil || !validPublication(body.Visibility, body.Evidence) {
+		a.fail(w, http.StatusBadRequest, `expected {"visibility": "private" | "public", "evidence"?: "full" | "sources"}`)
 		return
 	}
 	owner, known := knownOwner(r)
@@ -247,12 +248,26 @@ func (a *API) setVisibility(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if body.Evidence != nil {
+		if err := a.Store.SetEvidence(r.Context(), job.ID, owner, *body.Evidence); err != nil {
+			a.Log.Printf("set evidence: %v", err)
+			a.fail(w, http.StatusInternalServerError, "visibility could not be changed")
+			return
+		}
+	}
 	if err := a.Store.SetVisibility(r.Context(), job.ID, owner, body.Visibility); err != nil {
 		a.Log.Printf("set visibility: %v", err)
 		a.fail(w, http.StatusInternalServerError, "visibility could not be changed")
 		return
 	}
 	a.getJob(w, r)
+}
+
+func validPublication(visibility string, evidence *string) bool {
+	if visibility != store.VisibilityPrivate && visibility != store.VisibilityPublic {
+		return false
+	}
+	return evidence == nil || *evidence == store.EvidenceFull || *evidence == store.EvidenceSources
 }
 
 type intakeView struct {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exportDisclaimer, exportFilename, toExport, toMarkdown } from "./export";
+import { evidenceChoice, evidenceWithheld, withheldNote } from "./publication";
 import type { Job } from "./types";
 
 const lensOf = (title: string) => ({ title, body: `${title}的说明。` });
@@ -12,6 +13,7 @@ const job: Job = {
   upload: { sha256: "ab".repeat(32), filename: "My App.apk", kind: "apk", size: 1536 },
   status: "completed",
   visibility: "private",
+  public_evidence: "full",
   queue_position: 0,
   wait_seconds: 0,
   steps: 12,
@@ -57,6 +59,21 @@ describe("toExport", () => {
     expect(exported.upload.filename).toBeUndefined();
     expect(toMarkdown(bare({ ...job, mine: false }))).toContain("# 未命名应用");
     expect(toMarkdown({ ...job, mine: false })).not.toContain("My App.apk");
+  });
+
+  it("says the evidence text was withheld only to readers who did not get it", () => {
+    const withheld = { ...job, public_evidence: "sources" as const };
+    expect(toMarkdown({ ...withheld, mine: false })).toContain(`- ${withheldNote}`);
+    expect(toMarkdown(withheld)).not.toContain(withheldNote);
+    expect(toMarkdown({ ...job, mine: false })).not.toContain(withheldNote);
+  });
+});
+
+describe("evidenceChoice", () => {
+  it("maps the checkbox onto the two values the api accepts", () => {
+    expect(evidenceChoice(true)).toBe("sources");
+    expect(evidenceChoice(false)).toBe("full");
+    expect(evidenceWithheld({ mine: false, public_evidence: "full" })).toBe(false);
   });
 });
 

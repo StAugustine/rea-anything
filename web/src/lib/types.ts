@@ -33,6 +33,8 @@ export type JobStatus =
 
 export type Visibility = "private" | "public";
 
+export type PublicEvidence = "full" | "sources";
+
 export type OriginKind = "class" | "file" | "function" | "check" | "other";
 
 export interface Origin {
@@ -104,6 +106,7 @@ export interface Job {
   upload: JobUpload;
   status: JobStatus;
   visibility: Visibility;
+  public_evidence: PublicEvidence;
   queue_position: number;
   wait_seconds?: number;
   own_key_wait_seconds?: number;

@@ -18,6 +18,7 @@
   "id": "e0aacf881c1965733ad860a6a2515952",
   "key_source": "platform",
   "mine": true,
+  "public_evidence": "full",
   "queue_position": 1,
   "redactions": 0,
   "spent_usd": 0,

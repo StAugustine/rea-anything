@@ -47,6 +47,13 @@ function without(job: Json, keys: string[]): Json {
   return Object.fromEntries(Object.entries(job).filter(([key]) => !keys.includes(key)));
 }
 
+function sourcesOnly(findings: Json[]): Json[] {
+  return findings.map((finding) => ({
+    ...finding,
+    evidence: (finding["evidence"] as Json[]).map((item) => without(item, ["detail"])),
+  }));
+}
+
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(sorted);
@@ -184,6 +191,14 @@ export function synthesize(read: Read): Record<string, Json> {
       mine: false,
       visibility: "public",
       upload: without(upload, ["filename", "expires_at"]),
+    },
+    "synth-public-sources": {
+      ...without(completed, ["key_source"]),
+      mine: false,
+      visibility: "public",
+      public_evidence: "sources",
+      upload: without(upload, ["filename", "expires_at"]),
+      findings: sourcesOnly(findingsOf(completed)),
     },
     "synth-limited": {
       ...completed,

@@ -12,6 +12,7 @@
   "id": "dd5d37975dee5edcf0a1b2fb5d6d9356",
   "key_source": "platform",
   "mine": true,
+  "public_evidence": "full",
   "queue_position": 0,
   "redactions": 0,
   "spent_usd": 0,

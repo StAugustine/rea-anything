@@ -449,6 +449,7 @@
   "id": "7356ba1f182a81b52709600ba078a98b",
   "key_source": "platform",
   "mine": true,
+  "public_evidence": "full",
   "queue_position": 0,
   "redactions": 0,
   "spent_usd": 0.019883717999999998,

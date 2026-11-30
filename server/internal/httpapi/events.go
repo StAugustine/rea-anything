@@ -100,7 +100,8 @@ func (a *API) snapshot(ctx context.Context, id string) (statusEvent, error) {
 	}, nil
 }
 
-func (a *API) pump(ctx context.Context, stream *eventStream, jobID string, lastSeq int) error {
+func (a *API) pump(ctx context.Context, stream *eventStream, job store.Job, mine bool, lastSeq int) error {
+	jobID := job.ID
 	var previous statusEvent
 	var shown store.Activity
 	sentStatus := false
@@ -122,7 +123,7 @@ func (a *API) pump(ctx context.Context, stream *eventStream, jobID string, lastS
 			}
 			previous, sentStatus, lastWrite = current, true, a.Now()
 		}
-		for _, item := range findings {
+		for _, item := range shownFindings(job, mine, findings) {
 			if err := stream.send("finding", strconv.Itoa(item.Seq), item); err != nil {
 				return err
 			}
@@ -180,7 +181,7 @@ func (a *API) streamJob(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	ctx, cancel := context.WithTimeout(r.Context(), a.Events.MaxStream)
 	defer cancel()
-	if err := a.pump(ctx, &eventStream{w: w, flusher: flusher}, job.ID, resumeFrom(r)); err != nil && ctx.Err() == nil {
+	if err := a.pump(ctx, &eventStream{w: w, flusher: flusher}, job, ownedBy(r, job), resumeFrom(r)); err != nil && ctx.Err() == nil {
 		a.Log.Printf("stream job %s: %v", job.ID, err)
 	}
 }

@@ -463,6 +463,7 @@
   "id": "ade36abbe27fa20ddc2e2a77b9fd46ac",
   "key_source": "platform",
   "mine": true,
+  "public_evidence": "full",
   "queue_position": 0,
   "redactions": 2,
   "report": "Credential handling and login-item APIs are visible. Verifying actual usage before claiming persistence.",

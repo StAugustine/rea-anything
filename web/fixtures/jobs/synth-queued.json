@@ -33,6 +33,7 @@
   "key_source": "platform",
   "mine": true,
   "own_key_wait_seconds": 0,
+  "public_evidence": "full",
   "queue_position": 3,
   "redactions": 0,
   "spent_usd": 0,

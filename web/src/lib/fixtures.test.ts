@@ -39,7 +39,8 @@ describe("job fixtures", () => {
     const job = load(name);
     expect(job["id"]).toMatch(/^[0-9a-f]{32}$/);
     expect(statuses).toContain(job["status"]);
-    expect(job["mine"]).toBe(name !== "synth-public.json");
+    expect(job["mine"]).toBe(!name.startsWith("synth-public"));
+    expect(["full", "sources"]).toContain(job["public_evidence"]);
     expect(typeof job["taken_down"]).toBe("boolean");
     expect(typeof job["redactions"]).toBe("number");
     const upload = job["upload"] as Record<string, unknown>;
@@ -103,5 +104,12 @@ describe("synthetic fixtures", () => {
     expect(job["visibility"]).toBe("public");
     expect(job["key_source"]).toBeUndefined();
     expect((job["upload"] as Record<string, unknown>)["filename"]).toBeUndefined();
+  });
+
+  it("show a report published without the evidence text, as the api would serve it to others", () => {
+    const job = generated["synth-public-sources"] ?? {};
+    expect(job["public_evidence"]).toBe("sources");
+    expect(JSON.stringify(job)).not.toContain(`"detail"`);
+    expect(findingsOf(job).length).toBeGreaterThan(0);
   });
 });

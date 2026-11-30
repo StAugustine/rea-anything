@@ -8,7 +8,7 @@ function finding(seq: number, category: Category, label: string): Finding {
 
 function job(id: string, created: string, sha: string, findings: Finding[]): Job {
   return {
-    id, mine: true, taken_down: false, upload: { sha256: sha, kind: "apk", size: 1 }, status: "completed", visibility: "private",
+    id, mine: true, taken_down: false, upload: { sha256: sha, kind: "apk", size: 1 }, status: "completed", visibility: "private", public_evidence: "full",
     queue_position: 0, steps: 1, spent_usd: 0, created_at: created, redactions: 0, findings,
   };
 }

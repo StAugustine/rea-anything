@@ -7,6 +7,7 @@ import { exportFilename, toExport, toMarkdown } from "@/lib/export";
 import { countTrios } from "@/lib/clusters";
 import { formatBytes, initialOf, limitedResultTitle, platformOf, reportLimitations, stoppedReason } from "@/lib/format";
 import { spendText } from "@/lib/progress";
+import { evidenceChoice, evidenceWithheld, sourcesOnlyHint, sourcesOnlyLabel, withheldNote } from "@/lib/publication";
 import { isoDay, reportGaps, reportSections, saysStaticOnly } from "@/lib/report-gaps";
 import { buildLenses, lensCount, mutedInLens, type LensId } from "@/lib/lenses";
 import type { Job, Visibility } from "@/lib/types";
@@ -100,6 +101,20 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
     setBusy(false);
   }
 
+  async function changeEvidence(sourcesOnly: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const changed = await setVisibility(job.id, job.visibility, evidenceChoice(sourcesOnly));
+      setJob(changed);
+      if (changed.visibility === "public") setMessage(sourcesOnly ? "已改为只公开出处，公开页最多 5 分钟后更新。" : "已改为公开证据原文，公开页最多 5 分钟后更新。");
+    } catch {
+      setMessage("修改失败，请稍后重试。");
+    }
+    setBusy(false);
+  }
+
   function save(kind: "md" | "json") {
     const body = kind === "md" ? toMarkdown(job) : `${JSON.stringify(toExport(job), null, 2)}\n`;
     const url = URL.createObjectURL(new Blob([body], { type: kind === "md" ? "text/markdown;charset=utf-8" : "application/json;charset=utf-8" }));
@@ -188,7 +203,17 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             {observed} 条实证 · {job.findings.length - observed} 条推断
           </span>
           <span className={styles.pill}>静态分析 · 未运行</span>
+          {evidenceWithheld(job) ? <span className={styles.pill}>{withheldNote}</span> : null}
         </div>
+        {job.mine && publishable ? (
+          <label className={styles.evidenceChoice}>
+            <input type="checkbox" className={styles.evidenceBox} checked={job.public_evidence === "sources"} disabled={busy} onChange={(event) => void changeEvidence(event.currentTarget.checked)} />
+            <span className={styles.evidenceText}>
+              <span className={styles.evidenceTitle}>{sourcesOnlyLabel}</span>
+              <span className={styles.evidenceHint}>{sourcesOnlyHint}</span>
+            </span>
+          </label>
+        ) : null}
         {limitations.length > 0 ? (
           <aside className={styles.limited} aria-label="结果有限">
             <strong className={styles.limitedTitle}>{limitedResultTitle(limitations)}</strong>

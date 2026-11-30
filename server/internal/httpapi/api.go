@@ -78,6 +78,7 @@ type jobView struct {
 	Upload        jobUploadView       `json:"upload"`
 	Status        string              `json:"status"`
 	Visibility    string              `json:"visibility"`
+	Evidence      string              `json:"public_evidence"`
 	QueuePosition int                 `json:"queue_position"`
 	WaitSeconds   int                 `json:"wait_seconds"`
 	OwnKeyWait    *int                `json:"own_key_wait_seconds,omitempty"`
@@ -440,9 +441,9 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		App:      app,
 		Expected: view.Expected, Ahead: view.Ahead,
 		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,
-		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position, WaitSeconds: view.Wait, OwnKeyWait: view.OwnKey,
+		ID: job.ID, Status: job.Status, Visibility: job.Visibility, Evidence: job.Evidence, QueuePosition: position, WaitSeconds: view.Wait, OwnKeyWait: view.OwnKey,
 		Error: job.Error, Report: job.Report, Steps: job.Steps, SpentUSD: job.SpentUSD,
-		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: findings, Endpoints: EndpointsOf(findings),
+		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: shownFindings(job, mine, findings), Endpoints: EndpointsOf(findings),
 		Redactions: job.Redactions, Overview: json.RawMessage(job.Overview),
 	})
 }

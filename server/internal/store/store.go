@@ -24,6 +24,9 @@ const (
 	VisibilityPrivate = "private"
 	VisibilityPublic  = "public"
 
+	EvidenceFull    = "full"
+	EvidenceSources = "sources"
+
 	KeyPlatform = "platform"
 	KeyUser     = "user"
 
@@ -56,6 +59,7 @@ type Job struct {
 	Owner      string
 	Status     string
 	Visibility string
+	Evidence   string
 	KeySource  string
 	Error      string
 	Report     string
@@ -115,9 +119,46 @@ func Open(ctx context.Context, path string) (*Store, error) {
 }
 
 func applySchema(ctx context.Context, db *sql.DB) error {
+	if err := retryBusy(ctx, func() error {
+		_, err := db.ExecContext(ctx, schema)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, added := range addedColumns {
+		if err := retryBusy(ctx, func() error { return addColumn(ctx, db, added) }); err != nil {
+			return fmt.Errorf("add column %s.%s: %w", added.table, added.name, err)
+		}
+	}
+	return nil
+}
+
+func addColumn(ctx context.Context, db *sql.DB, added column) (err error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, tx.Rollback())
+		}
+	}()
+	var present int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, added.table, added.name).Scan(&present); err != nil {
+		return err
+	}
+	if present == 0 {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE `+added.table+` ADD COLUMN `+added.name+` `+added.definition); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func retryBusy(ctx context.Context, apply func() error) error {
 	deadline := time.Now().Add(schemaWait)
 	for {
-		_, err := db.ExecContext(ctx, schema)
+		err := apply()
 		if err == nil || !strings.Contains(err.Error(), "SQLITE_BUSY") || time.Now().After(deadline) {
 			return err
 		}
@@ -307,13 +348,13 @@ func (s *Store) PruneEvents(ctx context.Context, before time.Time) error {
 	return nil
 }
 
-const jobColumns = `id, upload_id, owner, status, visibility, key_source, error, report, spent_usd, steps, overview, redactions, taken_down, created_at, started_at, finished_at`
+const jobColumns = `id, upload_id, owner, status, visibility, public_evidence, key_source, error, report, spent_usd, steps, overview, redactions, taken_down, created_at, started_at, finished_at`
 
 func scanJob(row interface{ Scan(...any) error }) (Job, error) {
 	var j Job
 	var created int64
 	var started, finished sql.NullInt64
-	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.KeySource, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &j.Overview, &j.Redactions, &j.TakenDown, &created, &started, &finished); err != nil {
+	if err := row.Scan(&j.ID, &j.UploadID, &j.Owner, &j.Status, &j.Visibility, &j.Evidence, &j.KeySource, &j.Error, &j.Report, &j.SpentUSD, &j.Steps, &j.Overview, &j.Redactions, &j.TakenDown, &created, &started, &finished); err != nil {
 		return Job{}, err
 	}
 	j.CreatedAt, j.StartedAt, j.FinishedAt = fromMillis(created), optionalTime(started), optionalTime(finished)
@@ -591,6 +632,14 @@ func (s *Store) SetVisibility(ctx context.Context, id, owner, visibility string)
 		`UPDATE jobs SET visibility = ? WHERE id = ? AND owner = ? AND (? = ? OR (status = ? AND taken_down = 0))`,
 		visibility, id, owner, visibility, VisibilityPrivate, StatusCompleted)
 	return expectOneRow(result, err, "set visibility", ErrNotFound)
+}
+
+func (s *Store) SetEvidence(ctx context.Context, id, owner, evidence string) error {
+	if evidence != EvidenceFull && evidence != EvidenceSources {
+		return fmt.Errorf("evidence %q: %w", evidence, ErrInvalidTransition)
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE jobs SET public_evidence = ? WHERE id = ? AND owner = ?`, evidence, id, owner)
+	return expectOneRow(result, err, "set evidence", ErrNotFound)
 }
 
 func (s *Store) AddFinding(ctx context.Context, jobID string, f Finding) (int, error) {

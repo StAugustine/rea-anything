@@ -1,5 +1,5 @@
 import { unsupportedText } from "./format";
-import type { Job, Listing, Visibility } from "./types";
+import type { Job, Listing, PublicEvidence, Visibility } from "./types";
 
 export const defaultMaxUploadBytes = 100 * 1024 * 1024;
 
@@ -269,12 +269,12 @@ export async function fetchJob(id: string): Promise<Job> {
   return parse<Job>(await fetch(`/api/jobs/${encodeURIComponent(id)}`, { cache: "no-store" }));
 }
 
-export async function setVisibility(id: string, visibility: Visibility): Promise<Job> {
+export async function setVisibility(id: string, visibility: Visibility, evidence?: PublicEvidence): Promise<Job> {
   return parse<Job>(
     await fetch(`/api/jobs/${encodeURIComponent(id)}/visibility`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ visibility }),
+      body: JSON.stringify(evidence === undefined ? { visibility } : { visibility, evidence }),
     }),
   );
 }
