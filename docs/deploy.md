@@ -1,6 +1,23 @@
-# 上线方案（草案，待确认）
+# 上线方案
 
-本文只是方案，没有执行任何一步：没有买机器、没有改 DNS、没有对外部署。每个需要你拍板的地方都列在最后的「待你决定」。
+2026-11-30 起按「方案一」单机上线内测（M36）：`https://rea.wqu.guru`，Contabo 一台，入口是 Caddy 直连，没有接 Cloudflare。下面第一节是现在实际的做法；后面各节是当初的方案，与实际不同的地方在第一节里写明。
+
+## 现在的部署（M36）
+
+| 项 | 实际 |
+| --- | --- |
+| 机器 | Contabo Cloud VPS 8 Core：8 vCPU（AMD EPYC，KVM，无嵌套虚拟化）/ 24GB / 300GB SSD，Ubuntu 24.04，德国。ssh 别名 `contabo`，用户 `ubuntu`（免密 sudo），只认密钥、禁 root 与密码 |
+| 防火墙 | ufw 默认拒绝入站；22、80/tcp、443/tcp、443/udp 放行。Docker 发布的端口不经过 ufw，所以除 Caddy 的 80/443 外不得发布任何端口；fail2ban 管 sshd |
+| 入口 | `deploy/compose.prod.yaml` 里的 Caddy（版本按摘要固定）自动向 Let's Encrypt 申请证书，HTTP 308 跳 HTTPS，反代到 edge，不缓冲（`flush_interval -1`）；edge 不再发布到宿主。api 信 edge 与 Caddy 两个固定地址（`REA_EDGE_ADDRESS`、`REA_FRONT_PROXY_ADDRESS`） |
+| 沙箱 | gVisor `runsc`（systrap，`--network=sandbox`）。gVisor 的网络栈到不了 Docker 内置 DNS，所以 `rea-sandbox` 用固定网段、egress-proxy 用固定地址（`REA_EGRESS_ADDRESS`，默认 172.30.251.10），worker 按地址把代理交给沙箱；模型域名由代理解析 |
+| 设置与密钥 | 非机密在 `deploy/prod.env`（每日额度 $2.00、不设累计上限、并发各 1、`REA_SITE_INDEXABLE` 不设）；机密在机器上的 `/etc/rea/secrets.env`（root 0600：`ZENMUX_API_KEY`、生产自己的 `REA_KEY_SEAL_SECRET`）；备份密钥在 `/etc/rea/backup.env`，只给备份用，必须在机器之外另存一份 |
+| 发布与回滚 | 没有镜像仓库：`tools/deploy.sh [commit]` 把该 commit 的 `git archive` 放到 `/srv/rea/releases/<commit>`，在机器上构建、镜像按 commit 打 tag，`up --wait`，`/srv/rea/current` 指向它，保留最近 5 个版本。回滚就是对上一个 commit 再跑一次（镜像还在，不用重建）。容器 `restart: unless-stopped`，随 Docker 开机自启 |
+| 运维入口 | `rea-compose`（生产项目 `rea-prod` 的 compose）：`rea-compose logs worker`、`rea-compose exec api /usr/local/bin/server stats -db /data/app.db` 等 |
+| 备份 | `rea-backup.timer` 每小时：加密快照写到 `/srv/rea/data/backups/`，账本一起拷，各留 48 份。异地存放还没做（见 `docs/progress.md` 待确认）。恢复演练：`server recover` 可以解到旁边的目录，不必停服务 |
+| 监控 | `rea-watch.timer` 每 5 分钟检查指标、磁盘、服务与备份，告警写 journal（`journalctl -t rea-watch`），装了 `/usr/local/bin/rea-notify` 时同时调用 |
+| 验收 | 上线前在这台机器上 `tools/e2e.sh`、`tools/e2e-byok.sh --parallel` 以 runsc 通过；上线后 `tools/e2e-live.sh` 只走公网接口通过。验收脚本（项目 `rea-anything`）与生产共用 `rea-sandbox` 网络，在这台机器上跑之前要先 `rea-compose down` |
+
+与下面原方案的出入：没有 Cloudflare（所以没有边缘缓存，也不需要下架时清缓存，源站 IP 是公开的）；在生产机上构建镜像，没有「只拉取不构建」；只有一台机器，runner 逃逸能碰到数据库与上传文件（原方案一的代价）。
 
 ## 现状与上线之间的差距
 
