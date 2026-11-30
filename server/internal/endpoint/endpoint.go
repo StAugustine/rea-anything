@@ -25,6 +25,7 @@ const (
 	minIPv6Groups    = 2
 	minIPv6Length    = 6
 	versionLookback  = 24
+	packageLookback  = 32
 )
 
 type Source struct {
@@ -57,6 +58,7 @@ var (
 	ipv6Pattern  = regexp.MustCompile(`[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}`)
 	portPattern  = regexp.MustCompile(`^:(\d{1,5})`)
 	labelPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9_-]{0,61}[a-z0-9])?$`)
+	packageWords = regexp.MustCompile(`(?i)(?:package|android:name|applicationid|包名)\s*[:=：]?\s*["'“]?$`)
 	versionWords = regexp.MustCompile(`(?i)(?:version|ver|build|sdk|版本号?|内部版本)\s*[:=：]?\s*$`)
 
 	networkSchemes = set("http", "https", "ws", "wss", "ftp", "ftps", "sftp", "ssh", "tcp", "udp", "tls", "ssl",
@@ -92,14 +94,31 @@ func set(values ...string) map[string]bool {
 	return out
 }
 
+type sighting struct {
+	found  mention
+	source Source
+}
+
 func Collect(sources []Source) []Endpoint {
-	byHost := map[string]*Endpoint{}
+	var sightings []sighting
+	packages := map[string]bool{}
 	for _, source := range sources {
 		for _, text := range source.Texts {
-			for _, found := range extract(text) {
-				add(byHost, found, source)
+			found, named := extract(text)
+			for _, item := range found {
+				sightings = append(sightings, sighting{found: item, source: source})
+			}
+			for _, name := range named {
+				packages[name] = true
 			}
 		}
+	}
+	byHost := map[string]*Endpoint{}
+	for _, seen := range sightings {
+		if seen.found.scheme == "" && packages[seen.found.host] {
+			continue
+		}
+		add(byHost, seen.found, seen.source)
 	}
 	out := make([]Endpoint, 0, len(byHost))
 	for _, item := range byHost {
@@ -155,7 +174,7 @@ func add(byHost map[string]*Endpoint, found mention, source Source) {
 	}
 }
 
-func extract(text string) []mention {
+func extract(text string) ([]mention, []string) {
 	var out []mention
 	rest := []byte(text)
 	for _, match := range urlPattern.FindAllStringSubmatchIndex(text, -1) {
@@ -170,8 +189,9 @@ func extract(text string) []mention {
 	remaining := string(rest)
 	out = append(out, bareIPv4(remaining)...)
 	out = append(out, bareIPv6(remaining)...)
-	out = append(out, bareDomains(remaining)...)
-	return out
+	domains, packages := bareDomains(remaining)
+	out = append(out, domains...)
+	return out, packages
 }
 
 func blankPath(text []byte, from int) {
@@ -247,8 +267,9 @@ func allDigits(text string) bool {
 	return strings.IndexFunc(text, func(r rune) bool { return !unicode.IsDigit(r) }) < 0
 }
 
-func bareDomains(text string) []mention {
+func bareDomains(text string) ([]mention, []string) {
 	var out []mention
+	var packages []string
 	for _, span := range wordPattern.FindAllStringIndex(text, -1) {
 		start, end := span[0], span[1]
 		if blockedBefore(text, start, "@./\\_$:-") || blockedAfterWord(text, end) {
@@ -263,6 +284,10 @@ func bareDomains(text string) []mention {
 		if packageRoots[labels[0]] {
 			continue
 		}
+		if namedAsPackage(text, start) {
+			packages = append(packages, host)
+			continue
+		}
 		if privateDomain(host) {
 			if len(labels) < minPrivateLabels && port == 0 {
 				continue
@@ -272,7 +297,11 @@ func bareDomains(text string) []mention {
 		}
 		out = append(out, mention{host: host, kind: KindDomain, port: port})
 	}
-	return out
+	return out, packages
+}
+
+func namedAsPackage(text string, start int) bool {
+	return packageWords.MatchString(text[max(0, start-packageLookback):start])
 }
 
 func blockedBefore(text string, start int, blocked string) bool {

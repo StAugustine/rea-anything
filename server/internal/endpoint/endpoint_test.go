@@ -8,7 +8,8 @@ import (
 
 func hosts(text string) []string {
 	var out []string
-	for _, found := range extract(text) {
+	found, _ := extract(text)
+	for _, found := range found {
 		out = append(out, found.host)
 	}
 	return out
@@ -89,5 +90,27 @@ func TestCollectIsBounded(t *testing.T) {
 	}
 	if got := Collect([]Source{{Finding: 1, Confidence: "observed", Texts: texts}}); len(got) != MaxEndpoints {
 		t.Fatalf("got %d endpoints", len(got))
+	}
+}
+
+func TestPackageNamesAreNotDomainsEvenOnARealTopLevelDomain(t *testing.T) {
+	sources := []Source{
+		{Finding: 1, Confidence: confidenceObserved, Texts: []string{`<queries> 中声明 <package android:name="im.vector.app"/>，用于从旧版 Element Classic 迁移`}},
+		{Finding: 2, Confidence: confidenceObserved, Texts: []string{"同时通过 queries 查询旧版 im.vector.app 以支持迁移", "包名：my.notes.app，连接 sync.notes.app:443"}},
+		{Finding: 3, Confidence: confidenceInferred, Texts: []string{"深链 https://matrix.to/#/x 与 element.io"}},
+	}
+	var got []string
+	for _, item := range Collect(sources) {
+		got = append(got, item.Host)
+	}
+	want := []string{"sync.notes.app", "element.io", "matrix.to"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("a name declared as a package is dropped wherever it appears; other hosts stay: %v", got)
+	}
+	linked := Collect([]Source{
+		{Finding: 1, Confidence: confidenceObserved, Texts: []string{`package="im.vector.app"`, "https://im.vector.app/login"}},
+	})
+	if len(linked) != 1 || linked[0].Host != "im.vector.app" || !reflect.DeepEqual(linked[0].Schemes, []string{"https"}) {
+		t.Fatalf("a package name that is also used in a URL is still a host: %+v", linked)
 	}
 }
