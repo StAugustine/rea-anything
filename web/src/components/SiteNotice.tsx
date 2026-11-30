@@ -19,11 +19,11 @@ function dismiss() {
 export function SiteNotice() {
   return (
     <aside className={styles.notice} aria-label="使用须知">
-      <svg aria-hidden="true" className={styles.icon} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-        <path d="M12 3l10 18H2z" />
-        <path d="M12 10v5M12 18v.5" />
-      </svg>
       <p className={styles.text}>
+        <svg aria-hidden="true" className={styles.icon} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <path d="M12 3l10 18H2z" />
+          <path d="M12 10v5M12 18v.5" />
+        </svg>
         仅供学习与安全研究。不提供破解、去 DRM 或分发安装包；AI 生成结果可能有误，请以代码证据为准。
       </p>
       <button type="button" className={styles.close} onClick={dismiss} aria-label="关闭须知">
