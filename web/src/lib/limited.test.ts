@@ -8,12 +8,12 @@ describe("limitedResultTitle", () => {
       { kind: "obfuscated", detail: "b" },
       { kind: "packed", detail: "c" },
     ]);
-    expect(title).toBe("结果有限：这个应用加了壳、代码被混淆");
+    expect(title).toBe("结果有限：该应用已加壳、代码已混淆");
   });
 
   it("stays truthful for a reason the page does not know", () => {
     expect(limitationName("virtualized")).toBe("分析受限");
-    expect(limitedResultTitle([{ kind: "virtualized", detail: "x" }])).toBe("结果有限：这个应用分析受限");
+    expect(limitedResultTitle([{ kind: "virtualized", detail: "x" }])).toBe("结果有限：该应用分析受限");
   });
 });
 
@@ -27,9 +27,9 @@ describe("reportLimitations", () => {
     const limitations = reportLimitations("timeout", [{ kind: "obfuscated", detail: "b" }]);
     expect(limitations).toHaveLength(2);
     expect(limitations[0]?.kind).toBe("incomplete");
-    expect(limitations[0]?.detail).toContain("到达时间上限");
+    expect(limitations[0]?.detail).toContain("已达时间上限");
     expect(limitations[1]).toEqual({ kind: "obfuscated", detail: "b" });
-    expect(limitedResultTitle(limitations)).toBe("结果有限：这个应用只看了一部分、代码被混淆");
+    expect(limitedResultTitle(limitations)).toBe("结果有限：该应用仅覆盖部分代码、代码已混淆");
   });
 
   it("covers every way an analysis can end early", () => {

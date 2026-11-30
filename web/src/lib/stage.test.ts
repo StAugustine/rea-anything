@@ -67,14 +67,14 @@ describe("tab title and notices", () => {
     expect(tabTitle("queued", 3, 0, "level.apk")).toBe("(第 3 位) level.apk");
     expect(tabTitle("running", 0, 14, "level.apk")).toBe("(14) 正在读 · level.apk");
     expect(tabTitle("completed", 0, 19, "level.apk")).toBe("✓ 完成 · level.apk");
-    expect(tabTitle("timeout", 0, 3, "level.apk")).toBe("提前收尾 · level.apk");
-    expect(tabTitle("failed", 0, 0, "level.apk")).toBe("没有完成 · level.apk");
+    expect(tabTitle("timeout", 0, 3, "level.apk")).toBe("提前结束 · level.apk");
+    expect(tabTitle("failed", 0, 0, "level.apk")).toBe("未完成 · level.apk");
   });
   it("notifies on start and on every kind of ending, once", () => {
-    expect(noticeFor("queued", "running", "a.apk")?.title).toBe("开始分析了 · a.apk");
-    expect(noticeFor("running", "completed", "a.apk")).toEqual({ title: "✓ 完成 · a.apk", body: "地图画完了，回来看看。" });
-    expect(noticeFor("running", "timeout", "a.apk")?.body).toContain("都保留着");
-    expect(noticeFor("queued", "failed", "a.apk")?.title).toBe("没有完成 · a.apk");
+    expect(noticeFor("queued", "running", "a.apk")?.title).toBe("开始分析 · a.apk");
+    expect(noticeFor("running", "completed", "a.apk")).toEqual({ title: "✓ 完成 · a.apk", body: "分析已完成，点击查看报告。" });
+    expect(noticeFor("running", "timeout", "a.apk")?.body).toContain("均已保留");
+    expect(noticeFor("queued", "failed", "a.apk")?.title).toBe("未完成 · a.apk");
     expect(noticeFor("running", "running", "a.apk")).toBeUndefined();
     expect(noticeFor("completed", "completed", "a.apk")).toBeUndefined();
     expect(noticeFor("completed", "failed", "a.apk")).toBeUndefined();

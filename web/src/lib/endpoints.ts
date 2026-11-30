@@ -21,7 +21,7 @@ export function endpointTally(endpoints: Endpoint[]): { total: number; called: n
 export function endpointLines(endpoints: Endpoint[]): string {
   return endpoints
     .map((item) => {
-      const tags = [item.private ? "内网" : "", item.confidence === "observed" ? "看到请求" : "只在字符串里"].filter((tag) => tag !== "");
+      const tags = [item.private ? "内网" : "", item.confidence === "observed" ? "已发起请求" : "仅字符串"].filter((tag) => tag !== "");
       const via = endpointVia(item);
       return [endpointAddress(item), via, tags.join("，")].filter((part) => part !== "").join("\t");
     })

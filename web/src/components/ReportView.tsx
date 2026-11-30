@@ -23,8 +23,8 @@ import footerStyles from "./footer.module.css";
 import { WorkspaceMenu, siteStyles } from "./Site";
 
 function visibilityNote(job: Job): string {
-  if (job.taken_down) return "已被下架，不能再公开";
-  return job.visibility === "public" ? "已公开，会出现在公开地图里" : "仅你可见";
+  if (job.taken_down) return "已下架，无法再次公开";
+  return job.visibility === "public" ? "已公开，将在公开地图展示" : "仅自己可见";
 }
 
 export function ReportView({ initial, reportHref }: { initial: Job; reportHref?: string | undefined }) {
@@ -86,7 +86,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
 
   const limitations = reportLimitations(job.status, job.overview?.limitations);
   const stopped = stoppedReason(job.status);
-  const headline = job.overview?.headline ?? (stopped ? `${stopped}，下面是已经找到的发现。` : "这次分析没有生成概览，下面是找到的发现。");
+  const headline = job.overview?.headline ?? (stopped ? `${stopped}，以下为已检出的发现。` : "本次分析未生成概览，以下为已检出的发现。");
 
   async function changeVisibility(next: Visibility) {
     if (busy || next === job.visibility) return;
@@ -95,7 +95,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
     try {
       setJob(await setVisibility(job.id, next));
     } catch (failure) {
-      setMessage(failure instanceof ApiError && failure.status === 409 ? "分析完成后才能公开。" : "没有改成功，过一会儿再试。");
+      setMessage(failure instanceof ApiError && failure.status === 409 ? "分析完成后方可公开。" : "修改失败，请稍后重试。");
     }
     setBusy(false);
   }
@@ -113,9 +113,9 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setMessage(job.visibility === "public" ? "链接已复制。" : publishable ? "链接已复制。现在还是仅你可见，公开后别人才能打开。" : "链接已复制。这份结果不能公开，只有你能打开。");
+      setMessage(job.visibility === "public" ? "链接已复制。" : publishable ? "链接已复制。当前仅自己可见，公开后他人方可访问。" : "链接已复制。该结果不可公开，仅限本人访问。");
     } catch {
-      setMessage("复制没有成功，请手动复制地址栏里的链接。");
+      setMessage("复制失败，请手动复制地址栏链接。");
     }
   }
 
@@ -133,7 +133,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
     <div className={jobStyles.page}>
       <header className={styles.top}>
         <Link className={styles.back} href={`/jobs/${job.id}`}>
-          <span aria-hidden="true">←</span> 回到地图
+          <span aria-hidden="true">←</span> 返回地图
         </Link>
         <div className={styles.tools}>
           {job.mine ? (
@@ -146,7 +146,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
               </button>
             </div>
           ) : null}
-          {job.mine && !publishable ? <span className={styles.topNote}>{job.taken_down ? "已下架，不能再公开" : "跑完的分析才能公开"}</span> : null}
+          {job.mine && !publishable ? <span className={styles.topNote}>{job.taken_down ? "已下架，无法再次公开" : "分析完成后方可公开"}</span> : null}
           <button type="button" className={job.visibility === "public" ? siteStyles.buttonDark : siteStyles.buttonQuiet} onClick={() => void copyLink()}>
             {job.visibility === "public" ? "复制分享链接" : "复制链接"}
           </button>
@@ -168,7 +168,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
                 <>
                   {" · "}
                   <Link className={styles.appLink} href={`/apps/${job.app.id}?v=${job.id}`}>
-                    这个应用的各个版本
+                    查看所有版本
                   </Link>
                 </>
               ) : null}
@@ -182,19 +182,19 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
               <rect x="5" y="11" width="14" height="10" rx="2" />
               <path d="M8 11V8a4 4 0 0 1 8 0v3" />
             </svg>
-            入库前按规则脱敏 · 本次隐去 {job.redactions} 处
+            入库前自动脱敏 · 本次隐去 {job.redactions} 处
           </span>
           <span className={styles.pill}>
-            {observed} 条看到的 · {job.findings.length - observed} 条推断的
+            {observed} 条实证 · {job.findings.length - observed} 条推断
           </span>
           <span className={styles.pill}>静态分析 · 未运行</span>
         </div>
         {limitations.length > 0 ? (
           <aside className={styles.limited} aria-label="结果有限">
             <strong className={styles.limitedTitle}>{limitedResultTitle(limitations)}</strong>
-            <span className={styles.limitedText}>上面这句结论和下面的发现只反映实际读到的部分，没看到不等于没有。</span>
+            <span className={styles.limitedText}>以上结论与下方发现仅基于已读取的代码，未检出不代表不存在。</span>
             <a className={styles.limitedLink} href="#gaps">
-              看哪里没读到 ↓
+              查看未覆盖范围 ↓
             </a>
           </aside>
         ) : null}
@@ -208,11 +208,11 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
       <section className={styles.band} aria-label="计数">
         <dl className={styles.stats}>
           <div className={styles.stat}>
-            <dt>它自己的代码与数据</dt>
+            <dt>自有代码与数据</dt>
             <dd>{counts.own}</dd>
           </div>
           <div className={styles.stat}>
-            <dt>连出去的：网络与第三方</dt>
+            <dt>网络与第三方</dt>
             <dd>{counts.out}</dd>
           </div>
           <div className={styles.stat}>
@@ -220,7 +220,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             <dd>{counts.perm}</dd>
           </div>
           <div className={styles.stat}>
-            <dt>处敏感信息在入库前被隐去</dt>
+            <dt>已隐去敏感信息（处）</dt>
             <dd>{job.redactions}</dd>
           </div>
         </dl>
@@ -229,12 +229,12 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
       <section className={styles.lensSection}>
         {lenses.length > 1 ? (
           <h2 className={styles.heading}>
-            换一个镜头，
+            切换视角，
             <br />
-            只看一件事。
+            聚焦单一维度。
           </h2>
         ) : (
-          <h2 className={styles.heading}>已经找到的发现</h2>
+          <h2 className={styles.heading}>已检出的发现</h2>
         )}
         {lenses.length > 1 ? (
           <div role="tablist" aria-label="镜头" className={styles.lensTabs} ref={tabs} onKeyDown={onTabKey}>
@@ -275,7 +275,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
               ) : origin ? (
                 <OriginDetail key={origin.id} origin={origin} findings={job.findings} onPick={selectFinding} onClose={() => selectFinding(undefined)} />
               ) : (
-                <p className={styles.lensHint}>点任意一条发现或一处出处，看它的证据。</p>
+                <p className={styles.lensHint}>点击任意发现或出处查看证据。</p>
               )}
             </div>
           </div>
@@ -294,10 +294,10 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
             />
             <span className={styles.lensCaption}>
               {lens && lens.shows !== undefined && lensCount(job.findings, lens) === 0
-                ? "这个镜头没有对应的节点，图保持原样。"
+                ? "当前视角暂无对应节点，图谱保持原样。"
                 : lens?.shows !== undefined
-                  ? "亮起的是这一类的发现和它们引用的代码，其余变暗；推断的发现带「推断」标记。"
-                  : "推断的发现带「推断」标记，可能有误。"}
+                  ? "高亮显示该类别发现及引用代码，其余淡化；「推断」标记项可能有误。"
+                  : "「推断」标记项可能有误，请结合证据核实。"}
             </span>
           </div>
         </div>
@@ -316,9 +316,9 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
 
       <section className={styles.tail}>
         <div className={`${styles.tailCard} ${styles.gapsCard}`} id="gaps">
-          <h2 className={styles.eyebrow}>这份地图没覆盖到的</h2>
+          <h2 className={styles.eyebrow}>未覆盖范围</h2>
           <ul className={styles.gaps}>
-            {saysStaticOnly(gaps) ? null : <li>只做静态分析，没有运行这个应用；运行时的行为没有验证。</li>}
+            {saysStaticOnly(gaps) ? null : <li>仅作静态分析，未运行应用，运行时行为未验证。</li>}
             {limitations.map((item, index) => (
               <li key={`limit-${index}`}>{item.detail}</li>
             ))}
@@ -326,7 +326,7 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
               <li key={`gap-${index}`}>{item}</li>
             ))}
           </ul>
-          <span className={styles.gapsNote}>没看到不等于没有。{gaps.length > 0 ? "其中几条摘自模型写的报告。" : ""}</span>
+          <span className={styles.gapsNote}>未检出不代表不存在。{gaps.length > 0 ? "部分条目摘自模型原始报告。" : ""}</span>
           <div className={styles.downloads}>
             <button type="button" className={siteStyles.buttonQuiet} onClick={() => save("md")}>
               下载 Markdown
@@ -354,11 +354,11 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
       <footer className={footerStyles.reportFooter}>
         <div className={footerStyles.reportInner}>
           <div className={footerStyles.reportText}>
-            <span>由 rea 与 DeepSeek V4.1 Flash 自动生成，可能有误，请以证据为准。原始文件不公开。</span>
+            <span>由 rea 与 DeepSeek V4.1 Flash 自动生成，可能有误，请以代码证据为准。原始文件永不公开。</span>
             <span className={footerStyles.reportMeta}>
-              报告 {job.id.slice(0, 8)} · {day} · 静态分析 · 隐去 {job.redactions} 处敏感信息
+              报告 {job.id.slice(0, 8)} · {day} · 静态分析 · 已隐去 {job.redactions} 处敏感信息
             </span>
-            {reportable ? <span className={footerStyles.reportMeta}>举报页是公开的：只写位置，不要粘贴密钥或个人信息本身。</span> : null}
+            {reportable ? <span className={footerStyles.reportMeta}>举报页面公开：请仅描述位置，勿粘贴密钥或个人隐私本身。</span> : null}
           </div>
           <div className={footerStyles.reportActions}>
             <Link className={footerStyles.reportTerms} href="/terms">

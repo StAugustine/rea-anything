@@ -64,7 +64,7 @@ function useLiveJob(initial: Job) {
 
 function narrationOf(live: LiveState): string {
   const latest = live.findings.at(-1);
-  return latest ? headlineOf(latest) : "正在准备一个只属于这次分析的沙箱。";
+  return latest ? headlineOf(latest) : "正在初始化专属分析沙箱。";
 }
 
 function citingMap(findings: readonly Finding[]): Map<string, number[]> {
@@ -186,7 +186,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     keySource: job.key_source,
   });
   const barTone = finished ? card.tone : tone;
-  const barReading = finished && card.label === "没有开始" ? "这次没有开始分析" : reading;
+  const barReading = finished && card.label === "未启动" ? "本次分析未启动" : reading;
   if (card.key === "indexing" && quietAt !== total) setQuietAt(total);
   const showIndexing = card.key === "indexing" || (card.key === "reading" && quietAt === total);
 
@@ -222,11 +222,11 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           ) : null}
           {finished && total > 0 ? (
             <Link href={`/jobs/${job.id}/report`} className={styles.primary}>
-              {job.mine ? "整理成报告" : "看报告"}
+              {job.mine ? "生成报告" : "查看报告"}
             </Link>
           ) : (
             <span className={`${styles.primary} ${styles.primaryOff}`} aria-disabled="true">
-              {job.mine ? "整理成报告" : "看报告"}
+              {job.mine ? "生成报告" : "查看报告"}
             </span>
           )}
           <WorkspaceMenu reportHref={job.visibility === "public" ? reportHref : undefined} />
@@ -257,11 +257,11 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
             </li>
             <li>
               <span className={styles.legendDot} aria-hidden="true" />
-              看到的发现
+              实证发现
             </li>
             <li>
               <span className={`${styles.legendDot} ${styles.legendDotInferred}`} aria-hidden="true" />
-              推断的，可能有误
+              推断发现，可能有误
             </li>
             <li>
               <span className={`${styles.legendDot} ${styles.legendDotNotable}`} aria-hidden="true" />
@@ -269,35 +269,35 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
             </li>
             <li>
               <span className={styles.legendLine} aria-hidden="true" />
-              引用了这里的证据
+              引用了该处证据
             </li>
           </ul>
           {finished ? null : (
             <section className={styles.railCard}>
-              <h2 className={styles.railCardTitle}>可以先关掉页面</h2>
+              <h2 className={styles.railCardTitle}>可随时关闭页面</h2>
               <p className={styles.railCardText}>
-                分析在服务器上跑，不依赖这个页面。{live.expected ? `这类文件${live.expected.measured ? "最近通常" : "一般"}要 ${rangeText(live.expected.low, live.expected.high)}。` : ""}这个链接和「我的地图」里都能找回它。
+                分析在云端运行，关闭页面不影响进度。{live.expected ? `同类文件${live.expected.measured ? "近期通常" : "一般"}耗时 ${rangeText(live.expected.low, live.expected.high)}。` : ""}稍后可通过当前链接或「我的地图」查看结果。
               </p>
               <button type="button" className={styles.outline} onClick={() => void copyLink()}>
                 复制链接
               </button>
               <span className={styles.note} role="status">
-                {copied === "done" ? "已复制" : copied === "failed" ? "没能复制，请手动复制地址栏里的链接" : ""}
+                {copied === "done" ? "已复制" : copied === "failed" ? "复制失败，请手动复制地址栏链接" : ""}
               </span>
-              <NotifyToggle armed={armed} onChange={setArmed} label="跑完提醒我" />
+              <NotifyToggle armed={armed} onChange={setArmed} label="完成时通知我" />
             </section>
           )}
         </nav>
 
         <main className={styles.main} ref={stage} tabIndex={-1}>
           {showIndexing ? (
-            <section className={styles.indexing} aria-label="在建索引">
-              <span className={styles.eyebrowMono}>在建索引</span>
-              <h2 className={styles.indexingTitle}>沙箱在跑，不是卡住了。</h2>
+            <section className={styles.indexing} aria-label="正在索引">
+              <span className={styles.eyebrowMono}>正在索引</span>
+              <h2 className={styles.indexingTitle}>分析仍在进行，并非卡死。</h2>
               <p className={styles.indexingText}>
                 {isFirstLoad(live.activity)
-                  ? `${reading}。这是第一次载入代码，通常是整个分析里最久的一步；做的时候地图不长新节点。`
-                  : `${reading}。${quietText(quietSeconds)}没有新发现了，分析还在继续。`}
+                  ? `${reading}。正在首次加载代码（通常耗时最长），期间暂不会生成新节点。`
+                  : `${reading}。${quietText(quietSeconds)}未产生新发现，分析仍在继续。`}
               </p>
               {live.expected && left && left.text !== "" ? (
                 <div className={styles.indexingMeter}>
@@ -315,7 +315,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
                   </span>
                 </div>
               ) : null}
-              <p className={styles.indexingNote}>如果到了时间上限，分析会停下，已经找到的发现都保留。{total > 0 ? "已经拿到的发现在下面。" : ""}</p>
+              <p className={styles.indexingNote}>若触达时间上限，分析将提前结束并保留已有发现。{total > 0 ? "已有发现如下。" : ""}</p>
             </section>
           ) : null}
           <div className={styles.mainHead}>
@@ -375,19 +375,19 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
               <StateCard card={card} jobId={job.id} mine={job.mine} />
               {finished ? null : (
                 <div className={styles.narrowOnly}>
-                  <NotifyToggle armed={armed} onChange={setArmed} label="跑完提醒我" />
+                  <NotifyToggle armed={armed} onChange={setArmed} label="完成时通知我" />
                 </div>
               )}
               {finished && total === 0 ? null : (
               <section className={styles.feed}>
-                <span className={styles.eyebrow}>{finished ? "最后几条发现" : "刚刚发现"}</span>
+                <span className={styles.eyebrow}>{finished ? "最近几条发现" : "最新发现"}</span>
                 {feed.map((item) => (
                   <button key={item.seq} type="button" className={styles.feedItem} onClick={() => select({ kind: "finding", seq: item.seq })}>
                     <span className={styles.feedLabel}>{item.label}</span>
                     <span className={styles.feedShort}>{item.summary}</span>
                   </button>
                 ))}
-                <p className={styles.hint}>{feed.length === 0 ? "发现会一条一条出现在这里。" : "点任意一条发现，看它的证据。"}</p>
+                <p className={styles.hint}>{feed.length === 0 ? "发现将在此实时显示。" : "点击任意发现查看证据。"}</p>
               </section>
               )}
             </>

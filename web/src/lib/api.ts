@@ -207,18 +207,18 @@ export async function submitLink(link: string, modelKey: string, rerun = false):
 }
 
 export function linkErrorText(error: unknown): string {
-  if (!(error instanceof ApiError)) return "没有取到文件，请检查网络后再试。";
+  if (!(error instanceof ApiError)) return "拉取文件失败，请检查网络后重试。";
   switch (error.status) {
     case 400:
-      return error.message.includes("key") ? "这把密钥的格式不对，或者服务器没有开启自带密钥。" : "只认 GitHub 发布页里的文件下载链接，形如 https://github.com/作者/仓库/releases/download/版本/文件名。";
+      return error.message.includes("key") ? "密钥格式有误，或服务端未开启自带密钥。" : "仅支持 GitHub Release 文件下载链接，格式如 https://github.com/owner/repo/releases/download/tag/file。";
     case 404:
-      return "这台服务器没有开启按链接取文件，请直接上传。";
+      return "服务端未开启链接拉取功能，请直接上传文件。";
     case 502:
-      return "没能从 GitHub 取到这个文件。请确认这个发布和文件存在，并且仓库是公开的。";
+      return "未能从 GitHub 拉取该文件，请确认 Release 与文件存在且仓库为公开状态。";
     case 504:
-      return "下载花的时间太长了，过一会儿再试，或者直接上传文件。";
+      return "下载超时，请稍后重试或直接上传文件。";
     case 503:
-      return error.message.includes("download") ? "现在有别的下载在进行，半分钟后再试。" : "排队的人太多了，过一会儿再试。";
+      return error.message.includes("download") ? "当前有其它下载任务进行中，请半分钟后重试。" : "当前排队人数较多，请稍后重试。";
     default:
       return uploadErrorText(error);
   }
@@ -235,33 +235,33 @@ export async function attachKey(id: string, modelKey: string): Promise<void> {
 }
 
 export function attachErrorText(error: unknown): string {
-  if (!(error instanceof ApiError)) return "没有提交成功，请检查网络后再试。";
+  if (!(error instanceof ApiError)) return "提交失败，请检查网络后重试。";
   switch (error.status) {
     case 400:
-      return "这个密钥的格式不对，或者这里没有开启自带密钥。";
+      return "密钥格式有误，或服务端未开启自带密钥。";
     case 409:
-      return "这个分析已经开始，或者已经在用自己的密钥了。";
+      return "该分析已开始，或已在使用个人密钥。";
     case 404:
-      return "找不到这个分析，或者它不是你的。";
+      return "未找到该分析，或无权操作。";
     default:
-      return "没有提交成功，稍后再试。";
+      return "提交失败，请稍后重试。";
   }
 }
 
 export function retryErrorText(error: unknown): string {
-  if (!(error instanceof ApiError)) return "没有重试成功，请检查网络后再试。";
+  if (!(error instanceof ApiError)) return "重试失败，请检查网络后重试。";
   switch (error.status) {
     case 410:
-      return "原始文件已经按期删除了，需要重新上传。";
+      return "原始文件已过期销毁，请重新上传。";
     case 409:
-      return "这个分析现在不能重试。";
+      return "当前状态不可重试。";
     case 404:
-      return "找不到这个分析，或者它不是你的。";
+      return "未找到该分析，或无权操作。";
     case 429:
     case 503:
       return uploadErrorText(error);
     default:
-      return "没有重试成功，过一会儿再试。";
+      return "重试失败，请稍后重试。";
   }
 }
 
@@ -307,8 +307,8 @@ export async function fetchIntake(): Promise<Intake> {
 }
 
 export function earlierText(shared: boolean): { notice: string; open: string; again: string } {
-  if (shared) return { notice: "这个文件已经有一张公开的地图了。", open: "直接打开", again: "仍然重新分析" };
-  return { notice: "这个文件你之前分析过，已经有一份结果了。", open: "看那一份", again: "重新分析一遍" };
+  if (shared) return { notice: "该文件已有公开分析地图。", open: "直接查看", again: "仍要重新分析" };
+  return { notice: "你此前已分析过该文件。", open: "查看原结果", again: "重新分析" };
 }
 
 export function isFormatRefusal(error: unknown): boolean {
@@ -316,23 +316,23 @@ export function isFormatRefusal(error: unknown): boolean {
 }
 
 export function uploadErrorText(error: unknown): string {
-  if (!(error instanceof ApiError)) return "上传没有成功，请检查网络后再试。";
+  if (!(error instanceof ApiError)) return "上传失败，请检查网络后重试。";
   switch (error.status) {
     case 413:
-      return "文件太大了，超过了这里的大小上限。";
+      return "文件过大，超出大小上限。";
     case 415:
       return unsupportedText(error.kind);
     case 429:
-      if (error.message.includes("already")) return "你已经有一个分析在排队或进行中，等它结束再传下一个。";
-      if (error.message.includes("network")) return "这个网络上传得太频繁了，过一小时再试。";
-      return "今天的免费额度用完了，可以换成自己的密钥，或者明天再来。";
+      if (error.message.includes("already")) return "已有分析任务正在排队或运行中，请等待其结束。";
+      if (error.message.includes("network")) return "当前网络上传过于频繁，请一小时后重试。";
+      return "今日免费额度已用完，可改用个人密钥或明日再试。";
     case 503:
-      return "排队的人太多了，过一会儿再试。";
+      return "当前排队人数较多，请稍后重试。";
     case 507:
-      return "服务器的存储空间快满了，暂时收不了新文件，过一会儿再试。";
+      return "服务器存储空间不足，暂无法接收新文件，请稍后重试。";
     case 400:
-      return error.message.includes("key") ? "这把密钥的格式不对，或者服务器没有开启自带密钥。" : "这个文件读不了，换一个试试。";
+      return error.message.includes("key") ? "密钥格式有误，或服务端未开启自带密钥。" : "文件无法读取，请更换文件重试。";
     default:
-      return "上传没有成功，过一会儿再试。";
+      return "上传失败，请稍后重试。";
   }
 }

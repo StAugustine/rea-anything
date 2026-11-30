@@ -13,8 +13,8 @@ type Mode = "platform" | "own";
 
 function queueText(depth: number | undefined): string {
   if (depth === undefined) return "";
-  if (depth === 0) return "现在不用排队。";
-  return `现在前面有 ${depth} 个任务。`;
+  if (depth === 0) return "当前无需排队。";
+  return `前方还有 ${depth} 个任务。`;
 }
 
 export function Uploader() {
@@ -54,11 +54,11 @@ export function Uploader() {
     if (busy) return;
     setEarlier(undefined);
     if (file.size > maxBytes) {
-      setError(`文件太大了，目前最大 ${formatBytes(maxBytes)}。`);
+      setError(`文件过大，上限为 ${formatBytes(maxBytes)}。`);
       return;
     }
     if (mode === "own" && modelKey.trim().length < 16) {
-      setError("先填上你的 ZenMux 密钥，再选文件。");
+      setError("请先填写 ZenMux 密钥，再选择文件。");
       return;
     }
     setBusy(true);
@@ -88,11 +88,11 @@ export function Uploader() {
     if (busy) return;
     setEarlier(undefined);
     if (!isReleaseLink(link)) {
-      setError("只认 GitHub 发布页里的文件下载链接，形如 https://github.com/作者/仓库/releases/download/版本/文件名。");
+      setError("仅支持 GitHub Release 文件下载链接，格式如 https://github.com/owner/repo/releases/download/tag/file。");
       return;
     }
     if (mode === "own" && modelKey.trim().length < 16) {
-      setError("先填上你的 ZenMux 密钥，再取文件。");
+      setError("请先填写 ZenMux 密钥，再拉取文件。");
       return;
     }
     setBusy(true);
@@ -169,11 +169,11 @@ export function Uploader() {
           <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
         </svg>
         <span className={styles.dropText}>
-          <span className={styles.dropTitle}>{busy ? (fetching ? "正在从 GitHub 取文件…" : sent === undefined ? "正在上传…" : `正在上传… ${sent}%`) : "把应用拖到这里"}</span>
+          <span className={styles.dropTitle}>{busy ? (fetching ? "正在从 GitHub 拉取文件…" : sent === undefined ? "正在上传…" : `正在上传… ${sent}%`) : "拖放应用安装包到此处"}</span>
           <span className={styles.dropHint}>
-            {intake ? acceptedText(intake.accepted, intake.maxUploadBytes) : "正在确认支持的格式…"} ·{" "}
+            {intake ? acceptedText(intake.accepted, intake.maxUploadBytes) : "正在加载支持格式…"} ·{" "}
             <Link className={styles.tapLink} href="/formats">
-              每种格式看什么
+              支持的格式
             </Link>
           </span>
         </span>
@@ -185,7 +185,7 @@ export function Uploader() {
 
       {intake?.links ? (
         <form className={styles.linkRow} onSubmit={onLink}>
-          <label htmlFor={linkId}>或者给一个 GitHub 发布页的文件链接，由服务器去取</label>
+          <label htmlFor={linkId}>或粘贴 GitHub Release 下载链接，由服务端拉取</label>
           <span className={styles.linkField}>
             <input
               id={linkId}
@@ -195,16 +195,16 @@ export function Uploader() {
               spellCheck={false}
               value={link}
               onChange={(event) => setLink(event.target.value)}
-              placeholder="https://github.com/作者/仓库/releases/download/版本/文件名"
+              placeholder="https://github.com/owner/repo/releases/download/tag/file"
             />
             <button type="submit" className={siteStyles.buttonDark} disabled={busy || link.trim() === ""}>
-              取文件并分析
+              拉取并分析
             </button>
           </span>
         </form>
       ) : null}
 
-      <span className={styles.keyNote}>{mode === "own" ? "不占平台额度。密钥只在这次分析里用，用完即删，不保存。" : `免费，按顺序排队。${queueText(depth)}`}</span>
+      <span className={styles.keyNote}>{mode === "own" ? "不消耗平台额度；密钥仅用于本次分析，用完即焚。" : `免费使用，按序排队。${queueText(depth)}`}</span>
 
       {error ? (
         <p className={styles.error} role="alert">
@@ -213,7 +213,7 @@ export function Uploader() {
             <>
               {" "}
               <Link className={styles.tapLink} href="/formats">
-                看支持哪些格式
+                查看支持的格式
               </Link>
             </>
           ) : null}

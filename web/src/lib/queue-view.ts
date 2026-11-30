@@ -27,9 +27,9 @@ export function typicalText(expected: ExpectedRange | undefined, waitSeconds: nu
   if (expected === undefined) return "";
   const range = rangeText(expected.low, expected.high);
   if (range === "") return "";
-  const basis = expected.measured ? "这类文件最近通常要" : "这类文件一般要";
+  const basis = expected.measured ? "同类文件近期通常耗时" : "同类文件一般耗时";
   const whole = Math.max(1, Math.round((Math.max(waitSeconds, 0) + (expected.low + expected.high) / 2) / 60));
-  return `${basis} ${range}，大约 ${whole} 分钟后能看到完整地图。`;
+  return `${basis} ${range}，预计约 ${whole} 分钟后可查看完整报告。`;
 }
 
 function joined(prefix: string, range: string): string {
@@ -68,17 +68,17 @@ export function aheadRows(ahead: readonly AheadTask[]): AheadRow[] {
 }
 
 export function queueWords(position: number, waitSeconds: number, expected?: ExpectedRange, running = 0): QueueWords {
-  const busy = running > 0 ? `，${running} 个正在分析` : "";
+  const busy = running > 0 ? `，${running} 个分析中` : "";
   const typical = typicalText(expected, waitSeconds);
   const place = Math.max(1, Math.floor(position));
   const ahead = place - 1;
-  const wait = waitText(waitSeconds).replace("大约还要等 ", "");
+  const wait = waitText(waitSeconds).replace("预计约 ", "");
   if (ahead === 0) {
-    return { headline: "下一个就是你。", sub: running > 0 ? "排队的里面你是第一个。正在分析的那个一结束，地图就开始生长。" : "沙箱一空出来，地图就开始生长。", ahead, eta: wait ? `约 ${wait}后开始` : "马上开始", typical };
+    return { headline: "即将开始。", sub: running > 0 ? "你排在队列首位，当前任务完成后即刻开始。" : "沙箱空闲后将立即开始。", ahead, eta: wait ? `约 ${wait}后开始` : "即将开始", typical };
   }
   return {
-    headline: `你排在第 ${place} 位。`,
-    sub: wait ? `前面还有 ${ahead} 个任务在排队${busy}，预计约 ${wait}后开始。` : `前面还有 ${ahead} 个任务在排队${busy}。`,
+    headline: `当前排第 ${place} 位。`,
+    sub: wait ? `前方还有 ${ahead} 个任务排队${busy}，预计约 ${wait}后开始。` : `前方还有 ${ahead} 个任务排队${busy}。`,
     ahead,
     eta: wait ? `约 ${wait}后开始` : "",
     typical,
@@ -129,7 +129,7 @@ export function ownKeyOffer(waitSeconds: number, ownKeyWaitSeconds: number | und
   if (ownKeyWaitSeconds === undefined || !Number.isFinite(ownKeyWaitSeconds)) return "";
   const switched = Math.max(ownKeyWaitSeconds, 0);
   const current = Math.max(waitSeconds, 0);
-  if (switched < current) return switched === 0 ? "改走自带密钥的通道，马上就能开始。" : `改走自带密钥的通道，${waitText(switched)}。`;
-  if (switched > current) return `要排在平台额度的任务后面，${waitText(switched)}。`;
-  return "等待时间不变。";
+  if (switched < current) return switched === 0 ? "改走自带密钥通道，可立即开始。" : `改走自带密钥通道，${waitText(switched)}。`;
+  if (switched > current) return `需排在平台额度任务之后，${waitText(switched)}。`;
+  return "预计等待时间不变。";
 }

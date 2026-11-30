@@ -72,9 +72,9 @@ export interface Notice {
 
 export function noticeFor(previous: JobStatus, next: JobStatus, name: string): Notice | undefined {
   if (previous === next) return undefined;
-  if (previous === "queued" && next === "running") return { title: `开始分析了 · ${name}`, body: "轮到你了，地图正在生长。" };
+  if (previous === "queued" && next === "running") return { title: `开始分析 · ${name}`, body: "已轮到你的任务，分析正式启动。" };
   if (previous !== "queued" && previous !== "running") return undefined;
-  if (next === "completed") return { title: `✓ 完成 · ${name}`, body: "地图画完了，回来看看。" };
+  if (next === "completed") return { title: `✓ 完成 · ${name}`, body: "分析已完成，点击查看报告。" };
   if (next === "queued" || next === "running") return undefined;
-  return { title: `${statusName(next)} · ${name}`, body: "分析停下了，已经找到的发现都保留着，回来看看。" };
+  return { title: `${statusName(next)} · ${name}`, body: "分析已中止，已有发现均已保留。" };
 }

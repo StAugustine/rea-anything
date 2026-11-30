@@ -18,7 +18,7 @@ export function OriginDetail({ origin, findings, onPick, onClose }: { origin: Or
       </div>
       <span className={styles.detailTitle}>{origin.label}</span>
       <p className={styles.detailBody}>
-        {origin.title}。这里撑起了 {cited.length} 条发现：
+        {origin.title}，关联以下 {cited.length} 条发现：
       </p>
       <div className={styles.evidenceList}>
         {cited.map((finding) => (

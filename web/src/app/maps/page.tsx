@@ -71,7 +71,7 @@ function Filters({ search, facets }: { search: MapSearch; facets: Facets | undef
         </ul>
       </section>
       {byApp ? (
-        <p className={styles.facetNote}>按应用目前只有带应用身份的 Android 与 iOS 安装包。按发现和可信度筛选，在「按每次分析」里。</p>
+        <p className={styles.facetNote}>「按应用」仅收录可识别身份的 Android / iOS 安装包；按发现或可信度筛选请切换至「按分析」。</p>
       ) : (
         (["findings", "confidence"] as const).map((group) => (
           <section key={group} className={styles.facetGroup}>
@@ -86,7 +86,7 @@ function Filters({ search, facets }: { search: MapSearch; facets: Facets | undef
           </section>
         ))
       )}
-      {byApp ? null : <p className={styles.facetNote}>「有某类发现」说的是这次分析读到了；没有读到不等于应用里没有。</p>}
+      {byApp ? null : <p className={styles.facetNote}>仅表示本次分析已检出，未检出不代表不存在。</p>}
     </aside>
   );
 }
@@ -104,7 +104,7 @@ function Rows({ jobs }: { jobs: readonly Listing[] }) {
           <th scope="col" className={styles.number}>
             代码位置
           </th>
-          <th scope="col">分析完成于</th>
+          <th scope="col">完成时间</th>
         </tr>
       </thead>
       <tbody>
@@ -131,7 +131,7 @@ function Rows({ jobs }: { jobs: readonly Listing[] }) {
               {job.origins ?? 0}
             </td>
             <td className={styles.date}>
-              <span className={styles.cellLabel}>分析完成于 </span>
+              <span className={styles.cellLabel}>完成时间 </span>
               {isoDay(job.finished_at ?? job.created_at)}
             </td>
           </tr>
@@ -156,13 +156,13 @@ function Apps({ apps }: { apps: readonly AppCard[] }) {
                 <span className={styles.appName}>{name}</span>
                 <span className={styles.appIdentifier}>{app.identifier}</span>
                 <span className={styles.appFacts}>
-                  <span className={`${styles.badge} ${app.verified ? styles.badgeVerified : ""}`}>{app.verified ? "签名密钥已验证" : "未验证"}</span>
+                  <span className={`${styles.badge} ${app.verified ? styles.badgeVerified : ""}`}>{app.verified ? "签名已验证" : "未验证"}</span>
                   <span>
-                    {platformOf(app.latest?.kind ?? (app.platform === "ios" ? "ipa" : "apk"))} · {app.versions} 次公开的分析{app.latest?.version ? ` · 最近分析的是 ${app.latest.version}` : ""}
+                    {platformOf(app.latest?.kind ?? (app.platform === "ios" ? "ipa" : "apk"))} · {app.versions} 次公开分析{app.latest?.version ? ` · 最新 ${app.latest.version}` : ""}
                   </span>
                 </span>
                 <span className={styles.appNote}>
-                  {app.verified ? `签名已验证，密钥的证书指纹 ${shortFingerprint(app.signer)}。包名相同、指纹不同的，是另一把密钥签的。` : "标识是文件自己写的，签名没有验证，所以不和别的上传归在一起。"}
+                  {app.verified ? `证书指纹 ${shortFingerprint(app.signer)}` : "未验证签名，不与其它上传合并"}
                 </span>
               </span>
             </Link>
@@ -189,10 +189,10 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
     ? ""
     : byApp
       ? count === pageSize
-        ? `最新的 ${count} 个应用；更早的用搜索找`
-        : `${count} 个应用 · ${analyses} 次公开的分析 · 最近分析的在前`
+        ? `最近 ${count} 个应用（更早请搜索）`
+        : `${count} 个应用 · ${analyses} 次公开分析 · 按最新分析排序`
       : facets
-        ? `${facets.total} 次公开的分析 · 最近完成的在前`
+        ? `共 ${facets.total} 次公开分析 · 按完成时间倒序`
         : "";
   const pastTheEnd = !byApp && !failed && count === 0 && search.after !== "";
   return (
@@ -210,7 +210,7 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
           </div>
           <nav className={styles.views} aria-label="聚合方式">
             <Link className={styles.view} href={mapsLink(search, { by: "job" })} aria-current={byApp ? undefined : "page"}>
-              按每次分析
+              按分析
             </Link>
             <Link className={styles.view} href={mapsLink(search, { by: "app", platform: appPlatforms.includes(search.platform) ? search.platform : "" })} aria-current={byApp ? "page" : undefined}>
               按应用
@@ -245,10 +245,10 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
         <div className={styles.body}>
           <Filters search={search} facets={facets} />
           <section className={styles.results} aria-label="结果">
-            {failed ? <p className={styles.empty}>暂时取不到公开地图，请稍后再试。</p> : null}
+            {failed ? <p className={styles.empty}>暂无法获取公开地图，请稍后重试。</p> : null}
             {pastTheEnd ? (
               <div className={styles.emptyCard}>
-                <span className={styles.emptyTitle}>这一页之后没有了</span>
+                <span className={styles.emptyTitle}>已到最后一页</span>
                 <Link className={styles.clear} href={pageLink(search, "")}>
                   回到最新
                 </Link>
@@ -256,9 +256,9 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
             ) : null}
             {!failed && count === 0 && !pastTheEnd ? (
               <div className={styles.emptyCard}>
-                <span className={styles.emptyTitle}>{filtered ? "没有符合条件的公开地图" : byApp ? "还没有带应用身份的公开地图" : "还没有人公开地图"}</span>
+                <span className={styles.emptyTitle}>{filtered ? "无匹配的公开地图" : byApp ? "暂无带应用身份的公开地图" : "暂无公开地图"}</span>
                 <span className={styles.emptyText}>
-                  {filtered ? "换一个词，或者去掉几个条件看看。" : "分析完成后，在报告页把「仅自己」切到「公开」，它就会出现在这里。"}
+                  {filtered ? "换个关键词，或减少筛选条件再试。" : "分析完成后，在报告页切换为「公开」即可展示在这里。"}
                 </span>
                 {filtered ? (
                   <Link className={styles.clear} href={mapsLink({ ...search, q: "", origin: "", platform: "", has: [] })}>

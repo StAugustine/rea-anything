@@ -30,12 +30,12 @@ export function ProductWindow({ job }: { job: Job }) {
         </span>
         <span className={styles.windowTitle}>{name} — rea</span>
         <Link className={styles.windowOpen} href={`/jobs/${job.id}/report`}>
-          打开这张地图
+          查看报告
         </Link>
       </div>
       <div className={styles.windowBody}>
         <div className={`${styles.windowSide} ${styles.windowClusters}`}>
-          <span className={styles.windowEyebrow}>簇</span>
+          <span className={styles.windowEyebrow}>分类</span>
           <ul className={styles.clusterList}>
             {tree.groups.flatMap((group) =>
               group.clusters.map((cluster) => (
@@ -84,7 +84,7 @@ export function ProductWindow({ job }: { job: Job }) {
           完成
         </span>
         <span className={styles.windowRule} aria-hidden="true" />
-        <span className={styles.windowFacts}>一次真实分析的结果，由上传者公开</span>
+        <span className={styles.windowFacts}>真实分析结果，由上传者公开</span>
         <span className={styles.windowFacts}>
           {job.findings.length} 个发现{took ? ` · ${took}` : ""}
         </span>

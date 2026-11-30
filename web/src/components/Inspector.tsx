@@ -46,7 +46,7 @@ export function FindingInspector({ finding, citing, onOrigin, onClose }: { findi
             <button
               type="button"
               className={styles.evidenceSource}
-              title={`看「${originLabel(origin)}」撑起了哪些发现`}
+              title={`查看「${originLabel(origin)}」关联的发现`}
               onClick={() => onOrigin({ kind: "origin", id, label: originLabel(origin), title: originTitle(origin), seqs: citing(id) })}
             >
               <span>{item.source}</span>
@@ -72,7 +72,7 @@ export function OriginInspector({ origin, seqs, findings, onPick, onClose }: { o
       </div>
       <h2 className={`${styles.inspectTitle} ${styles.inspectMono}`}>{origin.label}</h2>
       <p className={styles.inspectBody}>
-        {origin.title}。这里撑起了 {cited.length} 个发现：
+        {origin.title}，关联以下 {cited.length} 条发现：
       </p>
       <div className={styles.cited}>
         {cited.map((finding) => (

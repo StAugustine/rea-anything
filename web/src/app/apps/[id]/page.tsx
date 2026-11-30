@@ -37,39 +37,39 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 function Basis({ app }: { app: AppSummary }) {
   if (!app.verified) {
     return (
-      <section className={styles.basis} aria-label="归为同一个应用的依据">
-        <h2 className={styles.eyebrow}>归为同一个应用的依据</h2>
-        <p className={styles.basisLead}>没有依据，所以这里只有这一次上传。</p>
+      <section className={styles.basis} aria-label="应用归属依据">
+        <h2 className={styles.eyebrow}>应用归属依据</h2>
+        <p className={styles.basisLead}>暂无归属依据，仅展示本次上传。</p>
         <ul className={styles.basisList}>
           <li>
             <span className={`${styles.badge}`}>未验证</span>
-            {app.platform === "ios" ? "bundle id" : "包名"} <code>{app.identifier}</code> 是文件自己写的，谁都可以写成这样。
+            {app.platform === "ios" ? "Bundle ID" : "包名"} <code>{app.identifier}</code> 为文件自声明，未经校验。
           </li>
           {app.team ? (
             <li>
-              文件里写的团队标识是 <code>{app.team}</code>，同样没有验证。
+              自声明团队标识 <code>{app.team}</code>，同样未经校验。
             </li>
           ) : null}
-          <li>{app.platform === "ios" ? "这里不验证 iOS 的代码签名。" : "这个文件的签名没有验证通过，或者没有可以验证的签名。"}所以它不和任何别的上传归在一起。</li>
+          <li>{app.platform === "ios" ? "暂不支持校验 iOS 代码签名。" : "该文件未通过签名校验或无有效签名。"}因此不与其它上传合并。</li>
         </ul>
       </section>
     );
   }
   return (
-    <section className={styles.basis} aria-label="归为同一个应用的依据">
-      <h2 className={styles.eyebrow}>归为同一个应用的依据</h2>
+    <section className={styles.basis} aria-label="应用归属依据">
+      <h2 className={styles.eyebrow}>应用归属依据</h2>
       <ul className={styles.basisList}>
         <li>
           <span className={`${styles.badge} ${styles.badgeVerified}`}>包名</span>
           <code>{app.identifier}</code>
         </li>
         <li>
-          <span className={`${styles.badge} ${styles.badgeVerified}`}>签名密钥，已验证</span>
+          <span className={`${styles.badge} ${styles.badgeVerified}`}>签名已验证</span>
           证书指纹（SHA-256）<code className={styles.fingerprint}>{app.signer}</code>
         </li>
       </ul>
       <p className={styles.basisNote}>
-        包名相同、并且由这把签名密钥签出的文件，才归到这一页。验证通过说明的是：文件是用这把密钥签的，签名覆盖的内容没有被改过；它不说明签名的人是谁，证书里的名字是签的人自己填的。
+        仅合并同包名且同签名指纹的文件。验证通过仅代表签名完整未被篡改，不代表开发者真实身份。
       </p>
     </section>
   );
@@ -101,17 +101,17 @@ function Changes({ result, olderLabel, newerLabel, sameVersion }: { result: Comp
   const permission = result.changes.find((change) => change.category === "permission");
   const permissionLine =
     permission === undefined || permission.added.length + permission.removed.length === 0
-      ? "权限类的发现没有变化"
-      : `权限类的发现有变化：新增 ${permission.added.length} 条，移除 ${permission.removed.length} 条`;
+      ? "权限无变化"
+      : `权限变化：+${permission.added.length} / −${permission.removed.length}`;
   const kept = result.changes.flatMap((change) => change.kept);
   return (
-    <section className={styles.compare} aria-label="两个版本的对比">
+    <section className={styles.compare} aria-label="版本对比">
       <h2 className={styles.compareTitle}>
-        {olderLabel} → {newerLabel} 变了什么
+        {olderLabel} → {newerLabel} 变化
       </h2>
       {sameVersion || sameFile(result) ? (
         <p className={styles.caution}>
-          {sameFile(result) ? "这两次分析的是同一个文件" : "这两次分析的是同一个版本号"}，下面的差别来自分析本身，不是应用的变化。
+          {sameFile(result) ? "两次分析为同一文件" : "两次分析为同一版本号"}，以下差异来自模型分析本身，而非应用变更。
         </p>
       ) : null}
       <div className={styles.chips}>
@@ -119,14 +119,14 @@ function Changes({ result, olderLabel, newerLabel, sameVersion }: { result: Comp
         <span className={`${styles.chip} ${result.removed > 0 ? styles.chipRemoved : ""}`}>−{result.removed} 移除</span>
         <span className={styles.chip}>{permissionLine}</span>
       </div>
-      {result.added + result.removed === 0 ? <p className={styles.note}>两次分析的发现一一对得上，没有新增也没有移除。</p> : null}
+      {result.added + result.removed === 0 ? <p className={styles.note}>两次分析的发现完全一致，无增减。</p> : null}
       <ul className={styles.changes}>
         <Items sign="+" tone="added" items={result.changes.flatMap((change) => change.added)} />
         <Items sign="−" tone="removed" items={result.changes.flatMap((change) => change.removed)} />
       </ul>
       {kept.length > 0 ? (
         <details className={styles.kept}>
-          <summary>另外 {kept.length} 个发现两个版本都有，收起了</summary>
+          <summary>其余 {kept.length} 项无变化（已折叠）</summary>
           <ul className={styles.keptList}>
             {kept.map((item) => (
               <li key={item.seq}>
@@ -138,7 +138,7 @@ function Changes({ result, olderLabel, newerLabel, sameVersion }: { result: Comp
         </details>
       ) : null}
       <p className={styles.note}>
-        对比按类别和发现的标题来配对。标题是每次分析时现写的，同一件事两次的写法可能不同，那样会被算成一条移除、一条新增；请把这里当成线索，回到两份报告里核对。
+        对比基于类别与标题匹配。由于标题由模型实时生成，同一项的表述差异可能导致误判为增删，请以原报告为准。
       </p>
     </section>
   );
@@ -214,7 +214,7 @@ export default async function AppPage({ params, searchParams }: Props) {
               ))}
             </ol>
             <p className={styles.note}>
-              {app.verified ? "缺一个版本？上传同一个包名、同一把密钥签的其他版本，公开后会自动并到这里。" : "没有验证的上传不会和别的版本并到一起，所以这里只会有这一条。"}
+              {app.verified ? "上传同包名且同签名密钥的其它版本并公开，将自动归并至此。" : "未验证签名的上传不与其它版本合并。"}
             </p>
           </section>
 
@@ -222,9 +222,9 @@ export default async function AppPage({ params, searchParams }: Props) {
             <section className={styles.summary} aria-label="选中的版本">
               <span className={styles.summaryMeta}>
                 {releaseLabel(selected, ordered)} · {isoDay(selected.finished_at ?? selected.created_at)} · {selected.categories.length} 个发现
-                {selected.inferred ? `，其中 ${selected.inferred} 条是推断` : ""}
+                {selected.inferred ? `（含 ${selected.inferred} 条推断）` : ""}
               </span>
-              <p className={styles.summaryLine}>{selected.headline ?? "这次分析没有写一句话结论。"}</p>
+              <p className={styles.summaryLine}>{selected.headline ?? "本次分析未生成一句话概览。"}</p>
               <div className={styles.actions}>
                 <Link className={styles.primary} href={`/jobs/${selected.id}/report`}>
                   打开报告
@@ -243,25 +243,25 @@ export default async function AppPage({ params, searchParams }: Props) {
             {result && older && newer ? (
               <Changes result={result} olderLabel={releaseLabel(older, ordered)} newerLabel={releaseLabel(newer, ordered)} sameVersion={picked.sameVersion} />
             ) : app.releases.length > 1 ? (
-              <p className={styles.note}>没能取到两个版本的发现，暂时不能对比。</p>
+              <p className={styles.note}>未能获取两个版本的发现数据，暂无法对比。</p>
             ) : (
-              <p className={styles.note}>只有一次公开的分析，没有可以对比的。</p>
+              <p className={styles.note}>仅有一次公开分析，暂无可对比版本。</p>
             )}
           </div>
         </div>
 
         {app.others.length > 0 ? (
-          <section className={styles.others} aria-label="标识相同但不是同一个应用">
-            <h2 className={styles.eyebrow}>标识相同，但不归在一起的</h2>
-            <p className={styles.note}>它们写着同样的{app.platform === "ios" ? " bundle id" : "包名"}，但不是同一把已验证的密钥签的，所以各自单列。</p>
+          <section className={styles.others} aria-label="同标识但不同签名">
+            <h2 className={styles.eyebrow}>同标识 · 不同签名</h2>
+            <p className={styles.note}>以下应用虽声明了相同的{app.platform === "ios" ? " Bundle ID" : "包名"}，但签名密钥不同或未验证，故单独列出。</p>
             <ul className={styles.otherList}>
               {app.others.map((other) => (
                 <li key={other.id}>
                   <Link className={styles.other} href={`/apps/${other.id}`}>
-                    <span className={`${styles.badge} ${other.verified ? styles.badgeVerified : ""}`}>{other.verified ? (app.verified ? "另一把已验证的密钥" : "已验证的密钥") : "未验证"}</span>
+                    <span className={`${styles.badge} ${other.verified ? styles.badgeVerified : ""}`}>{other.verified ? (app.verified ? "另一已验证密钥" : "已验证密钥") : "未验证"}</span>
                     {other.verified && other.signer ? <code>{`${other.signer.slice(0, 8)}…${other.signer.slice(-8)}`}</code> : null}
                     <span className={styles.otherMeta}>
-                      {other.versions} 次公开的分析 · 最近 {isoDay(other.latest_at)}
+                      {other.versions} 次公开分析 · 最近 {isoDay(other.latest_at)}
                     </span>
                   </Link>
                 </li>

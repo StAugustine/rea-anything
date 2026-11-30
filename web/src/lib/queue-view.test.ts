@@ -3,12 +3,12 @@ import { aheadRows, dotSize, rangeText, typicalText, deletionText, flowSteps, ke
 
 describe("queue page wording", () => {
   it("says where you stand and how long, without inventing a number", () => {
-    expect(queueWords(3, 240)).toEqual({ headline: "你排在第 3 位。", sub: "前面还有 2 个任务在排队，预计约 4 分钟后开始。", ahead: 2, eta: "约 4 分钟后开始", typical: "" });
-    expect(queueWords(2, 0)).toEqual({ headline: "你排在第 2 位。", sub: "前面还有 1 个任务在排队。", ahead: 1, eta: "", typical: "" });
-    expect(queueWords(1, 45)).toEqual({ headline: "下一个就是你。", sub: "沙箱一空出来，地图就开始生长。", ahead: 0, eta: "约 1 分钟后开始", typical: "" });
-    expect(queueWords(1, 0).eta).toBe("马上开始");
-    expect(queueWords(0, 0).headline).toBe("下一个就是你。");
-    expect(queueWords(1, 45).sub).not.toMatch(/前面/);
+    expect(queueWords(3, 240)).toEqual({ headline: "当前排第 3 位。", sub: "前方还有 2 个任务排队，预计约 4 分钟后开始。", ahead: 2, eta: "约 4 分钟后开始", typical: "" });
+    expect(queueWords(2, 0)).toEqual({ headline: "当前排第 2 位。", sub: "前方还有 1 个任务排队。", ahead: 1, eta: "", typical: "" });
+    expect(queueWords(1, 45)).toEqual({ headline: "即将开始。", sub: "沙箱空闲后将立即开始。", ahead: 0, eta: "约 1 分钟后开始", typical: "" });
+    expect(queueWords(1, 0).eta).toBe("即将开始");
+    expect(queueWords(0, 0).headline).toBe("即将开始。");
+    expect(queueWords(1, 45).sub).not.toMatch(/前方/);
   });
 
   it("puts the queue third of seven steps", () => {
@@ -67,13 +67,13 @@ describe("expected ranges", () => {
   });
 
   it("says whether the range was measured and when the whole map is likely", () => {
-    expect(typicalText({ low: 90, high: 180, measured: false }, 0)).toBe("这类文件一般要 1.5–3 分钟，大约 2 分钟后能看到完整地图。");
-    expect(typicalText({ low: 90, high: 180, measured: true }, 810)).toBe("这类文件最近通常要 1.5–3 分钟，大约 16 分钟后能看到完整地图。");
+    expect(typicalText({ low: 90, high: 180, measured: false }, 0)).toBe("同类文件一般耗时 1.5–3 分钟，预计约 2 分钟后可查看完整报告。");
+    expect(typicalText({ low: 90, high: 180, measured: true }, 810)).toBe("同类文件近期通常耗时 1.5–3 分钟，预计约 16 分钟后可查看完整报告。");
     expect(typicalText(undefined, 300)).toBe("");
     expect(typicalText({ low: 0, high: 0, measured: false }, 300)).toBe("");
     expect(queueWords(3, 240, { low: 90, high: 180, measured: false }).typical).toContain("1.5–3 分钟");
-    expect(queueWords(3, 240, undefined, 1).sub).toBe("前面还有 2 个任务在排队，1 个正在分析，预计约 4 分钟后开始。");
-    expect(queueWords(1, 60, undefined, 1).sub).toContain("正在分析的那个一结束");
+    expect(queueWords(3, 240, undefined, 1).sub).toBe("前方还有 2 个任务排队，1 个分析中，预计约 4 分钟后开始。");
+    expect(queueWords(1, 60, undefined, 1).sub).toContain("当前任务完成后");
   });
 
   it("lists what is ahead with a dot that grows with the expected time", () => {
@@ -95,10 +95,10 @@ describe("expected ranges", () => {
 
 describe("ownKeyOffer", () => {
   it("says what switching to one's own key does to the wait", () => {
-    expect(ownKeyOffer(600, 0)).toBe("改走自带密钥的通道，马上就能开始。");
-    expect(ownKeyOffer(600, 180)).toBe("改走自带密钥的通道，大约还要等 3 分钟。");
-    expect(ownKeyOffer(120, 600)).toBe("要排在平台额度的任务后面，大约还要等 10 分钟。");
-    expect(ownKeyOffer(0, 0)).toBe("等待时间不变。");
+    expect(ownKeyOffer(600, 0)).toBe("改走自带密钥通道，可立即开始。");
+    expect(ownKeyOffer(600, 180)).toBe("改走自带密钥通道，预计约 3 分钟。");
+    expect(ownKeyOffer(120, 600)).toBe("需排在平台额度任务之后，预计约 10 分钟。");
+    expect(ownKeyOffer(0, 0)).toBe("预计等待时间不变。");
     expect(ownKeyOffer(600, undefined)).toBe("");
     expect(ownKeyOffer(600, Number.NaN)).toBe("");
   });

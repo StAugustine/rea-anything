@@ -48,13 +48,13 @@ export function kindName(kind: string): string {
 }
 
 const unsupportedAdvice: Record<string, string> = {
-  aab: "AAB 是提交给应用商店的发布格式，里面不是可以直接安装的 APK；请上传由它生成的 APK，或者 XAPK、APKS 拆分包",
+  aab: "AAB 为应用商店分发格式，非可直接安装的 APK；请上传生成的 APK，或 XAPK、APKS 拆分包",
 };
 
 export function unsupportedText(kind: string | undefined): string {
-  if (!kind) return "认不出这是什么文件。这里分析的是编译好的程序与安装包。";
+  if (!kind) return "无法识别文件类型。仅支持编译后的程序与安装包。";
   const advice = unsupportedAdvice[kind];
-  return `这是${kindName(kind)}，目前还不能分析。${advice ? `${advice}。` : "可以换一种格式上传。"}`;
+  return `检测到 ${kindName(kind)}，暂不支持分析。${advice ? `${advice}。` : "请更换其它格式上传。"}`;
 }
 
 const platforms: Record<string, string> = {
@@ -116,41 +116,41 @@ export function supportLabel(support: Support): string {
   return supportLabels[support];
 }
 
-const afterUnpacking = "解开后选出一个主程序来分析，其余文件不看";
-const nativeProgram = "检查加固与依赖，反编译并追踪代码；一次分析只读得完一部分函数";
-const installerPackage = "读出包信息、安装脚本，再分析里面的主程序";
+const afterUnpacking = "解包后选取主程序分析，其余文件忽略";
+const nativeProgram = "检查加固与依赖并反编译追踪；单次分析仅覆盖部分函数";
+const installerPackage = "读取包信息与安装脚本，并分析内置主程序";
 
 const analysisNotes: Record<string, string> = {
-  apk: "清单、权限、组件，以及反编译后的代码",
-  xapk: "取其中的 base APK 分析，其余拆分包与扩展数据不看",
-  apks: "取其中的 base APK 分析，其余拆分包不看",
-  ipa: "读出包的声明、隐私权限与签名里的权限，再分析主程序；内嵌的框架与扩展不看，App Store 的加密包只能看元数据",
-  jar: "反编译归档自己的类；内嵌的库 jar 不打开",
-  war: "反编译归档自己的类；内嵌的库 jar 不打开",
-  electron: "只分析应用自己的 JavaScript；node_modules 里的第三方模块只列清单",
-  asar: "只分析应用自己的 JavaScript；node_modules 里的第三方模块只列清单",
+  apk: "清单、权限、组件及反编译代码",
+  xapk: "仅分析其中的 base APK，其余拆分包与扩展数据忽略",
+  apks: "仅分析其中的 base APK，其余拆分包忽略",
+  ipa: "读取包声明、隐私权限与签名权限，并分析主程序；忽略内嵌框架与扩展，App Store 加密包仅分析元数据",
+  jar: "反编译归档自有类，不打开内嵌库 JAR",
+  war: "反编译归档自有类，不打开内嵌库 JAR",
+  electron: "仅分析应用自有 JavaScript；node_modules 第三方模块仅列清单",
+  asar: "仅分析应用自有 JavaScript；node_modules 第三方模块仅列清单",
   zip: afterUnpacking,
-  "7z": `${afterUnpacking}；带密码的和用了少见压缩方法的解不了`,
+  "7z": `${afterUnpacking}；不支持加密及冷门压缩算法`,
   tar: afterUnpacking,
   gzip: afterUnpacking,
   xz: afterUnpacking,
   elf: nativeProgram,
   pe: nativeProgram,
-  macho: `${nativeProgram}；多架构的文件只看其中一个架构，签名在这里无法核验`,
-  appimage: "解出内部的文件系统，再分析主程序",
+  macho: `${nativeProgram}；多架构仅选其一，暂不校验签名`,
+  appimage: "解出内部文件系统后分析主程序",
   deb: installerPackage,
   rpm: installerPackage,
-  pkg: `${installerPackage}；只读出签名证书上的名字，不验证签名`,
-  nsis: "读出安装脚本里登记的要释放的文件与目标目录，取出文件，再分析其中的主程序；不执行安装脚本，也不解读注册表、快捷方式等其它指令；用 bzip2 压缩的读不了",
-  inno: "读出安装数据里的文件表，取出文件并逐个核对安装器记录的 SHA-256，再分析其中的主程序；目前只读得了 Inno Setup 7.1.1 做的安装器，其它版本、加密的、分成多个文件的读不了；不执行安装脚本",
-  msi: "读出安装库里的产品信息、自定义动作与文件清单，解开内嵌的压缩柜，再分析其中的主程序；文件放在安装包之外的读不了，签名只看有没有、不验证",
-  dmg: "读出磁盘映像里的文件，再分析其中 .app 的主程序；加密的映像读不了",
-  netbundle: "从打包的文件里取出应用自己的主程序集，只读它的元数据（类型、引用、调用关系、字符串）；随包的运行时与框架库、其余自有程序集不看，方法体不会反编译成 C#",
-  dotnet: "只读元数据：类型、引用的程序集、调用关系、字符串、本地接口声明；方法体不会反编译成 C#",
+  pkg: `${installerPackage}；仅读取签名证书名称，不校验签名`,
+  nsis: "读取安装脚本中的释放文件与目录并分析主程序；不执行脚本，不解析注册表/快捷方式，不支持 bzip2 压缩",
+  inno: "读取文件表并逐一校验 SHA-256 后分析主程序；仅支持 Inno Setup 7.1.1，不支持加密、分卷及脚本执行",
+  msi: "读取产品信息、自定义动作与文件清单，解开内嵌 CAB 压缩包并分析主程序；不支持外置 CAB，不校验签名",
+  dmg: "读取磁盘映像并分析其中 .app 的主程序；不支持加密映像",
+  netbundle: "提取主程序集并仅分析元数据（类型、引用、调用关系、字符串）；忽略运行时与框架库，不反编译方法体",
+  dotnet: "仅分析元数据：类型、引用程序集、调用关系、字符串与本地接口声明；不反编译方法体",
 };
 
 export function supportNote(kind: string, support: Support): string {
-  if (support === "unsupported") return unsupportedAdvice[kind] ?? "认得出这种文件，但目前还不能分析";
+  if (support === "unsupported") return unsupportedAdvice[kind] ?? "可识别该格式，但暂不支持分析";
   return analysisNotes[kind] ?? "";
 }
 
@@ -174,11 +174,11 @@ export function formatDate(iso: string): string {
 }
 
 const stopped: Partial<Record<JobStatus, string>> = {
-  failed: "分析没有完成",
-  budget_exceeded: "到达费用上限，已提前结束",
-  step_limit: "到达步数上限，已提前结束",
-  token_limit: "到达用量上限，已提前结束",
-  timeout: "到达时间上限，已提前结束",
+  failed: "分析未完成",
+  budget_exceeded: "已达费用上限，提前结束",
+  step_limit: "已达步数上限，提前结束",
+  token_limit: "已达用量上限，提前结束",
+  timeout: "已达时间上限，提前结束",
 };
 
 export function stoppedReason(status: JobStatus): string | undefined {
@@ -186,8 +186,8 @@ export function stoppedReason(status: JobStatus): string | undefined {
 }
 
 export function confidenceText(confidence: string): string {
-  if (confidence === "observed") return "直接读到";
-  if (confidence === "inferred") return "由观察推断";
+  if (confidence === "observed") return "实证";
+  if (confidence === "inferred") return "推断";
   return "猜测";
 }
 
@@ -215,10 +215,10 @@ export function categoryName(category: string): string {
 }
 
 const limitationNames: Record<LimitationKind, string> = {
-  packed: "加了壳",
-  obfuscated: "代码被混淆",
-  encrypted: "内容被加密",
-  incomplete: "只看了一部分",
+  packed: "已加壳",
+  obfuscated: "代码已混淆",
+  encrypted: "内容已加密",
+  incomplete: "仅覆盖部分代码",
 };
 
 export function limitationName(kind: string): string {
@@ -227,24 +227,24 @@ export function limitationName(kind: string): string {
 
 export function limitedResultTitle(limitations: readonly Limitation[]): string {
   const names = Array.from(new Set(limitations.map((item) => limitationName(item.kind))));
-  return `结果有限：这个应用${names.join("、")}`;
+  return `结果有限：该应用${names.join("、")}`;
 }
 
 export function reportLimitations(status: JobStatus, declared: readonly Limitation[] | undefined): Limitation[] {
   const limitations = [...(declared ?? [])];
   const reason = stoppedReason(status);
   if (reason) {
-    limitations.unshift({ kind: "incomplete", detail: `${reason}。下面只是结束之前已经找到的发现，没看到的部分不代表没有。` });
+    limitations.unshift({ kind: "incomplete", detail: `${reason}。以下仅包含中止前已检出的发现，未覆盖部分不代表不存在。` });
   }
   return limitations;
 }
 
 export function waitText(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "";
-  if (seconds < 90) return "大约还要等 1 分钟";
+  if (seconds < 90) return "预计约 1 分钟";
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `大约还要等 ${minutes} 分钟`;
-  return `大约还要等 ${Math.round(minutes / 6) / 10} 小时`;
+  if (minutes < 60) return `预计约 ${minutes} 分钟`;
+  return `预计约 ${Math.round(minutes / 6) / 10} 小时`;
 }
 
 const secondsPerHour = 3600;

@@ -12,7 +12,7 @@ export default function MinePage() {
       </Header>
       <MineList />
       <Footer width={960}>
-        <span className={siteStyles.footerText}>「我的地图」凭这台设备浏览器里的匿名凭证列出。换浏览器或清除站点数据后，私有结果就找不回来了。</span>
+        <span className={siteStyles.footerText}>「我的地图」基于当前浏览器的本地匿名凭证列出。更换浏览器或清除站点数据后，私有记录将无法找回。</span>
       </Footer>
     </div>
   );

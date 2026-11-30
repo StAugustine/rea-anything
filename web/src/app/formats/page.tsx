@@ -12,9 +12,9 @@ export const dynamic = "force-dynamic";
 const order: readonly Support[] = ["full", "metadata", "unsupported"];
 
 const headings: Record<Support, string> = {
-  full: "可以完整分析",
-  metadata: "只能分析到元数据",
-  unsupported: "认得出，但还不能分析",
+  full: "完整分析",
+  metadata: "仅分析元数据",
+  unsupported: "可识别，暂不支持分析",
 };
 
 function Group({ support, formats }: { support: Support; formats: FormatSupport[] }) {
@@ -27,7 +27,7 @@ function Group({ support, formats }: { support: Support; formats: FormatSupport[
           <tr>
             <th scope="col">格式</th>
             <th scope="col">支持程度</th>
-            <th scope="col">{support === "unsupported" ? "可以怎么做" : "会看什么、不看什么"}</th>
+            <th scope="col">{support === "unsupported" ? "替代方案" : "分析范围"}</th>
           </tr>
         </thead>
         <tbody>
@@ -54,15 +54,15 @@ export default async function FormatsPage() {
       <main className={styles.prose}>
         <h1>支持的格式</h1>
         <p>
-          文件类型按内容识别，不看扩展名。所有分析都是静态的：不运行、不调试你上传的文件。
-          {maxUploadBytes > 0 ? `单个文件最大 ${formatBytes(maxUploadBytes)}。` : ""}
+          文件类型按内容识别，不依赖扩展名。所有分析均为静态进行，不运行、不调试上传文件。
+          {maxUploadBytes > 0 ? `单文件上限 ${formatBytes(maxUploadBytes)}。` : ""}
         </p>
-        {formats.length === 0 ? <p>暂时取不到格式列表，请稍后再试。</p> : null}
+        {formats.length === 0 ? <p>暂无法获取格式列表，请稍后重试。</p> : null}
         {order.map((support) => (
           <Group key={support} support={support} formats={formats.filter((format) => format.support === support)} />
         ))}
-        <h2>没有列出来的文件</h2>
-        <p>认不出类型的文件会在上传时被拒绝，不会进入分析。用其他打包器做的安装程序可能被当成普通程序来分析，那样看到的只是安装器本身。</p>
+        <h2>未列出的格式</h2>
+        <p>无法识别的文件将在上传时拦截。使用其他打包器的安装程序可能会被识别为普通可执行文件，此时仅能分析安装器本身。</p>
       </main>
       <SiteFooter />
     </div>

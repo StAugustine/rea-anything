@@ -50,7 +50,7 @@ describe("releases of one app", () => {
     expect(releaseLabel(current, ordered)).toBe("v3.5 · 第 1 次分析");
     expect(releaseLabel(currentAgain, ordered)).toBe("v3.5 · 第 2 次分析");
     expect(releaseLabel(old, ordered)).toBe("v3.4");
-    expect(releaseLabel(unnamed, [unnamed])).toBe("没有写版本");
+    expect(releaseLabel(unnamed, [unnamed])).toBe("未标版本");
     expect(pickReleases([current, currentAgain], "", "")?.sameVersion).toBe(true);
     expect(pickReleases([old, current], "", "")?.sameVersion).toBe(false);
   });

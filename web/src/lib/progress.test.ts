@@ -45,11 +45,11 @@ describe("progress bar wording", () => {
   });
 
   it("says what is being read from the activity, as a fixed phrase plus a symbol", () => {
-    expect(readingText("running", { tool: "inspect_android_class", symbol: "a.b.Level", in_flight: true, calls: 3 }, undefined)).toBe("正在：类检查 · a.b.Level");
-    expect(readingText("running", { tool: "search_strings", in_flight: false, calls: 4 }, undefined)).toBe("刚做完：字符串检索");
-    expect(readingText("running", { tool: "write_overview", in_flight: true, calls: 9 }, undefined)).toBe("正在：整理概览");
-    expect(readingText("running", { tool: "emit_finding", in_flight: true, calls: 2 }, finding("identity", "气泡水平仪"))).toBe("刚读到：气泡水平仪");
-    expect(readingText("running", undefined, undefined)).toBe("正在准备沙箱");
+    expect(readingText("running", { tool: "inspect_android_class", symbol: "a.b.Level", in_flight: true, calls: 3 }, undefined)).toBe("正在执行：类检查 · a.b.Level");
+    expect(readingText("running", { tool: "search_strings", in_flight: false, calls: 4 }, undefined)).toBe("已完成：字符串检索");
+    expect(readingText("running", { tool: "write_overview", in_flight: true, calls: 9 }, undefined)).toBe("正在执行：整理概览");
+    expect(readingText("running", { tool: "emit_finding", in_flight: true, calls: 2 }, finding("identity", "气泡水平仪"))).toBe("最新发现：气泡水平仪");
+    expect(readingText("running", undefined, undefined)).toBe("正在初始化沙箱");
     expect(readingText("completed", { tool: "search_strings", in_flight: true, calls: 1 }, undefined)).toBe("已结束，沙箱已销毁");
     expect(readingText("timeout", undefined, finding("identity"))).toBe("已结束，沙箱已销毁");
   });
@@ -61,9 +61,9 @@ describe("progress bar wording", () => {
     expect(headlineOf({ ...finding("sensor", "只用加速度计"), summary: "getRequiredSensors() 只返回类型 1；虽然没有注册磁力计，仍把数组传下去。" })).toBe("只用加速度计：getRequiredSensors() 只返回类型 1");
     expect(headlineOf({ ...finding("sensor", "只用加速度计"), summary: "" })).toBe("只用加速度计");
     expect([...headlineOf({ ...finding("sensor", "x"), summary: "长".repeat(200) })].length).toBeLessThan(70);
-    expect(confidenceName("observed")).toBe("看到的");
-    expect(confidenceName("inferred")).toBe("推断的");
-    expect(confidenceName("speculative")).toBe("猜测的");
+    expect(confidenceName("observed")).toBe("实证");
+    expect(confidenceName("inferred")).toBe("推断");
+    expect(confidenceName("speculative")).toBe("猜测");
     expect(toneOf("completed", 19)).toBe("done");
     expect(toneOf("timeout", 15)).toBe("early");
     expect(toneOf("failed", 16)).toBe("early");

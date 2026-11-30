@@ -55,7 +55,7 @@ describe("toExport", () => {
   it("never carries the file name out of a report someone else is reading", () => {
     const exported = toExport({ ...job, mine: false });
     expect(exported.upload.filename).toBeUndefined();
-    expect(toMarkdown(bare({ ...job, mine: false }))).toContain("# 未命名的应用");
+    expect(toMarkdown(bare({ ...job, mine: false }))).toContain("# 未命名应用");
     expect(toMarkdown({ ...job, mine: false })).not.toContain("My App.apk");
   });
 });
@@ -72,23 +72,23 @@ describe("toMarkdown", () => {
   });
 
   it("says plainly when the result is limited", () => {
-    expect(text).toContain("## 结果有限\n\n- 代码被混淆：类名被改短，只读懂了一部分。");
-    expect(text).toContain("没看到不等于没有。");
-    expect(toMarkdown({ ...job, status: "timeout" })).toContain("- 只看了一部分：");
+    expect(text).toContain("## 结果有限\n\n- 代码已混淆：类名被改短，只读懂了一部分。");
+    expect(text).toContain("未检出不代表不存在。");
+    expect(toMarkdown({ ...job, status: "timeout" })).toContain("- 仅覆盖部分代码：");
     expect(toMarkdown({ ...job, overview: { ...job.overview!, limitations: [] } })).not.toContain("## 结果有限");
   });
 
   it("groups findings by category in the map's order, with their evidence", () => {
     expect(text.indexOf("### 身份")).toBeGreaterThan(0);
     expect(text.indexOf("### 身份")).toBeLessThan(text.indexOf("### 值得注意"));
-    expect(text).toContain("- **调试残留**（由观察推断）：带着一个 调试接收器。\n  - 依据 `a.b.'Debug'`：未在清单里声明");
+    expect(text).toContain("- **调试残留**（推断）：带着一个 调试接收器。\n  - 依据 `a.b.'Debug'`：未在清单里声明");
     expect(text).toContain("  - 依据 `AndroidManifest.xml`\n");
     expect(text).not.toContain("### 网络");
   });
 
   it("includes the four views and the full report, and ends with one newline", () => {
     expect(text).toContain("### 结构：两个界面\n\n两个界面的说明。");
-    expect(text).toContain("### 值得学的：小而专");
+    expect(text).toContain("### 亮点：小而专");
     expect(text).toContain("## 完整报告\n\n# 报告\n\n正文。\n");
     expect(text.endsWith("正文。\n")).toBe(true);
     expect(toMarkdown(bare({ ...job, findings: [] }))).toContain("没有发现。");
@@ -102,10 +102,10 @@ describe("exportFilename", () => {
       { host: "10.0.0.5", kind: "ip", private: true, confidence: "inferred", findings: [2] },
     ];
     const markdown = toMarkdown({ ...job, endpoints });
-    expect(markdown).toContain("## 连向的地址\n\n- `api.vendor.com`（https · 端口 8443；看到请求；见发现 #1、#2）\n- `10.0.0.5`（内网；只在字符串里；见发现 #2）");
-    expect(markdown.indexOf("## 连向的地址")).toBeLessThan(markdown.indexOf("## 发现"));
+    expect(markdown).toContain("## 外联地址\n\n- `api.vendor.com`（https · 端口 8443；已发起请求；见发现 #1、#2）\n- `10.0.0.5`（内网；仅字符串；见发现 #2）");
+    expect(markdown.indexOf("## 外联地址")).toBeLessThan(markdown.indexOf("## 发现"));
     expect(toExport({ ...job, endpoints }).endpoints).toEqual(endpoints);
-    expect(toMarkdown(job)).not.toContain("连向的地址");
+    expect(toMarkdown(job)).not.toContain("外联地址");
   });
 
   it("is short, safe and carries the right extension", () => {

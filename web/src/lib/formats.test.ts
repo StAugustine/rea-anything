@@ -16,7 +16,7 @@ describe("the formats page", () => {
       expect(kindName(kind), kind).not.toBe(kind.toUpperCase());
       const note = supportNote(kind, support);
       expect(note.length, kind).toBeGreaterThan(8);
-      expect(note, kind).not.toBe("认得出这种文件，但目前还不能分析");
+      expect(note, kind).not.toBe("可识别该格式，但暂不支持分析");
     }
   });
 
@@ -29,10 +29,10 @@ describe("the formats page", () => {
 
   it("is honest about the limits of each level", () => {
     expect(supportLabel("metadata")).toBe("仅元数据");
-    expect(supportNote("dotnet", "metadata")).toContain("不会反编译");
-    expect(supportNote("ipa", "full")).toContain("加密包只能看元数据");
-    expect(supportNote("pkg", "full")).toContain("不验证签名");
-    expect(supportNote("apk", "unsupported")).toBe("认得出这种文件，但目前还不能分析");
+    expect(supportNote("dotnet", "metadata")).toContain("不反编译");
+    expect(supportNote("ipa", "full")).toContain("加密包仅分析元数据");
+    expect(supportNote("pkg", "full")).toContain("不校验签名");
+    expect(supportNote("apk", "unsupported")).toBe("可识别该格式，但暂不支持分析");
   });
 });
 
@@ -61,10 +61,10 @@ describe("waitText", () => {
     expect(waitText(0)).toBe("");
     expect(waitText(-30)).toBe("");
     expect(waitText(Number.NaN)).toBe("");
-    expect(waitText(30)).toBe("大约还要等 1 分钟");
-    expect(waitText(120)).toBe("大约还要等 2 分钟");
-    expect(waitText(1500)).toBe("大约还要等 25 分钟");
-    expect(waitText(5400)).toBe("大约还要等 1.5 小时");
+    expect(waitText(30)).toBe("预计约 1 分钟");
+    expect(waitText(120)).toBe("预计约 2 分钟");
+    expect(waitText(1500)).toBe("预计约 25 分钟");
+    expect(waitText(5400)).toBe("预计约 1.5 小时");
   });
 });
 

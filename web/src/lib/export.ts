@@ -54,7 +54,7 @@ function lens(heading: string, value: Lens | undefined): string[] {
 }
 
 function endpointLine(endpoint: Endpoint): string {
-  const notes = [endpointVia(endpoint), endpoint.private ? "内网" : "", endpoint.confidence === "observed" ? "看到请求" : "只在字符串里", `见发现 ${endpoint.findings.map((seq) => `#${seq}`).join("、")}`];
+  const notes = [endpointVia(endpoint), endpoint.private ? "内网" : "", endpoint.confidence === "observed" ? "已发起请求" : "仅字符串", `见发现 ${endpoint.findings.map((seq) => `#${seq}`).join("、")}`];
   return `- ${code(endpointAddress(endpoint))}（${notes.filter((note) => note !== "").join("；")}）`;
 }
 
@@ -67,7 +67,7 @@ function findingLines(finding: Finding): string[] {
 }
 
 export function toMarkdown(job: Job): string {
-  const name = job.overview?.app_name || (job.mine ? job.upload.filename : undefined) || "未命名的应用";
+  const name = job.overview?.app_name || (job.mine ? job.upload.filename : undefined) || "未命名应用";
   const lines: string[] = [`# ${inline(name)}`, ""];
   if (job.overview?.headline) lines.push(`> ${inline(job.overview.headline)}`, "");
   lines.push(
@@ -83,13 +83,13 @@ export function toMarkdown(job: Job): string {
   if (limitations.length > 0) {
     lines.push("## 结果有限", "");
     for (const limitation of limitations) lines.push(`- ${limitationName(limitation.kind)}：${inline(limitation.detail)}`);
-    lines.push("", "没看到不等于没有。", "");
+    lines.push("", "未检出不代表不存在。", "");
   }
   if (job.overview) {
-    lines.push("## 概览", "", ...lens("结构", job.overview.structure), ...lens("连接", job.overview.connections), ...lens("权限", job.overview.permissions), ...lens("值得学的", job.overview.lessons));
+    lines.push("## 概览", "", ...lens("结构", job.overview.structure), ...lens("连接", job.overview.connections), ...lens("权限", job.overview.permissions), ...lens("亮点", job.overview.lessons));
   }
   if (job.endpoints && job.endpoints.length > 0) {
-    lines.push("## 连向的地址", "", ...job.endpoints.map(endpointLine), "", "取自发现原文；静态分析看不到域名实际解析到的 IP。", "");
+    lines.push("## 外联地址", "", ...job.endpoints.map(endpointLine), "", "提取自发现原文；静态分析无法获取 DNS 解析结果。", "");
   }
   lines.push("## 发现", "");
   for (const category of categories) {

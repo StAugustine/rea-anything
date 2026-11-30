@@ -8,20 +8,20 @@ afterEach(() => {
 
 describe("unsupportedText", () => {
   it("names a recognized type and what is accepted", () => {
-    expect(unsupportedText("pe")).toBe("这是Windows 可执行文件（EXE / DLL），目前还不能分析。可以换一种格式上传。");
+    expect(unsupportedText("pe")).toBe("检测到 Windows 可执行文件（EXE / DLL），暂不支持分析。请更换其它格式上传。");
   });
 
   it("tells the uploader what to bring instead of an app bundle", () => {
     const text = unsupportedText("aab");
     expect(text).toContain("Android App Bundle（AAB）");
-    expect(text).toContain("请上传由它生成的 APK");
+    expect(text).toContain("请上传生成的 APK");
     expect(text).not.toContain("目前支持");
     expect(text.split("。").filter(Boolean)).toHaveLength(2);
   });
 
   it("tells the uploader when the server has no room, without blaming the file", () => {
     const text = uploadErrorText(new ApiError(507, "storage is nearly full; try again later"));
-    expect(text).toContain("存储空间快满了");
+    expect(text).toContain("存储空间不足");
     expect(text).not.toContain("文件太大");
   });
 
@@ -35,14 +35,14 @@ describe("unsupportedText", () => {
     }));
     expect(await retryJob("j", "sk-some-user-key-000")).toBe("next");
     expect(sent[0]).toEqual({ "X-Model-Key": "sk-some-user-key-000" });
-    expect(retryErrorText(new ApiError(410, "the original file has been deleted; upload it again"))).toContain("需要重新上传");
-    expect(retryErrorText(new ApiError(429, "daily limit reached"))).toContain("额度用完了");
+    expect(retryErrorText(new ApiError(410, "the original file has been deleted; upload it again"))).toContain("请重新上传");
+    expect(retryErrorText(new ApiError(429, "daily limit reached"))).toContain("免费额度已用完");
     expect(retryErrorText(new TypeError("offline"))).toContain("检查网络");
   });
 
   it("words the prompt for a public map differently from one's own earlier result", () => {
-    expect(earlierText(true)).toEqual({ notice: "这个文件已经有一张公开的地图了。", open: "直接打开", again: "仍然重新分析" });
-    expect(earlierText(false).notice).toContain("你之前分析过");
+    expect(earlierText(true)).toEqual({ notice: "该文件已有公开分析地图。", open: "直接查看", again: "仍要重新分析" });
+    expect(earlierText(false).notice).toContain("此前已分析过");
   });
 
   it("adds a key to a queued job without putting the key anywhere but the header", async () => {
@@ -54,12 +54,12 @@ describe("unsupportedText", () => {
     await attachKey("a/b", "sk-some-user-key-000");
     expect(calls[0]?.[0]).toBe("/api/jobs/a%2Fb/key");
     expect(calls[0]?.[1]).toEqual({ method: "POST", headers: { "X-Model-Key": "sk-some-user-key-000" } });
-    expect(attachErrorText(new ApiError(409, "x"))).toContain("已经开始");
+    expect(attachErrorText(new ApiError(409, "x"))).toContain("已开始");
     expect(attachErrorText(new TypeError("offline"))).toContain("检查网络");
   });
 
   it("says so when the type is unknown", () => {
-    expect(unsupportedText(undefined)).toBe("认不出这是什么文件。这里分析的是编译好的程序与安装包。");
+    expect(unsupportedText(undefined)).toBe("无法识别文件类型。仅支持编译后的程序与安装包。");
   });
 
   it("falls back to the raw kind for a type the page does not know yet", () => {

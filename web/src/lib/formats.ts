@@ -52,12 +52,12 @@ export interface Condition {
 }
 
 export const conditions: readonly Condition[] = [
-  { id: "network", name: "有网络发现", group: "findings" },
-  { id: "third_party", name: "有第三方库发现", group: "findings" },
-  { id: "permission", name: "有权限发现", group: "findings" },
-  { id: "notable", name: "有值得注意的发现", group: "findings" },
-  { id: "inferred", name: "含推断，待核实", group: "confidence" },
-  { id: "observed", name: "全部是看到的", group: "confidence" },
+  { id: "network", name: "含网络行为", group: "findings" },
+  { id: "third_party", name: "含第三方库", group: "findings" },
+  { id: "permission", name: "含权限声明", group: "findings" },
+  { id: "notable", name: "含值得注意项", group: "findings" },
+  { id: "inferred", name: "含推断项", group: "confidence" },
+  { id: "observed", name: "全部为实证", group: "confidence" },
 ];
 
 export const appPlatforms: readonly string[] = ["android", "ios"];

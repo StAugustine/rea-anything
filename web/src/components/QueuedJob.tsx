@@ -152,8 +152,8 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
                   </li>
                 ))}
               </ol>
-              {words.ahead > rows.filter((row) => !row.running).length ? <p className={styles.aheadMore}>只列出最前面的几个。</p> : null}
-              <p className={styles.aheadMore}>点越大，预计越久；空心的正在分析。时间是按同类文件估的，不是倒计时。</p>
+              {words.ahead > rows.filter((row) => !row.running).length ? <p className={styles.aheadMore}>仅显示最前方的任务。</p> : null}
+              <p className={styles.aheadMore}>圆点越大耗时越长，空心表示分析中；时间为同类预估，非精确倒计时。</p>
             </section>
           ) : null}
           <ul className={styles.legend} aria-hidden="true">
@@ -177,24 +177,24 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
         </main>
 
         <aside className={styles.aside}>
-          <span className={styles.eyebrow}>等的时候</span>
+          <span className={styles.eyebrow}>等待期间</span>
 
           <section className={styles.card}>
-            <h2 className={styles.cardTitle}>可以先关掉页面</h2>
-            <p className={styles.cardText}>轮到你之后会自动开始。这个链接和「我的地图」里都能找回它。</p>
+            <h2 className={styles.cardTitle}>可随时关闭页面</h2>
+            <p className={styles.cardText}>轮到后将自动开始，稍后可通过当前链接或「我的地图」查看。</p>
             <div className={styles.actions}>
               <button type="button" className={styles.outline} onClick={() => void copyLink()}>
                 复制链接
               </button>
               <span className={styles.note} role="status">
-                {copied === "done" ? "已复制" : copied === "failed" ? "没能复制，请手动复制地址栏里的链接" : ""}
+                {copied === "done" ? "已复制" : copied === "failed" ? "复制失败，请手动复制地址栏链接" : ""}
               </span>
             </div>
-            <NotifyToggle armed={armed} onChange={onArm} label="开始和跑完时提醒我" />
+            <NotifyToggle armed={armed} onChange={onArm} label="开始和完成时通知我" />
           </section>
 
           <section className={`${styles.card} ${styles.cardPlain}`}>
-            <h2 className={styles.cardTitle}>文件已收到</h2>
+            <h2 className={styles.cardTitle}>文件信息</h2>
             <dl className={styles.receipt}>
               <dt>类型</dt>
               <dd>{kindName(job.upload.kind)}</dd>
@@ -212,7 +212,7 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
           {job.mine ? (
             confirming ? (
               <div className={styles.confirm} role="group" aria-label="确认取消">
-                <p className={styles.cardText}>排队取消。没有别的分析在用这个文件的话，原始文件立刻删除，找不回来。</p>
+                <p className={styles.cardText}>取消后将立即移除任务；若无其它任务引用，原始文件也将一并永久删除。</p>
                 <div className={styles.actions}>
                   <button type="button" className={styles.danger} disabled={busy} ref={confirmButton} onClick={() => void cancel()}>
                     {busy ? "正在删除…" : "确认取消并删除"}
@@ -243,7 +243,7 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
         </span>
         <span className={styles.barRule} aria-hidden="true" />
         <span className={styles.barText}>
-          {words.ahead > 0 ? `前面 ${words.ahead} 个在排队` : "排队的里面你是第一个"}
+          {words.ahead > 0 ? `前方 ${words.ahead} 个排队中` : "队列首位"}
           {source ? <span className={styles.wideOnly}> · {source}</span> : null}
         </span>
         <span className={styles.barTime}>

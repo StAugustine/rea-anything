@@ -28,7 +28,7 @@ export function RetryWithKey({ jobId }: { jobId: string }) {
   return (
     <span className={styles.keyRetry}>
       <label htmlFor={fieldId} className={styles.note}>
-        用自己的 ZenMux 密钥再试一次，不占平台额度，不用重新上传。密钥只在这次分析里用，用完即删。
+        使用自己的 ZenMux 密钥重试，不消耗平台额度，无需重新上传。密钥仅用于本次分析，用完即焚。
       </label>
       <input id={fieldId} type="password" autoComplete="off" spellCheck={false} value={modelKey} onChange={(event) => setModelKey(event.target.value)} />
       <button type="button" className={styles.outline} disabled={busy || modelKey.trim() === ""} onClick={() => void retry()}>

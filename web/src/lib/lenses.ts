@@ -14,26 +14,26 @@ export interface LensView {
 
 function overall(findings: readonly Finding[], overview: Overview | undefined, name: string): LensView {
   const counts = countTrios(findings);
-  const parts = [`${findings.length} 个节点里，${counts.own} 个是它自己的代码与数据`, `${counts.out} 个连向网络或第三方`, `${counts.perm} 项权限与签名`];
+  const parts = [`共 ${findings.length} 个节点：${counts.own} 个自有代码与数据`, `${counts.out} 个网络与第三方`, `${counts.perm} 项权限与签名`];
   if (counts.notable > 0) parts.push(`其中 ${counts.notable} 处值得注意`);
   return {
     id: "all",
     label: "全貌",
     eyebrow: "一句话",
     title: overview?.app_name ?? name,
-    body: `${parts.join("，")}。${overview ? "切换上面的镜头，一次只看一件事。" : ""}`,
+    body: `${parts.join("，")}。${overview ? "切换上方视角，可聚焦单一维度。" : ""}`,
     shows: undefined,
   };
 }
 
-export function buildLenses(findings: readonly Finding[], overview: Overview | undefined, name = "这个应用"): LensView[] {
+export function buildLenses(findings: readonly Finding[], overview: Overview | undefined, name = "当前应用"): LensView[] {
   const lenses = [overall(findings, overview, name)];
   if (!overview) return lenses;
   lenses.push(
-    { id: "structure", label: "结构", eyebrow: "01 · 它怎么搭的", title: overview.structure.title, body: overview.structure.body, shows: "own" },
-    { id: "connections", label: "连接", eyebrow: "02 · 它连了谁", title: overview.connections.title, body: overview.connections.body, shows: "out" },
-    { id: "permissions", label: "权限", eyebrow: "03 · 它要了什么", title: overview.permissions.title, body: overview.permissions.body, shows: "perm" },
-    { id: "lessons", label: "值得学的", eyebrow: "04 · 值得学的", title: overview.lessons.title, body: overview.lessons.body, shows: "notable" },
+    { id: "structure", label: "结构", eyebrow: "01 · 架构组成", title: overview.structure.title, body: overview.structure.body, shows: "own" },
+    { id: "connections", label: "连接", eyebrow: "02 · 外联对象", title: overview.connections.title, body: overview.connections.body, shows: "out" },
+    { id: "permissions", label: "权限", eyebrow: "03 · 权限声明", title: overview.permissions.title, body: overview.permissions.body, shows: "perm" },
+    { id: "lessons", label: "亮点", eyebrow: "04 · 设计亮点", title: overview.lessons.title, body: overview.lessons.body, shows: "notable" },
   );
   return lenses;
 }

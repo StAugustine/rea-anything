@@ -30,7 +30,7 @@ export function RetryJob({ jobId }: { jobId: string }) {
         {busy ? "正在重新排队…" : "再试一次"}
       </button>
       <span className={styles.note} id={noteId}>
-        重试会重新排队，并计入今天的次数。
+        重试将重新排队，并计入今日额度。
       </span>
       {error ? (
         <span className={styles.note} role="alert">

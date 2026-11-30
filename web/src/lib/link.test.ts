@@ -53,10 +53,10 @@ describe("linkErrorText", () => {
     expect(linkErrorText(new ApiError(400, "the supplied model key is not valid"))).toContain("密钥");
     expect(linkErrorText(new ApiError(404, "fetching from links is not enabled"))).toContain("直接上传");
     expect(linkErrorText(new ApiError(502, "x"))).toContain("公开");
-    expect(linkErrorText(new ApiError(504, "x"))).toContain("太长");
+    expect(linkErrorText(new ApiError(504, "x"))).toContain("超时");
     expect(linkErrorText(new ApiError(503, "other downloads are in progress"))).toContain("下载");
     expect(linkErrorText(new ApiError(503, "the analysis queue is full"))).toContain("排队");
-    expect(linkErrorText(new ApiError(413, "x"))).toContain("太大");
+    expect(linkErrorText(new ApiError(413, "x"))).toContain("过大");
     expect(linkErrorText(new ApiError(415, "x", undefined, "msi", ["apk"]))).not.toBe("");
     expect(linkErrorText(new Error("offline"))).toContain("网络");
   });

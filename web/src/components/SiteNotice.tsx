@@ -24,7 +24,7 @@ export function SiteNotice() {
         <path d="M12 10v5M12 18v.5" />
       </svg>
       <p className={styles.text}>
-        仅供学习与安全研究参考。rea anything 不提供破解、绕过授权或付费校验、去除 DRM、生成注册机或补丁等功能，也不分发任何安装包。结果由模型自动生成，可能有误，请以证据为准。
+        仅供学习与安全研究。不提供破解、去 DRM 或分发安装包；AI 生成结果可能有误，请以代码证据为准。
       </p>
       <button type="button" className={styles.close} onClick={dismiss} aria-label="关闭须知">
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">

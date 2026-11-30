@@ -27,7 +27,7 @@ export async function SiteFooter() {
             </svg>
             <span className={styles.factText}>
               <span className={styles.factTitle}>只读，不运行</span>
-              <span className={styles.factBody}>只做静态分析，安装包从不被执行。</span>
+              <span className={styles.factBody}>仅做静态分析，从不执行上传文件。</span>
             </span>
           </li>
           <li className={styles.fact}>
@@ -37,7 +37,7 @@ export async function SiteFooter() {
             </svg>
             <span className={styles.factText}>
               <span className={styles.factTitle}>{retention}删除</span>
-              <span className={styles.factBody}>原始文件只有你和沙箱能访问，到期自动删除。</span>
+              <span className={styles.factBody}>原始文件仅本人与沙箱可见，到期自动销毁。</span>
             </span>
           </li>
           <li className={styles.fact}>
@@ -47,7 +47,7 @@ export async function SiteFooter() {
             </svg>
             <span className={styles.factText}>
               <span className={styles.factTitle}>默认私有</span>
-              <span className={styles.factBody}>公开需要你主动选择，随时可以撤回。</span>
+              <span className={styles.factBody}>默认仅自己可见，公开后可随时撤回。</span>
             </span>
           </li>
           <li className={styles.fact}>
@@ -57,7 +57,7 @@ export async function SiteFooter() {
             </svg>
             <span className={styles.factText}>
               <span className={styles.factTitle}>入库前脱敏</span>
-              <span className={styles.factBody}>密钥、令牌、邮箱和手机号按规则在服务端隐去。</span>
+              <span className={styles.factBody}>服务端自动隐去密钥、令牌、邮箱与手机号。</span>
             </span>
           </li>
         </ul>
@@ -68,7 +68,7 @@ export async function SiteFooter() {
               rea
               <span className={styles.brandDot} aria-hidden="true" />
             </Link>
-            <span className={styles.brandLine}>每个应用，都是一张地图。看它怎么搭的、连了谁，每条结论都带着出处。</span>
+            <span className={styles.brandLine}>每个应用，都是一张地图。看清架构、外联与权限，每条结论都有据可查。</span>
             <Link href="/#upload" className={styles.brandButton}>
               分析一个应用
             </Link>

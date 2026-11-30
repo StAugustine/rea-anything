@@ -41,21 +41,21 @@ export default async function Home() {
           <br />
           都是一张地图。
         </h1>
-        <p className={styles.lead}>拖进安装包，看它怎么搭的、连了谁、要了什么。</p>
+        <p className={styles.lead}>拖入安装包，看清架构、外联与权限。</p>
         <div className={styles.heroActions}>
           <a className={styles.primary} href="#upload">
             选择安装包
           </a>
           {sample ? (
             <Link className={styles.secondary} href={`/jobs/${sample.id}/report`}>
-              看一张公开的地图
+              查看公开示例
             </Link>
           ) : null}
         </div>
         <span className={styles.heroFacts}>
           {facts.join(" · ")} ·{" "}
           <Link className={styles.tapLink} href="/formats">
-            每种格式看什么
+            支持的格式
           </Link>
         </span>
       </section>
@@ -69,20 +69,20 @@ export default async function Home() {
       <section className={styles.band} aria-label="数字">
         <dl className={styles.stats}>
           <div className={styles.stat}>
-            <dt>0 行</dt>
-            <dd>被执行。只读，不运行、不调试</dd>
+            <dt>0 执行</dt>
+            <dd>仅做静态分析，不运行、不调试</dd>
           </div>
           <div className={styles.stat}>
             <dt>{typicalTime}</dt>
-            <dd>一张 20 个节点左右的地图；小安装包两三分钟，大的原生程序十分钟上下</dd>
+            <dd>约 20 个节点；小包两三分钟，大型原生程序约十分钟</dd>
           </div>
           <div className={styles.stat}>
             <dt>{support.uploadTtlSeconds > 0 ? keeps : "到期"}</dt>
-            <dd>原始文件自动删除，只有你和沙箱能访问</dd>
+            <dd>原始文件自动销毁，仅本人与沙箱可见</dd>
           </div>
           <div className={styles.stat}>
             <dt>入库前</dt>
-            <dd>按规则隐去密钥、令牌、邮箱和手机号</dd>
+            <dd>自动隐去密钥、令牌、邮箱与手机号</dd>
           </div>
         </dl>
       </section>
@@ -100,22 +100,22 @@ export default async function Home() {
               <span>return Collections.singletonList(1);</span>
               <span className={styles.featureResult}>→ 只用加速度计</span>
             </div>
-            <h3 className={styles.featureTitle}>指到类和方法</h3>
-            <p className={styles.featureText}>每个节点都写着在哪个类、哪个文件、哪项检查里看到的，自己去核对。</p>
+            <h3 className={styles.featureTitle}>定位到类与方法</h3>
+            <p className={styles.featureText}>每个节点都标明了具体的类、文件或检查项，方便直接核对。</p>
           </div>
           <div className={styles.feature}>
             <div className={`${styles.featureArt} ${styles.featureChips}`} aria-hidden="true">
               <span className={styles.featureChip}>
                 <span className={styles.featureDot} />
-                单 Activity 结构<span className={styles.featureDim}>看到的</span>
+                单 Activity 结构<span className={styles.featureDim}>实证</span>
               </span>
               <span className={`${styles.featureChip} ${styles.featureChipInferred}`}>
                 <span className={`${styles.featureDot} ${styles.featureDotInferred}`} />
-                WAKE_LOCK 疑未用<span className={styles.featureDim}>推断的</span>
+                WAKE_LOCK 疑未用<span className={styles.featureDim}>推断</span>
               </span>
             </div>
-            <h3 className={styles.featureTitle}>分清看到与推断</h3>
-            <p className={styles.featureText}>实线是代码里直接出现的，虚线是由几处线索推出来的，可能有误。</p>
+            <h3 className={styles.featureTitle}>区分实证与推断</h3>
+            <p className={styles.featureText}>实线来自代码直出，虚线由线索综合推断，可能存在误差。</p>
           </div>
           <div className={styles.feature}>
             <div className={`${styles.featureArt} ${styles.featureCode}`} aria-hidden="true">
@@ -128,7 +128,7 @@ export default async function Home() {
               <span className={styles.featureDim}>sha256 fbe2fa19… 保留</span>
             </div>
             <h3 className={styles.featureTitle}>入库前脱敏</h3>
-            <p className={styles.featureText}>密钥、令牌、证书、邮箱和手机号按规则在服务端隐去，不靠前端遮挡；程序连向的地址照原样保留。规则认不出的不在其中。</p>
+            <p className={styles.featureText}>服务端入库前自动隐去密钥、证书与隐私信息，网络地址原样保留（未命中规则的除外）。</p>
           </div>
           <div className={styles.feature}>
             <div className={`${styles.featureArt} ${styles.featureChips}`} aria-hidden="true">
@@ -138,16 +138,16 @@ export default async function Home() {
               </span>
             </div>
             <h3 className={styles.featureTitle}>默认私有</h3>
-            <p className={styles.featureText}>自己决定要不要公开。公开的只是地图和报告，原始文件永远不公开。</p>
+            <p className={styles.featureText}>是否公开由你决定；即便公开也仅展示报告与图谱，原始文件永不对外分发。</p>
           </div>
         </div>
       </section>
 
       <section id="upload" className={styles.block}>
         <h2 className={styles.heading}>
-          拖进来。
+          拖入应用，
           <br />
-          看它长出来。
+          生成图谱。
         </h2>
         <div className={styles.uploadCard}>
           <Uploader />
@@ -163,8 +163,8 @@ export default async function Home() {
         </div>
         <MapGrid items={gallery}>
           <div className={styles.slot}>
-            <span className={styles.slotTitle}>你的地图可以在这里</span>
-            <span className={styles.slotText}>分析完成后，在报告页把「仅自己」切到「公开」。</span>
+            <span className={styles.slotTitle}>公开你的应用地图</span>
+            <span className={styles.slotText}>分析完成后，在报告页切换为「公开」即可展示在这里。</span>
           </div>
         </MapGrid>
       </section>

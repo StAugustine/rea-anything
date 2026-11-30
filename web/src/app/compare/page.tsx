@@ -8,7 +8,7 @@ import { categoryName, formatDate } from "@/lib/format";
 import { loadJob } from "@/lib/server-api";
 import { isTerminal, type Finding, type Job } from "@/lib/types";
 
-export const metadata: Metadata = { title: "两次分析的对比", robots: { index: false } };
+export const metadata: Metadata = { title: "分析对比", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const idPattern = /^[0-9a-f]{32}$/;
@@ -37,10 +37,10 @@ function Change({ change }: { change: CategoryChange }) {
   return (
     <section>
       <h2>{categoryName(change.category)}</h2>
-      {change.added.length + change.removed.length === 0 ? <p>没有变化，{change.kept.length} 条发现两次都有。</p> : null}
-      <Items title="后一次新出现" items={change.added} />
-      <Items title="后一次不再出现" items={change.removed} />
-      {change.added.length + change.removed.length > 0 && change.kept.length > 0 ? <p>另有 {change.kept.length} 条两次都有。</p> : null}
+      {change.added.length + change.removed.length === 0 ? <p>无变化，共 {change.kept.length} 条一致。</p> : null}
+      <Items title="新增" items={change.added} />
+      <Items title="移除" items={change.removed} />
+      {change.added.length + change.removed.length > 0 && change.kept.length > 0 ? <p>另有 {change.kept.length} 条无变化。</p> : null}
     </section>
   );
 }
@@ -59,20 +59,20 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
         <SiteNav />
       </Header>
       <main className={styles.prose}>
-        <h1>两次分析的对比</h1>
+        <h1>分析对比</h1>
         <p>
-          前一次：<Link href={`/jobs/${result.older.id}/report`}>{nameOf(result.older)}</Link>（{formatDate(result.older.created_at)}，{result.older.findings.length} 条发现）
+          较早：<Link href={`/jobs/${result.older.id}/report`}>{nameOf(result.older)}</Link>（{formatDate(result.older.created_at)}，{result.older.findings.length} 条发现）
           <br />
-          后一次：<Link href={`/jobs/${result.newer.id}/report`}>{nameOf(result.newer)}</Link>（{formatDate(result.newer.created_at)}，{result.newer.findings.length} 条发现）
+          较新：<Link href={`/jobs/${result.newer.id}/report`}>{nameOf(result.newer)}</Link>（{formatDate(result.newer.created_at)}，{result.newer.findings.length} 条发现）
         </p>
         <p>
-          后一次新出现 {result.added} 条，不再出现 {result.removed} 条，两次都有 {result.kept} 条。
-          {sameFile(result) ? "这两次分析的是同一个文件，差别来自分析本身而不是应用的变化。" : ""}
+          新增 {result.added} 条，移除 {result.removed} 条，未变化 {result.kept} 条。
+          {sameFile(result) ? "两次分析为同一文件，差异来自模型分析本身，而非应用变更。" : ""}
         </p>
         <p>
-          对比按类别和发现的标题来配对。标题是每次分析时现写的，同一件事两次的写法可能不同，那样会被算成一条消失、一条新增；请把这页当成线索，回到两份报告里核对。
+          对比基于类别与标题匹配。由于标题由模型实时生成，同一项的表述差异可能导致误判为增删，请以原报告为准。
         </p>
-        {result.changes.length === 0 ? <p>两次分析都没有发现。</p> : null}
+        {result.changes.length === 0 ? <p>两次分析均无发现。</p> : null}
         {result.changes.map((change) => (
           <Change key={change.category} change={change} />
         ))}

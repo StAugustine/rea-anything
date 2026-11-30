@@ -29,9 +29,9 @@ export function AttachKey({ jobId, waitSeconds, ownKeyWaitSeconds }: { jobId: st
   if (done) {
     return (
       <section className={styles.card}>
-        <h2 className={styles.cardTitle}>已换成你的密钥</h2>
+        <h2 className={styles.cardTitle}>已切换至你的密钥</h2>
         <p className={styles.cardText} role="status">
-          这次分析不再占平台的免费额度，额度用完也会照常开始。排队位置与等待时间会按新的通道更新。密钥只在这次分析里用，用完即删。
+          本次分析不再消耗平台免费额度，排队顺序与预估时间将按新通道更新。密钥仅用于本次分析，用完即焚。
         </p>
       </section>
     );
@@ -39,8 +39,8 @@ export function AttachKey({ jobId, waitSeconds, ownKeyWaitSeconds }: { jobId: st
 
   return (
     <section className={styles.card}>
-      <h2 className={styles.cardTitle}>用我的密钥</h2>
-      <p className={styles.cardText}>换成你自己的 ZenMux 密钥后，这次分析不占平台的免费额度，额度用完也会照常开始。{ownKeyOffer(waitSeconds, ownKeyWaitSeconds)}</p>
+      <h2 className={styles.cardTitle}>使用我的密钥</h2>
+      <p className={styles.cardText}>切换为你的 ZenMux 密钥后，不消耗平台免费额度，额度耗尽亦可正常启动。{ownKeyOffer(waitSeconds, ownKeyWaitSeconds)}</p>
       <div className={styles.keyField}>
         <label htmlFor={fieldId}>ZenMux 密钥</label>
         <input id={fieldId} type="password" autoComplete="off" spellCheck={false} value={modelKey} onChange={(event) => setModelKey(event.target.value)} />

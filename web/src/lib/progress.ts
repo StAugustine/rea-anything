@@ -50,22 +50,22 @@ export function readingText(status: JobStatus, activity: ActivityEvent | undefin
   if (status !== "running") return "已结束，沙箱已销毁";
   if (activity && !quietTools.has(activity.tool)) {
     const what = checkName(activity.tool);
-    const verb = activity.in_flight ? "正在" : "刚做完";
+    const verb = activity.in_flight ? "正在执行" : "已完成";
     return activity.symbol ? `${verb}：${what} · ${activity.symbol}` : `${verb}：${what}`;
   }
-  if (latest) return `刚读到：${latest.label}`;
-  return "正在准备沙箱";
+  if (latest) return `最新发现：${latest.label}`;
+  return "正在初始化沙箱";
 }
 
 const statusNames: Record<JobStatus, string> = {
   queued: "排队中",
   running: "分析中",
   completed: "完成",
-  failed: "没有完成",
-  budget_exceeded: "提前收尾",
-  step_limit: "提前收尾",
-  token_limit: "提前收尾",
-  timeout: "提前收尾",
+  failed: "未完成",
+  budget_exceeded: "提前结束",
+  step_limit: "提前结束",
+  token_limit: "提前结束",
+  timeout: "提前结束",
 };
 
 export type Tone = "wait" | "run" | "done" | "early" | "none";
@@ -101,7 +101,7 @@ export function headlineOf(finding: Finding): string {
 }
 
 export function confidenceName(confidence: string): string {
-  if (confidence === "observed") return "看到的";
-  if (confidence === "inferred") return "推断的";
-  return "猜测的";
+  if (confidence === "observed") return "实证";
+  if (confidence === "inferred") return "推断";
+  return "猜测";
 }

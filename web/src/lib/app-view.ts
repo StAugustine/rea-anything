@@ -15,7 +15,7 @@ export function orderReleases(releases: readonly Listing[]): Listing[] {
 }
 
 export function versionName(release: Listing): string {
-  return release.version ? `v${release.version}` : "没有写版本";
+  return release.version ? `v${release.version}` : "未标版本";
 }
 
 export function releaseLabel(release: Listing, ordered: readonly Listing[]): string {

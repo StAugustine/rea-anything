@@ -85,7 +85,7 @@ export function NotifyToggle({ armed, onChange, label }: { armed: boolean; onCha
     const permission = readSupport();
     setSupport(permission);
     if (permission !== "granted") return;
-    const works = show("提醒已开启", "分析有进展时会在这里告诉你。");
+    const works = show("通知已开启", "分析有进展时将通过浏览器通知提醒你。");
     setBroken(!works);
     onChange(works);
   }
@@ -93,10 +93,10 @@ export function NotifyToggle({ armed, onChange, label }: { armed: boolean; onCha
   if (support === "unknown" || support === "missing") return null;
   const on = armed && support === "granted";
   const note = broken
-    ? "这个浏览器发不了网页通知，提醒没有开启。"
+    ? "当前浏览器无法发送网页通知，开启失败。"
     : support === "denied"
-      ? "浏览器没有允许这个网站发通知，可以在浏览器的站点设置里打开。"
-      : "用的是浏览器通知，只在这个标签页还开着、并且你切到别处时提醒。";
+      ? "浏览器已屏蔽通知权限，请在站点设置中手动开启。"
+      : "使用浏览器通知，仅在当前标签页保持打开且切至后台时触发。";
   return (
     <div className={styles.notify}>
       <button type="button" className={styles.toggle} aria-pressed={on} onClick={() => void toggle()}>

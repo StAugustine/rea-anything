@@ -23,7 +23,7 @@ function CopyLink() {
         复制链接
       </button>
       <span className={styles.note} role="status">
-        {copied === "done" ? "已复制" : copied === "failed" ? "没能复制，请手动复制地址栏里的链接" : ""}
+        {copied === "done" ? "已复制" : copied === "failed" ? "复制失败，请手动复制地址栏链接" : ""}
       </span>
     </>
   );
@@ -34,7 +34,7 @@ function Action({ action, card, jobId, mine }: { action: CardAction; card: Card;
     case "report":
       return (
         <Link href={`/jobs/${jobId}/report`} className={styles.primary}>
-          {card.tone !== "done" ? "看已有结果" : mine ? "整理成报告" : "看报告"}
+          {card.tone !== "done" ? "查看已有结果" : mine ? "生成报告" : "查看报告"}
         </Link>
       );
     case "retry":
@@ -44,13 +44,13 @@ function Action({ action, card, jobId, mine }: { action: CardAction; card: Card;
     case "upload":
       return (
         <Link href="/#upload" className={styles.outlineLink}>
-          回首页重新上传
+          返回首页重新上传
         </Link>
       );
     case "formats":
       return (
         <Link href="/formats" className={styles.outlineLink}>
-          看支持的格式
+          查看支持格式
         </Link>
       );
     case "takedown":

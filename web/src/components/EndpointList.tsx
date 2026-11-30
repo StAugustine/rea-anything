@@ -16,7 +16,7 @@ export function EndpointList({ endpoints, findings, onPick }: { endpoints: Endpo
       await navigator.clipboard.writeText(`${endpointLines(endpoints)}\n`);
       setCopied("已复制，每行一个地址。");
     } catch {
-      setCopied("复制没有成功，请手动选中下面的地址。");
+      setCopied("复制失败，请手动选中下方地址。");
     }
   }
 
@@ -24,13 +24,13 @@ export function EndpointList({ endpoints, findings, onPick }: { endpoints: Endpo
     <section className={styles.section} id="endpoints" aria-labelledby="endpoints-title">
       <div className={styles.card}>
         <div className={styles.head}>
-          <h2 className={styles.eyebrow}>它连向哪里</h2>
+          <h2 className={styles.eyebrow}>外联地址</h2>
           <span className={styles.title} id="endpoints-title">
-            {tally.total === 0 ? "发现里没有写到网络地址" : `${tally.total} 个地址，${tally.called} 个看到了发出请求的代码`}
-            {tally.internal > 0 ? `，${tally.internal} 个是内网或本机地址` : ""}
+            {tally.total === 0 ? "未在发现中检出网络地址" : `共 ${tally.total} 个地址，其中 ${tally.called} 个检出明确请求代码`}
+            {tally.internal > 0 ? `，${tally.internal} 个为内网或本机地址` : ""}
           </span>
           <span className={styles.note}>
-            地址取自上面各条发现的原文，内网地址也照原样列出。「看到请求」是读到了发请求的代码，「只在字符串里」是程序里有这个地址、没有确认会连。静态分析看不到域名实际解析到哪个 IP，也看不到运行时才拼出或下发的地址。
+            提取自发现原文（内网地址原样保留）。「已发起请求」指检出明确调用代码；「仅字符串」指静态出现、未确认连接。静态分析无法获取 DNS 解析或运行时动态拼接的地址。
           </span>
         </div>
         {tally.total > 0 ? (
@@ -41,7 +41,7 @@ export function EndpointList({ endpoints, findings, onPick }: { endpoints: Endpo
                   <span className={styles.address}>
                     <code className={styles.host}>{endpointAddress(item)}</code>
                     {item.private ? <span className={styles.internal}>内网</span> : null}
-                    <span className={item.confidence === "observed" ? styles.seen : styles.string}>{item.confidence === "observed" ? "看到请求" : "只在字符串里"}</span>
+                    <span className={item.confidence === "observed" ? styles.seen : styles.string}>{item.confidence === "observed" ? "已发起请求" : "仅字符串"}</span>
                   </span>
                   {endpointVia(item) !== "" ? <span className={styles.via}>{endpointVia(item)}</span> : null}
                   <span className={styles.cited}>

@@ -91,49 +91,49 @@ describe("state cards", () => {
     const base = { status: "running" as const, findings: 3 };
     expect(stateCard({ status: "running", findings: 0 }).key).toBe("starting");
     expect(stateCard({ status: "running", findings: 0, activity: { tool: "open_binary", in_flight: true, calls: 0 } }).key).toBe("indexing");
-    expect(stateCard({ ...base, activity: { tool: "procedure_pseudo_code", symbol: "0x14001dbc0", in_flight: true, calls: 6 }, quietSeconds: 10 })).toMatchObject({ key: "reading", title: "正在读：反编译 · 0x14001dbc0。" });
+    expect(stateCard({ ...base, activity: { tool: "procedure_pseudo_code", symbol: "0x14001dbc0", in_flight: true, calls: 6 }, quietSeconds: 10 })).toMatchObject({ key: "reading", title: "正在执行：反编译 · 0x14001dbc0。" });
     expect(stateCard({ ...base, activity: { tool: "procedure_pseudo_code", in_flight: true, calls: 6 }, quietSeconds: 50 }).key).toBe("indexing");
     expect(stateCard({ ...base, activity: { tool: "search_strings", in_flight: false, calls: 6 }, quietSeconds: 120 }).key).toBe("reading");
     expect(stateCard({ ...base, activity: { tool: "write_overview", in_flight: true, calls: 9 } }).key).toBe("wrapping");
-    expect(stateCard({ ...base, activity: { tool: "emit_finding", in_flight: false, calls: 2 } }).title).toBe("正在读这个应用。");
+    expect(stateCard({ ...base, activity: { tool: "emit_finding", in_flight: false, calls: 2 } }).title).toBe("正在分析该应用。");
   });
 
   it("words the queue by position and the completed card by counts", () => {
-    expect(stateCard({ status: "queued", findings: 0, queuePosition: 3, waitSeconds: 240 }).title).toBe("你排在第 3 位，预计约 4 分钟后开始。");
-    expect(stateCard({ status: "queued", findings: 0, queuePosition: 1 }).title).toBe("下一个就是你。");
-    expect(stateCard({ status: "completed", findings: 19, origins: 7 }).title).toBe("地图画完了：19 个发现，7 处出处。");
-    expect(stateCard({ status: "completed", findings: 15, limitations: [{ kind: "packed", detail: "" }, { kind: "packed", detail: "" }, { kind: "incomplete", detail: "" }] }).title).toBe("地图画完了，但这个应用加了壳、只看了一部分，结果有限。");
+    expect(stateCard({ status: "queued", findings: 0, queuePosition: 3, waitSeconds: 240 }).title).toBe("当前排第 3 位，预计约 4 分钟后开始。");
+    expect(stateCard({ status: "queued", findings: 0, queuePosition: 1 }).title).toBe("即将开始。");
+    expect(stateCard({ status: "completed", findings: 19, origins: 7 }).title).toBe("分析完成：19 条发现，7 处出处。");
+    expect(stateCard({ status: "completed", findings: 15, limitations: [{ kind: "packed", detail: "" }, { kind: "packed", detail: "" }, { kind: "incomplete", detail: "" }] }).title).toBe("分析完成，但该应用已加壳、仅覆盖部分代码，结果有限。");
     expect(stateCard({ status: "failed", findings: 0, error: "the main program in the archive is an elf file, which cannot be analyzed yet" }).key).toBe("unsupported");
     expect(stateCard({ status: "failed", findings: 4, error: "brand new failure" })).toMatchObject({ key: "failed_partial", tone: "early" });
   });
 
   it("does not claim more than it knows", () => {
     const stopped = stateCard({ status: "failed", findings: 0, error: "the analysis sandbox failed" });
-    expect(stopped.title).toBe("分析中途停了，没有产生发现。");
+    expect(stopped.title).toBe("分析中途中断，未产生发现。");
     expect(stopped.body).toContain("可能");
     expect(stopped.body).toContain("密钥");
     expect(stopped.body).not.toContain("不是你的文件");
-    expect(stopped.label).toBe("没有结果");
+    expect(stopped.label).toBe("无结果");
     const capped = stateCard({ status: "budget_exceeded", findings: 14, error: "run budget exceeded" });
-    expect(capped.title).toBe("到了单次的花费上限，已经找到的 14 个发现都保留了。");
+    expect(capped.title).toBe("已达单次费用上限，已保留 14 条已有发现。");
     for (const status of ["step_limit", "token_limit", "timeout"] as const) {
       const empty = stateCard({ status, findings: 0, error: "x" });
       expect(empty.body, status).not.toContain("报告");
-      expect(empty.label, status).toBe("没有结果");
+      expect(empty.label, status).toBe("无结果");
       expect(empty.actions, status).toEqual(["retry"]);
     }
   });
 
   it("says who can see a finished map according to who is looking", () => {
-    expect(stateCard({ status: "completed", findings: 3, mine: true, visibility: "private" }).body).toContain("只有你能看到");
-    expect(stateCard({ status: "completed", findings: 3, mine: true, visibility: "public" }).body).toContain("已经公开");
-    expect(stateCard({ status: "completed", findings: 3, mine: false, visibility: "public" }).body).toBe("这是一张公开的地图，由上传者选择公开。");
+    expect(stateCard({ status: "completed", findings: 3, mine: true, visibility: "private" }).body).toContain("仅自己可见");
+    expect(stateCard({ status: "completed", findings: 3, mine: true, visibility: "public" }).body).toContain("已设为公开");
+    expect(stateCard({ status: "completed", findings: 3, mine: false, visibility: "public" }).body).toBe("此为公开地图，由上传者主动公开。");
   });
 
   it("stays general in a list, where position, activity and reasons are not known", () => {
-    expect(stateCard({ status: "queued", findings: 0, live: false }).title).toBe("在排队，轮到会自动开始。");
-    expect(stateCard({ status: "running", findings: 0, live: false }).title).toBe("正在分析，打开可以看进度。");
-    expect(stateCard({ status: "completed", findings: 9, limited: true })).toMatchObject({ key: "limited", tone: "early", title: "地图画完了，但结果有限。" });
+    expect(stateCard({ status: "queued", findings: 0, live: false }).title).toBe("排队中，轮到后将自动开始。");
+    expect(stateCard({ status: "running", findings: 0, live: false }).title).toBe("正在分析，打开可查看实时进度。");
+    expect(stateCard({ status: "completed", findings: 9, limited: true })).toMatchObject({ key: "limited", tone: "early", title: "分析完成，但结果有限。" });
   });
 
   it("puts the takedown above everything else", () => {

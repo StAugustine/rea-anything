@@ -46,18 +46,18 @@ export function MineList() {
   return (
     <main className={styles.list}>
       <h1 className={styles.listTitle}>我的地图</h1>
-      {failed ? <p className={styles.formNote}>列表没有加载出来，刷新再试。</p> : null}
+      {failed ? <p className={styles.formNote}>列表加载失败，请刷新重试。</p> : null}
       {items && items.length === 0 ? (
         <p className={styles.formNote}>
-          这台设备上还没有分析过应用。<Link href="/">去首页拖一个应用进来</Link>。
+          当前设备上还没有分析记录。<Link href="/">前往首页上传应用</Link>。
         </p>
       ) : null}
       {items && items.filter((item) => isTerminal(item.status)).length >= 2 ? (
         <p className={styles.formNote}>
           {picked.length === 2 && picked[0] && picked[1] ? (
-            <Link href={compareLink(picked[0], picked[1])}>对比选中的这两次 →</Link>
+            <Link href={compareLink(picked[0], picked[1])}>对比选中的两次分析 →</Link>
           ) : (
-            "勾选两次分析，可以对比它们的发现有什么增减。"
+            "勾选两次已完成的分析，可对比其发现差异。"
           )}
         </p>
       ) : null}
@@ -68,7 +68,7 @@ export function MineList() {
               <OrbitMap items={item.categories.map((category) => ({ category }))} initial={initialOf(item.app_name ?? "?")} label="" whole />
             </span>
             <span className={styles.rowText}>
-              <span className={styles.rowName}>{item.app_name ?? "还没有名字"}</span>
+              <span className={styles.rowName}>{item.app_name ?? "未命名应用"}</span>
               <span className={styles.rowLine}>{item.status === "completed" && !item.taken_down && item.headline ? item.headline : card.title}</span>
             </span>
             <span className={styles.rowMeta}>
@@ -85,7 +85,7 @@ export function MineList() {
           {item.status === "running" ? null : (
             <DeleteJob
               jobId={item.id}
-              name={item.app_name ?? "还没有名字"}
+              name={item.app_name ?? "未命名应用"}
               onDeleted={() => {
                 setItems((current) => current?.filter((other) => other.id !== item.id));
                 setPicked((current) => current.filter((other) => other !== item.id));
