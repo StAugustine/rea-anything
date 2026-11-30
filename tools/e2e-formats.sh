@@ -70,7 +70,7 @@ for _ in 1 2 3 4 5; do
   fi
   sleep 2
 done
-[ "$found" = "1" ] || { cat "$work/inspect.err" >&2; fail "image $runner_image not found; build it with: docker build -f runner/Dockerfile -t $runner_image ."; }
+[ "$found" = "1" ] || { cat "$work/inspect.err" >&2; fail "image $runner_image not found; build it with: docker build --build-arg REA_RUNNER_DIGEST=\"\$(tools/runner-digest.sh)\" -f runner/Dockerfile -t $runner_image ."; }
 
 step "compose up"
 mkdir -p "$REA_DATA_DIR"

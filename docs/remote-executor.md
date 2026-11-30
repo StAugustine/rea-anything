@@ -60,7 +60,7 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 ### 版本一致
 
 - `profile_digest`：`profile` 包对所有类型算出的命令、任务、工具白名单、上限的摘要（`profile.Digest()`），两边的 server 二进制各算一次。
-- `runner_digest`：runner 镜像的标签 `rea.runner-digest`，构建时由构建参数写入，值是 `runner/`、`mcp-gate/`、`mcp-findings/`、`unpack/` 四个目录的 git 树哈希的摘要（只改文档不会变）。executor 读自己本机镜像的标签；主机的期望值由部署时传给 worker 的 `-runner-digest` 给出——为空时拒绝所有 executor（失败即关闭）。主机的 socket-proxy 不必开放 `/images`。
+- `runner_digest`：runner 镜像的标签 `rea.runner-digest`，构建时由构建参数写入，值是 `runner/`、`mcp-gate/`、`mcp-findings/`、`unpack/` 四个目录（正是 `.dockerignore` 放进构建上下文的四个）的 git 树哈希的摘要，由 `tools/runner-digest.sh` 算出（只改文档不会变）。executor 读自己本机镜像的标签；主机的期望值由部署时传给 worker 的 `-runner-digest` 给出——为空时拒绝所有 executor（失败即关闭）。主机的 socket-proxy 不必开放 `/images`。
 
 ## 故障
 

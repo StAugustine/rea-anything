@@ -76,3 +76,5 @@ ENV JAVA_HOME=/opt/java/openjdk \
 USER 10001:10001
 WORKDIR /work
 ENTRYPOINT ["rea"]
+ARG REA_RUNNER_DIGEST=""
+LABEL rea.runner-digest="${REA_RUNNER_DIGEST}"

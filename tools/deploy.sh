@@ -6,6 +6,7 @@ cd "$root"
 
 commit="$(git rev-parse --verify "${1:-HEAD}^{commit}")"
 release="$(git rev-parse --short=12 "$commit")"
+digest="$(tools/runner-digest.sh "$commit")"
 host="${REA_DEPLOY_HOST:-contabo}"
 dir="/srv/rea/releases/$release"
 
@@ -19,15 +20,15 @@ step "ship $release to $host"
 git archive --format=tar "$commit" | ssh "$host" "sudo mkdir -p '$dir' && sudo tar -x -C '$dir'"
 
 step "build and start"
-ssh "$host" "sudo REA_RELEASE='$release' DIR='$dir' sh -s" <<'REMOTE'
+ssh "$host" "sudo REA_RELEASE='$release' REA_RUNNER_DIGEST='$digest' DIR='$dir' sh -s" <<'REMOTE'
 set -eu
 secrets=/etc/rea/secrets.env
 [ -f "$secrets" ] || { printf 'missing %s\n' "$secrets" >&2; exit 1; }
 install -d -o 65532 -g 65532 -m 0700 /srv/rea/data
 cd "$DIR"
 runner="rea-runner:$REA_RELEASE"
-printf 'REA_RELEASE=%s\nREA_RUNNER_IMAGE=%s\n' "$REA_RELEASE" "$runner" >deploy/release.env
-docker image inspect "$runner" >/dev/null 2>&1 || docker build -q -f runner/Dockerfile -t "$runner" . >/dev/null
+printf 'REA_RELEASE=%s\nREA_RUNNER_IMAGE=%s\nREA_RUNNER_DIGEST=%s\n' "$REA_RELEASE" "$runner" "$REA_RUNNER_DIGEST" >deploy/release.env
+docker image inspect "$runner" >/dev/null 2>&1 || docker build -q --build-arg REA_RUNNER_DIGEST="$REA_RUNNER_DIGEST" -f runner/Dockerfile -t "$runner" . >/dev/null
 install -m 0755 deploy/rea-compose /usr/local/bin/rea-compose
 install -m 0755 deploy/backup.sh /usr/local/bin/rea-backup
 install -m 0755 deploy/watch.sh /usr/local/bin/rea-watch

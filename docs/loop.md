@@ -7,7 +7,7 @@
 git config core.hooksPath .githooks
 npm ci --prefix tools/nocomments
 tools/check.sh
-docker image inspect rea-runner >/dev/null || docker build -f runner/Dockerfile -t rea-runner .
+docker image inspect rea-runner >/dev/null || docker build --build-arg REA_RUNNER_DIGEST="$(tools/runner-digest.sh)" -f runner/Dockerfile -t rea-runner .
 ```
 - 需要环境变量 `ZENMUX_API_KEY`。没有就把它写进「待确认」，先做不调模型的任务。
 - 构建镜像前看磁盘：`df -h /System/Volumes/Data` 的可用空间低于 15GB 时不要构建，停止并通知用户（2026-11-28 曾因磁盘写满损坏过 Docker 的虚拟磁盘）。不要自行清理 Docker 缓存，那里有别的项目的数据。

@@ -85,6 +85,9 @@
    - Mac：colima 加 runsc（Apple Silicon 的 Lima 里能否跑 runsc 尚未验证，跑不通就要另议）、专用的非管理员账户、pf 规则按这个账户禁止访问 RFC 1918 网段
    - 给 Mac 单开一把 ZenMux 密钥，必须在 ZenMux 侧设额度，只放在 Mac 上
    - 推荐：先 `-lanes 1` 跑几天，看失联日志再加
+20. **本机磁盘快满了**（2026-11-30，M37，阻塞 M37 的本机验收，不阻塞写代码）。`/System/Volumes/Data` 只剩 1.5GB（已用 100%），本机也没有 `rea-runner` 镜像。按 `docs/loop.md`，低于 15GB 不构建镜像、也不自行清理 Docker 缓存（里面有别的项目的数据）。M37 先把不需要镜像的代码与测试做完，到本机验收那一步若仍不够就停下。
+   - 需要你：腾出至少 15GB（runner 镜像约 2.6GB，构建中间层更多）。看占用可以用 `docker system df` 与 `du -sh ~/Library/Containers/com.docker.docker` 或 colima / OrbStack 的数据目录
+
 ## 记录
 - 2026-11-27 初始化仓库、零注释检查、本地 lint 与单元测试门禁、构建计划与循环协议
 - 2026-11-27 M0：`runner/Dockerfile` 构建通过（linux/arm64，2.57GB）。rea-agents 6.10.1（lockfile 锁定，跳过可选依赖 frida）、Ghidra 12.2 + JDK 25、jadx-headless-mcp 0.7.1；`rea doctor` 对 ghidra、jadx 均 healthy
@@ -1601,3 +1604,4 @@
 - 2026-11-30 M37：`store.LaneRemote` 只领平台密钥的任务（与另两条通道并发领取不重复）；worker 加 `Remote` 与 `RemoteLanes`，远程通道用远程沙箱跑分析；本地平台通道可以为 0，但本地与远程都为 0 时拒绝启动。命令行暂不接（远程沙箱还没有实现）
 - 2026-11-30 M37：账本行可带 `executor`（`omitempty`，本地运行的行不变，旧行照常读）；`Meter.RunsOn` 在运行中途设置，远程沙箱领到 executor 后调用
 - 2026-11-30 M37：`profile.Intent`（类型、是否出自压缩包、来源、是否加密）与 `Intent.Profile()`；worker 的 `plan` 改为先得出意图再还原配置，这样主机与 executor 用的是同一个函数。`profile.Digest()` 对每一种可能的意图还原出的配置与命令做摘要；测试核对还原结果与原来的组装方式逐一相同、加密意图保留「不要反编译」、白名单变宽摘要就变
+- 2026-11-30 M37：`tools/runner-digest.sh` 与 runner 镜像标签 `rea.runner-digest`；部署脚本与开发构建命令传入。工作区干净时与按 HEAD 算出的值相同，改动 `unpack/` 下的文件值就变。没有构建验证（磁盘不足，待确认 20）

@@ -413,8 +413,8 @@
 - [x] store 与 worker：`LaneRemote`，领取只含 `key_source = 'platform'`；worker 加 `Remote Sandbox` 与 `-remote-lanes`（远程沙箱还没有实现时不接到命令行）；`-concurrency 0` 在有远程通道时真的是 0，两者都为 0 时拒绝启动；带 `-race` 的测试：远程通道永远领不到自带密钥的任务，与本地两条通道同时领不重复
 - [x] 账本：`cost.Entry` 与 `Meter` 加 `executor`（`omitempty`），旧行照常读
 - [x] profile：`profile.Digest()`（所有类型的命令、任务、白名单、上限的摘要）与「从意图还原分析配置」的函数（`kind`、`inside_archive`、`origin`、`encrypted` → `Profile`）；测试核对它与 worker 现在的组装方式（`archive.go` 里的 `InsideArchive` / `FromIOSApp` / `FromMacApp` / `WithEncryptedCode`）对每种组合得出同样的配置
-- [ ] runner 镜像标签 `rea.runner-digest`：构建参数写入（`LABEL` 放最后一层，避免整镜像重建），由 `runner/`、`mcp-gate/`、`mcp-findings/`、`unpack/` 的 git 树哈希算出；`tools/deploy.sh` 与开发构建命令传入；worker 加 `-runner-digest`。重建镜像前按 `docs/loop.md` 看磁盘
-- [ ] 网关：`server/internal/executor` 的服务端：路由、令牌（短于 32 字节拒绝启动、常量时间比较）、`MaxBytesReader`、会话（hello 校验两个摘要与资源天花板、新 hello 作废旧会话、未知会话 409、60 秒无轮询作废）。测试覆盖每一种拒绝
+- [x] runner 镜像标签 `rea.runner-digest`：构建参数写入（`ARG` 与 `LABEL` 放在最后，不让前面的层失效），值由 `tools/runner-digest.sh [commit]` 从 `runner/`、`mcp-gate/`、`mcp-findings/`、`unpack/` 的 git 树算出（不带参数时按工作区，含未提交改动）；`tools/deploy.sh` 写进 `release.env` 并传给构建；开发构建命令同步。worker 的 `-runner-digest` 挪到网关那一项（那时才有用处）。**本机还没有构建验证**：磁盘只剩 1.5GB，见待确认 20
+- [ ] 网关：`server/internal/executor` 的服务端（worker 加 `-runner-digest`，compose 传 `${REA_RUNNER_DIGEST:-}`，为空时拒绝所有 executor）：路由、令牌（短于 32 字节拒绝启动、常量时间比较）、`MaxBytesReader`、会话（hello 校验两个摘要与资源天花板、新 hello 作废旧会话、未知会话 409、60 秒无轮询作废）。测试覆盖每一种拒绝
 - [ ] 网关：运行状态机：一次性样本令牌（重放、过期）、`seq` 幂等与跳号、2 秒心跳与 30 秒失联、`cancel` 之后再收 10 秒直到 `exit`、输出上限
 - [ ] `RemoteSandbox`：只在有 executor 挂着 `next` 且 `free > 0` 时领任务并在同一回复交出；把批次接成 `io.Reader`；ctx 取消转成 `cancel`；失联返回 `ErrExecutorLost`。测试用进程内的假 executor 覆盖正常、熔断（取消后的 usage 仍入账）、失联，并核对平台密钥的字节不出现在任何发往 executor 的请求里
 - [ ] executor：`server executor` 子命令的主循环（hello、next、重新 hello、启动时只清带自己 `executor=` 标签的容器与样本目录）
