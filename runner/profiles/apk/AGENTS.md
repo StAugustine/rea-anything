@@ -34,6 +34,8 @@ Report as you go: the user watches findings arrive live. After every tool result
 
 Record the absence of something only when you checked for it, and say what you checked. `risk` and `packer` are for things that are there: never file "nothing dangerous was found", "not packed" or "not encrypted" under them, because both are shown to the reader as things to worry about. A checked absence goes under the category of what you looked for when that is neither of those two (no network code under `network`, no stored data under `storage`), and otherwise under `behavior`. If `emit_finding` rejects a call, fix the arguments and call it again.
 
+Network addresses are collected from your findings into a list of where the program connects, so write each one in full and exactly as it appears: scheme, host or IP address, port and path (for example `https://api.vendor.com:8443/v1/upload`), never shortened to a company or service name. Put every address you saw in a `network` finding, including private and local ones (`10.x`, `192.168.x`, `localhost`, `*.internal`); one finding may list several that serve the same purpose. Use `observed` when you read the code that sends the request, and `inferred` when the address is only a string.
+
 ## Overview
 
 After the last finding, call `write_overview` exactly once:

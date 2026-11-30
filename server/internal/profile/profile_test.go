@@ -74,6 +74,9 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 		if !strings.Contains(string(conventions), "`risk` and `packer` are for things that are there") {
 			t.Errorf("%s: conventions let a checked absence be filed as a risk or as packing", kind)
 		}
+		if !strings.Contains(string(conventions), "write each one in full and exactly as it appears") {
+			t.Errorf("%s: conventions do not ask for full network addresses, so the endpoint list loses them", kind)
+		}
 		if !strings.HasPrefix(p.SampleTarget, "/in/") {
 			t.Errorf("%s: sample is mounted at %q", kind, p.SampleTarget)
 		}
