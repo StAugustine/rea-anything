@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"rea-anything/server/internal/appid"
+	"rea-anything/server/internal/endpoint"
 	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/keys"
 	"rea-anything/server/internal/origin"
@@ -944,5 +945,76 @@ func TestKeyCanBeAddedOnlyToOnesOwnQueuedPlatformJob(t *testing.T) {
 	}
 	if late, _ := f.do(t, http.MethodPost, "/api/jobs/"+claimed+"/key", token, "", nil); late.StatusCode != http.StatusConflict {
 		t.Fatalf("a job that has already started: %d", late.StatusCode)
+	}
+}
+
+func TestEndpointsReachOwnerAndPublicViewsWithPrivateAddressesKept(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	ctx := context.Background()
+	called := store.Finding{Category: "network", Label: "上传接口", Summary: "POST https://api.vendor.com:8443/upload", Confidence: "observed", CreatedAt: time.Now(),
+		Evidence: []store.Evidence{{Source: "a.b.Client#send", Detail: "fallback http://10.20.30.40:8080/debug"}}}
+	mentioned := store.Finding{Category: "network", Label: "字符串", Summary: "也出现了 api.vendor.com 与 cdn.vendor.com", Confidence: "inferred", CreatedAt: time.Now(),
+		Evidence: []store.Evidence{{Source: "search_strings ://"}}}
+	for _, item := range []store.Finding{called, mentioned} {
+		if _, err := f.api.Store.AddFinding(ctx, created.JobID, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.finish(t, created.JobID)
+	path := "/api/jobs/" + created.JobID
+	if resp, _ := f.postJSON(t, path+"/visibility", created.OwnerToken, `{"visibility":"public"}`); resp.StatusCode != http.StatusOK {
+		t.Fatalf("publish: %d", resp.StatusCode)
+	}
+	for name, token := range map[string]string{"owner": created.OwnerToken, "anonymous": ""} {
+		resp, data := f.do(t, http.MethodGet, path, token, "", nil)
+		var view jobView
+		if err := json.Unmarshal(data, &view); err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d %s %v", name, resp.StatusCode, data, err)
+		}
+		hosts := map[string]endpoint.Endpoint{}
+		for _, item := range view.Endpoints {
+			hosts[item.Host] = item
+		}
+		if api := hosts["api.vendor.com"]; api.Confidence != "observed" || len(api.Findings) != 2 || len(api.Ports) != 1 || api.Ports[0] != 8443 {
+			t.Errorf("%s: api.vendor.com %+v", name, api)
+		}
+		if private := hosts["10.20.30.40"]; !private.Private || private.Kind != endpoint.KindIP {
+			t.Errorf("%s: a private address must be listed as it is: %+v in %s", name, private, data)
+		}
+		if cdn := hosts["cdn.vendor.com"]; cdn.Confidence != "inferred" {
+			t.Errorf("%s: cdn.vendor.com %+v", name, cdn)
+		}
+		if len(view.Endpoints) != 3 {
+			t.Errorf("%s: %+v", name, view.Endpoints)
+		}
+	}
+}
+
+func TestExportedFixturesListTheEndpointsTheRulesGive(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "web", "fixtures", "jobs", "*.json"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no fixtures: %v", err)
+	}
+	for _, path := range paths {
+		if strings.HasPrefix(filepath.Base(path), "synth-") {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var job struct {
+			Findings  []store.Finding      `json:"findings"`
+			Endpoints *[]endpoint.Endpoint `json:"endpoints"`
+		}
+		if err := json.Unmarshal(data, &job); err != nil {
+			t.Fatal(err)
+		}
+		want, _ := json.Marshal(EndpointsOf(job.Findings))
+		got, _ := json.Marshal(job.Endpoints)
+		if job.Endpoints == nil || string(got) != string(want) {
+			t.Errorf("%s: the fixture lists %s, the rules give %s; run go run ./cmd/fixtureorigins ../web/fixtures/jobs", filepath.Base(path), got, want)
+		}
 	}
 }

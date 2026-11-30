@@ -1,6 +1,96 @@
 {
   "ahead": [],
   "created_at": "2026-11-28T16:59:27.179Z",
+  "endpoints": [
+    {
+      "confidence": "observed",
+      "findings": [
+        13
+      ],
+      "host": "api.ant-ling.com",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    },
+    {
+      "confidence": "observed",
+      "findings": [
+        14
+      ],
+      "host": "api.github.com",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    },
+    {
+      "confidence": "observed",
+      "findings": [
+        13
+      ],
+      "host": "api.openai.com",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    },
+    {
+      "confidence": "observed",
+      "findings": [
+        13
+      ],
+      "host": "chat.ant-ling.com",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    },
+    {
+      "confidence": "observed",
+      "findings": [
+        14
+      ],
+      "host": "cicada.indaloop.app",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    },
+    {
+      "confidence": "observed",
+      "findings": [
+        14
+      ],
+      "host": "github.com",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    },
+    {
+      "confidence": "observed",
+      "findings": [
+        13
+      ],
+      "host": "openrouter.ai",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    },
+    {
+      "confidence": "observed",
+      "findings": [
+        13
+      ],
+      "host": "zenmux.ai",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    }
+  ],
   "error": "the analysis sandbox failed",
   "expected": {
     "high": 0,

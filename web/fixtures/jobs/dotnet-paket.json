@@ -1,6 +1,39 @@
 {
   "ahead": [],
   "created_at": "2026-11-29T03:20:01.282Z",
+  "endpoints": [
+    {
+      "confidence": "observed",
+      "findings": [
+        9,
+        11
+      ],
+      "host": "github.com",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    },
+    {
+      "confidence": "observed",
+      "findings": [
+        9
+      ],
+      "host": "nuget.org",
+      "kind": "domain"
+    },
+    {
+      "confidence": "observed",
+      "findings": [
+        9
+      ],
+      "host": "www.nuget.org",
+      "kind": "domain",
+      "schemes": [
+        "https"
+      ]
+    }
+  ],
   "expected": {
     "high": 0,
     "low": 0,

@@ -59,7 +59,7 @@ function sorted(value: unknown): unknown {
 }
 
 export function synthesize(read: Read): Record<string, Json> {
-  const completed = without(read(base), ["app"]);
+  const completed = without(read(base), ["app", "endpoints"]);
   const startedAt = String(completed["started_at"]);
   const all = pooledFindings(read);
   const unfinished = without(completed, ["overview", "report"]);
