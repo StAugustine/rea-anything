@@ -621,6 +621,12 @@
   background: var(--panel-3);
 }
 
+.dropBusy {
+  border-style: solid;
+  border-color: var(--accent-line);
+  background: var(--accent-wash);
+}
+
 .dropText {
   display: flex;
   flex-direction: column;

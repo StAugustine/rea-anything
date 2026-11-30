@@ -55,13 +55,3 @@ export function remainingText(seconds: number | undefined): string {
   }
   return `剩余约 ${Math.round((minutes / 60) * 10) / 10} 小时`;
 }
-
-export function progressDetail(view: UploadView): string {
-  const parts = [`${formatBytes(view.sentBytes)} / ${formatBytes(view.totalBytes)}`];
-  if (view.sentBytes < view.totalBytes) {
-    parts.push(speedText(view.bytesPerSecond));
-    const remaining = remainingText(view.remainingSeconds);
-    if (remaining) parts.push(remaining);
-  }
-  return parts.join(" · ");
-}

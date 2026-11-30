@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addSample, progressDetail, rateOf, remainingText, speedText, uploadView, type RateSample } from "./upload-rate";
+import { addSample, rateOf, remainingText, speedText, uploadView, type RateSample } from "./upload-rate";
 
 const mb = 1024 * 1024;
 
@@ -29,11 +29,13 @@ describe("upload rate", () => {
     expect(view.percent).toBe(20);
     expect(view.bytesPerSecond).toBe(10 * mb);
     expect(view.remainingSeconds).toBe(8);
-    expect(progressDetail(view)).toBe("20.0 MB / 100 MB · 10.0 MB/s · 剩余约 10 秒");
+    expect(speedText(view.bytesPerSecond)).toBe("10.0 MB/s");
   });
 
-  it("drops speed once every byte is sent", () => {
-    expect(progressDetail(uploadView(feed([[0, 0], [1000, 4 * mb]]), 4 * mb))).toBe("4.0 MB / 4.0 MB");
+  it("has nothing left once every byte is sent", () => {
+    const view = uploadView(feed([[0, 0], [1000, 4 * mb]]), 4 * mb);
+    expect(view.percent).toBe(100);
+    expect(view.remainingSeconds).toBe(0);
   });
 
   it("words speed and time left", () => {
