@@ -344,6 +344,38 @@ func (s *Store) ClaimNextJob(ctx context.Context, now time.Time) (Job, error) {
 	return j, nil
 }
 
+type Lane string
+
+const (
+	LanePlatform Lane = "platform"
+	LaneUser     Lane = "user"
+)
+
+const ownerFreeForUserKey = `(key_source = '` + KeyUser + `' AND owner NOT IN (SELECT owner FROM jobs WHERE status = '` + StatusRunning + `' AND key_source = '` + KeyUser + `'))`
+
+var laneQueries = map[Lane]string{
+	LanePlatform: `SELECT id FROM jobs WHERE status = ? AND (key_source = '` + KeyPlatform + `' OR ` + ownerFreeForUserKey + `)
+		ORDER BY key_source <> '` + KeyPlatform + `', created_at, id LIMIT 1`,
+	LaneUser: `SELECT id FROM jobs WHERE status = ? AND ` + ownerFreeForUserKey + ` ORDER BY created_at, id LIMIT 1`,
+}
+
+func (s *Store) ClaimNextJobIn(ctx context.Context, lane Lane, now time.Time) (Job, error) {
+	pick, ok := laneQueries[lane]
+	if !ok {
+		return Job{}, fmt.Errorf("claim job: unknown lane %q", lane)
+	}
+	j, err := scanJob(s.db.QueryRowContext(ctx,
+		`UPDATE jobs SET status = ?, started_at = ? WHERE id = (`+pick+`) RETURNING `+jobColumns,
+		StatusRunning, millis(now), StatusQueued))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Job{}, ErrNotFound
+	}
+	if err != nil {
+		return Job{}, fmt.Errorf("claim job in %s lane: %w", lane, err)
+	}
+	return j, nil
+}
+
 func (s *Store) FinishJob(ctx context.Context, id string, r Result, now time.Time) error {
 	if r.Status == StatusQueued || r.Status == StatusRunning || r.Status == "" {
 		return fmt.Errorf("finish job with status %q: %w", r.Status, ErrInvalidTransition)
