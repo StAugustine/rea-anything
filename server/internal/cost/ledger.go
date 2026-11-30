@@ -20,6 +20,7 @@ type Entry struct {
 	CachedPromptTokens int64     `json:"cached_prompt_tokens"`
 	CompletionTokens   int64     `json:"completion_tokens"`
 	CostUSD            float64   `json:"cost_usd"`
+	Executor           string    `json:"executor,omitempty"`
 }
 
 type Ledger struct {

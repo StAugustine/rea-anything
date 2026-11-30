@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -141,6 +142,36 @@ func TestLedgerAppendAndTotal(t *testing.T) {
 	reopened, err := OpenLedger(ledger.path).Total()
 	if err != nil || !closeTo(reopened, 0.75) {
 		t.Fatalf("reopened: %v %v", reopened, err)
+	}
+}
+
+func TestLedgerNamesTheExecutorOnlyWhenThereIsOne(t *testing.T) {
+	ledger := newLedger(t)
+	meter, err := NewMeter("run", flashRates, Limits{RunUSD: 0.5, TotalUSD: 2}, ledger, fixedClock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := meter.Record(Usage{PromptTokens: 10}); err != nil {
+		t.Fatal(err)
+	}
+	meter.RunsOn("mac-mini")
+	if err := meter.Record(Usage{PromptTokens: 10}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(ledger.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 || strings.Contains(lines[0], "executor") || !strings.Contains(lines[1], `"executor":"mac-mini"`) {
+		t.Fatalf("%q", lines)
+	}
+	old := `{"time":"2026-11-01T00:00:00Z","task":"t","model":"m","cost_usd":0.1}` + "\n"
+	if err := os.WriteFile(ledger.path, append([]byte(old), data...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ledger.Total(); err != nil {
+		t.Fatalf("lines written before the field existed must still read: %v", err)
 	}
 }
 

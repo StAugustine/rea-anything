@@ -411,7 +411,7 @@
 - 范围：只做代码与本机验收。Tailscale、contabo 上发布网关端口、Mac 上的 colima + runsc、pf 规则、给 Mac 单开的 ZenMux 密钥、改 AGENTS.md 的「原始二进制」那一条都**不做**，等待确认 19
 - [x] worker 按通道选沙箱：`Worker` 的本地 `Sandbox` 之外可以有一个远程的，通道决定用哪个，inspect 永远本地。纯重构加测试，行为不变
 - [x] store 与 worker：`LaneRemote`，领取只含 `key_source = 'platform'`；worker 加 `Remote Sandbox` 与 `-remote-lanes`（远程沙箱还没有实现时不接到命令行）；`-concurrency 0` 在有远程通道时真的是 0，两者都为 0 时拒绝启动；带 `-race` 的测试：远程通道永远领不到自带密钥的任务，与本地两条通道同时领不重复
-- [ ] 账本：`cost.Entry` 与 `Meter` 加 `executor`（`omitempty`），旧行照常读
+- [x] 账本：`cost.Entry` 与 `Meter` 加 `executor`（`omitempty`），旧行照常读
 - [ ] profile：`profile.Digest()`（所有类型的命令、任务、白名单、上限的摘要）与「从意图还原分析配置」的函数（`kind`、`inside_archive`、`origin`、`encrypted` → `Profile`）；测试核对它与 worker 现在的组装方式（`archive.go` 里的 `InsideArchive` / `FromIOSApp` / `FromMacApp` / `WithEncryptedCode`）对每种组合得出同样的配置
 - [ ] runner 镜像标签 `rea.runner-digest`：构建参数写入（`LABEL` 放最后一层，避免整镜像重建），由 `runner/`、`mcp-gate/`、`mcp-findings/`、`unpack/` 的 git 树哈希算出；`tools/deploy.sh` 与开发构建命令传入；worker 加 `-runner-digest`。重建镜像前按 `docs/loop.md` 看磁盘
 - [ ] 网关：`server/internal/executor` 的服务端：路由、令牌（短于 32 字节拒绝启动、常量时间比较）、`MaxBytesReader`、会话（hello 校验两个摘要与资源天花板、新 hello 作废旧会话、未知会话 409、60 秒无轮询作废）。测试覆盖每一种拒绝

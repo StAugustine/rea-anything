@@ -43,13 +43,14 @@ func (m *Meter) checkLedger() error {
 }
 
 type Meter struct {
-	mu     sync.Mutex
-	task   string
-	rates  Rates
-	limits Limits
-	ledger *Ledger
-	now    func() time.Time
-	spent  float64
+	mu       sync.Mutex
+	task     string
+	rates    Rates
+	limits   Limits
+	ledger   *Ledger
+	now      func() time.Time
+	spent    float64
+	executor string
 }
 
 func NewMeter(task string, rates Rates, limits Limits, ledger *Ledger, now func() time.Time) (*Meter, error) {
@@ -61,6 +62,12 @@ func NewMeter(task string, rates Rates, limits Limits, ledger *Ledger, now func(
 		return nil, err
 	}
 	return meter, nil
+}
+
+func (m *Meter) RunsOn(executor string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.executor = executor
 }
 
 func (m *Meter) Spent() float64 {
@@ -84,6 +91,7 @@ func (m *Meter) Record(usage Usage) error {
 		CachedPromptTokens: usage.CachedPromptTokens,
 		CompletionTokens:   usage.CompletionTokens,
 		CostUSD:            amount,
+		Executor:           m.executor,
 	}
 	if err := m.ledger.Append(entry); err != nil {
 		return err
