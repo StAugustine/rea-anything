@@ -19,10 +19,10 @@
 3. ~~**原始文件保留时长**~~ **已答复（2026-11-28）：6 小时，已改。** 设计稿页脚写「原始文件 [7] 天后删除」（方括号是占位），后端默认 24 小时。
    - A（推荐，已按此做）：保持 24 小时，界面写「24 小时后删除」。
    - B：改成 7 天。磁盘占用按每天上传量 × 7 估。
-4. **仓库公开时要你在 GitHub 上手动做的两件事**（循环不改仓库设置，不阻塞）。
+4. ~~**仓库公开时要你在 GitHub 上手动做的两件事**~~ **已做（2026-11-30）：Private vulnerability reporting 已打开，`report` 标签已建，`bug` 原本就有。**（循环不改仓库设置，不阻塞）。
    - 打开 Settings → Code security → Private vulnerability reporting。`SECURITY.md` 和 issue 模板都把敏感举报指到 `/security/advisories/new`，不打开的话那个链接是 404。
    - 建两个标签 `report` 和 `bug`。模板里写了自动打标签，标签不存在时 GitHub 会静默忽略。
-5. **提交作者邮箱会随仓库公开**（不阻塞）。全部提交用的是同一个作者邮箱；仓库公开后任何人都能在提交记录里看到它。循环不改写历史。
+5. ~~**提交作者邮箱会随仓库公开**~~ **已答复（2026-11-30）：作者邮箱就是联系邮箱 hello@wqu.guru，不用改。**（不阻塞）。全部提交用的是同一个作者邮箱；仓库公开后任何人都能在提交记录里看到它。循环不改写历史。
    - A（推荐）：能接受就不用动。
    - B：不想公开这个邮箱的话，需要你在公开前自己改写历史（例如换成 GitHub 的 noreply 地址）并强制推送；之后的提交改用新地址。
 6. ~~**大文件：用 GitHub release 链接**~~ **已答复（2026-11-28）：做。分片上传已经做完，保留；链接取文件作为另一条路加上。** 原问题：（用户 2026-11-28 提出，影响 M14 的范围；不答复则 M14 按原计划做）
@@ -72,7 +72,7 @@
    - C：暂不通知，只写日志，靠你上去看 `server stats`。
 17. **运营主体与联系邮箱**（2026-11-30，M36，阻塞公开广场）。**邮箱已答复（2026-11-30）：所有联系邮箱都用 `hello@wqu.guru`。** 还差运营主体的名称与所在地（条款里「适用法律与争议解决」要按它写）。条款、隐私政策、举报流程里都留了占位。没有答复前站点照常运行，但公开广场保持关闭、不允许收录。
 
-18. **仓库现在是私有的，举报入口对外打不开**（2026-11-30，M36，阻塞公开广场）。`REA_REPORT_URL` 指向 `github.com/wquguru/rea-anything`，报告页与页脚的「举报」链接到它的 issue 模板；仓库私有时外人点进去是 404，下架通道形同虚设。
+18. ~~**仓库现在是私有的，举报入口对外打不开**~~ **已答复（2026-11-30）：选 A，仓库已公开。**（2026-11-30，M36，阻塞公开广场）。`REA_REPORT_URL` 指向 `github.com/wquguru/rea-anything`，报告页与页脚的「举报」链接到它的 issue 模板；仓库私有时外人点进去是 404，下架通道形同虚设。
    - A（推荐）：公开仓库，并按待确认 4 打开 Private vulnerability reporting、建 `report` 与 `bug` 标签。
    - B：仓库保持私有，另开一个公开的仓库只放举报用的 issue 模板，`REA_REPORT_URL` 指向它。
    - C：改成邮件举报（需要待确认 17 的联系邮箱，并改页面）。
@@ -1558,4 +1558,8 @@
 - 2026-11-30 M36：最小监控 `deploy/watch.sh`（装成 `rea-watch`，systemd timer 每 5 分钟）：从宿主按容器地址读 api 的 `/metrics`，检查上传盘剩余低于拒绝阈值两倍、最老排队超过 1 小时、平台当日花费到每日额度 80%、最老上传超过 7 小时、`/` 与 Docker 盘超过 85%、七个服务有没有不在运行、两小时内有没有备份。告警写进 journal（`journalctl -t rea-watch`）；装了 `/usr/local/bin/rea-notify` 就同时调用它，通知方式等「待确认」16。用一个不可能满足的阈值试过，告警照常写出
 - 2026-11-30 M36：机器初始化脚本化。`tools/provision.sh <ssh 目标>`（新机器用 `root@地址`，之后用别名）把 `deploy/host/` 送上去，分三段跑 `setup.sh`：`base`（管理用户与 sudo、把 ssh-agent 里的公钥追加进 `authorized_keys`、Docker 与 gVisor 的源和包、`daemon.json`、ufw、fail2ban、自动安全更新、`/srv/rea` 与 `/etc/rea`）→ 用一条不复用连接的新登录确认管理用户的密钥与 sudo 可用 → `ssh`（加固配置，`sshd -t` 后 reload）→ 再确认一次新登录 → `secrets`（`ZENMUX_API_KEY` 从标准输入读，已有就保留；封存密钥与备份密钥不存在才生成）。配置文件以机器上的现状为准拷进仓库。在 contabo 上跑两遍：第一遍只新写了一条 sudo 规则（与 cloud-init 那条重复，无害），第二遍全部 unchanged/kept
   - 没放进去的：Go 与验收脚本的依赖（只有 `tools/e2e-byok.sh` 要 Go，生产不需要）
+- 2026-11-30 M36：生产恢复 `deploy/restore.sh`（装成 `rea-restore`）：先解到 `/srv/rea/data/restore-<时间>/` 并做完整性检查，通过后才停 api 与 worker、把现有库挪到 `before-restore-<时间>/`、换上、`up --wait`；起不来就把原库放回。`--drill` 只解、查、列各表行数，不替换。在 contabo 上 `rea-restore --drill` 通过
+  - 发布时清理：只留 `/srv/rea/releases` 里那 5 个版本对应的镜像（按 `rea-(edge|web|server|egress-proxy|runner):<12 位 commit>` 认，`latest` 与验收脚本的镜像不动），再清悬空镜像与 7 天前的构建缓存。部署脚本里 `rea-compose` 的几条都补了 `</dev/null`（同上面那个吞标准输入的坑）
+- 2026-11-30 M36：线上格式验收（不停站，直接对生产跑 `tools/e2e-live.sh <样本>`）：.NET `paket.bootstrapper.exe` 通过（22 条、16 步、$0.0291、219 秒）；zip `ninja-linux.zip` 通过（走两段容器，15 条、15 步、$0.0203、341 秒）；ELF `jq-linux-amd64` **失败**：`the analysis sandbox failed`，退出码 137，`open_binary`（Ghidra 导入与分析）开始约 10 分钟后被杀，宿主内核日志里没有 OOM，Docker 的 `OOMKilled` 也是 false，$0.0056。三次的账已并入
+- 2026-11-30 M36：用户同意公开仓库（「仓库可以公开，按推荐做」）。公开前核对：226 个提交的作者邮箱都是 hello@wqu.guru，历史审计通过；随后改为公开、打开 Private vulnerability reporting、建 `report` 标签（`bug` 已有）。匿名访问仓库 200，漏洞报告表单 302 到登录（需要 GitHub 账号，符合预期）。`docs/loop.md`「不改变仓库的可见性」这条由用户本次明确放开，只限这一次
 
