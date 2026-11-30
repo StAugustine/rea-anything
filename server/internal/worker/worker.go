@@ -54,6 +54,7 @@ type Worker struct {
 	Sealer      *keys.Sealer
 	UserLedger  *cost.Ledger
 	Concurrency int
+	UserLanes   int
 	UserLimits  cost.Limits
 	RunnerProxy string
 	HostUploads string
@@ -302,22 +303,24 @@ func (w *Worker) Run(ctx context.Context) error {
 	if w.Concurrency < 0 || w.Concurrency > maxConcurrency {
 		return fmt.Errorf("concurrency must be between 1 and %d, got %d", maxConcurrency, w.Concurrency)
 	}
-	lanes := max(w.Concurrency, 1)
-	var running sync.WaitGroup
-	for lane := 0; lane < lanes; lane++ {
-		running.Add(1)
-		go func() {
-			defer running.Done()
-			w.drain(ctx)
-		}()
+	if w.UserLanes < 0 || w.UserLanes > maxConcurrency {
+		return fmt.Errorf("own-key lanes must be between 0 and %d, got %d", maxConcurrency, w.UserLanes)
 	}
+	var running sync.WaitGroup
+	start := func(lane store.Lane, count int) {
+		for range count {
+			running.Go(func() { w.drain(ctx, lane) })
+		}
+	}
+	start(store.LanePlatform, max(w.Concurrency, 1))
+	start(store.LaneUser, w.UserLanes)
 	running.Wait()
 	return nil
 }
 
-func (w *Worker) drain(ctx context.Context) {
+func (w *Worker) drain(ctx context.Context, lane store.Lane) {
 	for {
-		job, err := w.Store.ClaimNextJob(ctx, w.Now())
+		job, err := w.Store.ClaimNextJobIn(ctx, lane, w.Now())
 		switch {
 		case err == nil:
 			w.process(ctx, job)

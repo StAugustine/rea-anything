@@ -266,7 +266,7 @@ type workerOptions struct {
 	dockerHost, runnerProxy, hostUploads               string
 	ledger, userLedger, model, modelsURL               string
 	runLimit, dailyLimit, totalLimit, cpus             float64
-	maxSteps, concurrency                              int
+	maxSteps, concurrency, userLanes                   int
 	maxTokens, memoryBytes, pids                       int64
 	timeout, poll                                      time.Duration
 }
@@ -298,7 +298,8 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 	flags.Int64Var(&o.memoryBytes, "memory-bytes", 4<<30, "runner memory limit")
 	flags.Float64Var(&o.cpus, "cpus", 2, "runner CPU limit")
 	flags.Int64Var(&o.pids, "pids", 512, "runner process limit")
-	flags.IntVar(&o.concurrency, "concurrency", 1, "analyses run at the same time, each in its own one-shot container with its own memory and CPU limits")
+	flags.IntVar(&o.concurrency, "concurrency", 1, "platform-key analyses run at the same time, each in its own one-shot container with its own memory and CPU limits")
+	flags.IntVar(&o.userLanes, "byok-concurrency", 0, "extra lanes that only run jobs with the owner's own key; 0 leaves those jobs to idle platform lanes")
 	return o, flags.Parse(args)
 }
 
@@ -353,6 +354,7 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 		UserLimits:  cost.Limits{RunUSD: o.runLimit, TotalUSD: userSpendCeiling},
 		RunnerProxy: o.runnerProxy, HostUploads: o.hostUploads,
 		Poll: o.poll, Log: logger, Now: time.Now, Concurrency: o.concurrency,
+		UserLanes: o.userLanes,
 	}
 	runErr := runner.Run(ctx)
 	if runErr != nil {

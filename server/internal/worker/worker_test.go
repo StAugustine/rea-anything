@@ -1019,3 +1019,67 @@ func TestPrepareStepFindingsAreNotCountedAsToolCalls(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnKeyLaneRunsBesidePlatformLane(t *testing.T) {
+	h := newHarness(t, &fakeSandbox{})
+	shared := &sharedSandbox{started: make(chan struct{}, 8), release: make(chan struct{})}
+	h.worker.Sandbox = shared
+	h.worker.Concurrency = 1
+	h.worker.UserLanes = 1
+	h.enqueue(t, "p1")
+	h.enqueue(t, "p2")
+	sealed, err := h.worker.Sealer.Seal(ownKey, "own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.worker.Store.CreateJob(context.Background(), store.Job{ID: "own", UploadID: "u", Owner: "o", CreatedAt: time.Now()}, sealed); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan error, 1)
+	go func() { finished <- h.worker.Run(ctx) }()
+	for range 2 {
+		select {
+		case <-shared.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the two lanes did not both start a job")
+		}
+	}
+	select {
+	case <-shared.started:
+		t.Fatal("a third job started with one platform lane and one own-key lane")
+	case <-time.After(150 * time.Millisecond):
+	}
+	shared.mu.Lock()
+	first := map[string]string{}
+	for _, spec := range shared.specs {
+		first[spec.Labels["job"]] = spec.Env[0]
+	}
+	shared.mu.Unlock()
+	if len(first) != 2 || first["p1"] == "" || first["own"] != "ZENMUX_API_KEY="+ownKey {
+		t.Fatalf("lanes started %v", first)
+	}
+	close(shared.release)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		job, err := h.worker.Store.GetJob(context.Background(), "p2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job.Status == store.StatusCompleted {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("p2 ended as %s", job.Status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	h.worker.UserLanes = -1
+	if err := h.worker.Run(context.Background()); err == nil {
+		t.Fatal("a negative own-key lane count was accepted")
+	}
+}
