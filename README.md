@@ -86,6 +86,8 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 | `REA_RUN_LIMIT_USD` | 单次分析的费用上限 | `0.50` |
 | `REA_DAILY_LIMIT_USD` | 平台密钥每个 UTC 自然日的费用上限 | `3.00` |
 | `REA_TOTAL_LIMIT_USD` | 整本账的累计上限，`0` 为关闭 | `3.00` |
+| `REA_CONCURRENCY` | 平台密钥的分析同时跑几个 | `1` |
+| `REA_BYOK_CONCURRENCY` | 另开几条只跑用户自带密钥的通道；`0` 为不开，每条要再留 6GB 内存 | `1` |
 | `REA_KEY_SEAL_SECRET` | 32 字节的十六进制串；设置后才接受用户自带密钥 | 空 |
 | `REA_RUNNER_RUNTIME` | 沙箱的容器运行时，生产用 `runsc` | 空（runc） |
 

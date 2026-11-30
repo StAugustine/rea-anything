@@ -1491,3 +1491,4 @@
   - api 新增 `-byok-lanes`（compose 里同样取 `REA_BYOK_CONCURRENCY`）；属主的平台任务排队时，详情多一个 `own_key_wait_seconds`
   - 界面：补挂密钥卡不再写「排队顺序不变」，按上面的数字写「改走自带密钥的通道，马上就能开始」/「大约还要等 N 分钟」或「要排在平台额度的任务后面」；换好后写「排队位置与等待时间会按新的通道更新」（状态事件每次轮询都重算）。夹具 `synth-queued` 加了这个字段
   - 验证：estimate、store、httpapi 的新测试；`SHOTS_ONLY='queue|queued' tools/shots.sh` 通过并看了 1440 的截图。没有另起子代理对照画板：改动只是卡片里的一句话，且是往画板 B6 的「立即开始」靠拢
+- 2026-11-29 M33 第 4 项：`docs/deploy.md` 的机器规格与并发说明按两种通道改写。compose 默认现在同时跑两个沙箱，单机 16GB 的方案要设 `REA_BYOK_CONCURRENCY=0`；32GB 那档对应「平台 1 + 自带密钥 1」

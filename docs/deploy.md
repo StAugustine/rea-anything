@@ -49,8 +49,8 @@
 
 | 用途 | 规格 | 说明 |
 | --- | --- | --- |
-| 方案一（单机），并发 1 | 4 vCPU / 16GB / 160GB SSD，x86_64 | 6GB 给沙箱，其余给 web/api、Docker 与页缓存。8GB 的机器跑最高一档会很紧 |
-| 方案一，并发 2 | 8 vCPU / 32GB / 240GB | `REA_CONCURRENCY=2` |
+| 方案一（单机），只有平台通道 | 4 vCPU / 16GB / 160GB SSD，x86_64 | `REA_BYOK_CONCURRENCY=0`。6GB 给沙箱，其余给 web/api、Docker 与页缓存。8GB 的机器跑最高一档会很紧 |
+| 方案一，平台 1 + 自带密钥 1（compose 默认） | 8 vCPU / 32GB / 240GB | 两个沙箱同时跑最高一档共 12GB；平台通道加到 2 时（`REA_CONCURRENCY=2`）再加 6GB |
 | 方案二 A 机 | 2 vCPU / 4GB / 80GB | 磁盘主要给上传文件 |
 | 方案二 B 机 | 4 vCPU / 16GB / 80GB | 每加一个并发加 6GB 内存、2GB 磁盘 |
 
@@ -105,7 +105,7 @@
 | Cloudflare API token | api（清缓存用） | 权限只给单个 zone 的 Cache Purge |
 
 - 原生程序的时长与内存按上传文件大小分三档（`server/internal/profile`）：8MB 以内 25 分钟 / 4GB，40MB 以内 45 分钟 / 6GB，再大 60 分钟 / 6GB。APK 只分时长：4MB 以内 10 分钟，40MB 以内 20 分钟，再大 30 分钟。
-- 并发由 `REA_CONCURRENCY` 定（同时传给 worker 的 `-concurrency` 和 api 的 `-worker-lanes`，后者只用来估排队时间），默认 1。沙箱机器的内存按最高一档乘以并发数来留。并发为 2 只有测试覆盖，没有用两个真实容器同时跑过。
+- 并发分两种通道。平台通道数由 `REA_CONCURRENCY` 定（worker 的 `-concurrency`、api 的 `-worker-lanes`），默认 1；自带密钥通道数由 `REA_BYOK_CONCURRENCY` 定（worker 的 `-byok-concurrency`、api 的 `-byok-lanes`），compose 里默认 1。api 那两个只用来估排队时间，要与 worker 的取值一致。自带密钥通道只跑用户自己密钥的任务，所以平台的花费与平台并发不因它变多；平台通道没有平台任务可做时也会领自带密钥的任务。同一个属主同时只有一个自带密钥任务在跑。沙箱机器的内存按最高一档（6GB）乘以两种通道数之和来留。
 - 接受哪些格式由 `REA_ACCEPT` 定，api 启动时拒绝没有分析配置的类型。`/formats` 页面与 `GET /api/formats` 按这个设置如实显示支持程度。
 - 生产的费用上限：单次 `$0.50` 不变；worker 的 `-daily-limit`（默认 `$5.00`）按 UTC 自然日重置，只统计平台密钥的账本，当天用完后新任务以 `budget_exceeded` 结束并提示明天再试。`-total-limit` 是整本账的累计上限，默认 0（关闭），生产不设；compose 里默认仍是开发期的 `$3.00`（`REA_TOTAL_LIMIT_USD`），上线时设成 0 并用 `REA_DAILY_LIMIT_USD` 定每日额度。账本只追加，不随日期清空。
 - 密钥不进仓库、不进镜像、不进日志。
