@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -17,16 +18,19 @@ import (
 )
 
 type fakeDocker struct {
-	mu         sync.Mutex
-	calls      []string
-	createBody map[string]any
-	createName string
-	frames     [][2]string
-	hold       chan struct{}
-	exitCode   int
-	oomKilled  bool
-	failCreate bool
-	failStart  bool
+	mu          sync.Mutex
+	calls       []string
+	createBody  map[string]any
+	createName  string
+	frames      [][2]string
+	hold        chan struct{}
+	exitCode    int
+	oomKilled   bool
+	failCreate  bool
+	failStart   bool
+	listed      string
+	listQuery   url.Values
+	removeQuery url.Values
 }
 
 func frame(stream byte, payload string) []byte {
@@ -95,7 +99,11 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/containers/c1/json":
 		_ = json.NewEncoder(w).Encode(map[string]any{"Id": "c1", "State": map[string]any{"Status": "exited", "OOMKilled": f.oomKilled}})
 	case r.Method == http.MethodDelete && path == "/containers/c1":
+		f.removeQuery = r.URL.Query()
 		w.WriteHeader(http.StatusNoContent)
+	case r.Method == http.MethodGet && path == "/containers/json":
+		f.listQuery = r.URL.Query()
+		_, _ = io.WriteString(w, f.listed)
 	default:
 		http.NotFound(w, r)
 	}
@@ -329,5 +337,37 @@ func TestExitCode137AloneIsNotOutOfMemory(t *testing.T) {
 	exit, err := start(t, &fakeDocker{exitCode: 137}).Run(context.Background(), validSpec(), func(io.Reader) {})
 	if err != nil || exit.OutOfMemory {
 		t.Fatalf("a kill is not an out-of-memory kill: %+v %v", exit, err)
+	}
+}
+
+func TestLabeledListsEveryStateAndTrustsOnlyWellFormedMatches(t *testing.T) {
+	id := strings.Repeat("ab", 32)
+	fake := &fakeDocker{listed: `[
+		{"Id":"` + id + `","Labels":{"app":"rea-anything","job":"j1"}},
+		{"Id":"../../images/x","Labels":{"app":"rea-anything","job":"j2"}},
+		{"Id":"` + strings.Repeat("cd", 32) + `","Labels":{"app":"other"}}
+	]`}
+	found, err := start(t, fake).Labeled(context.Background(), "app", "rea-anything")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].ID != id || found[0].Labels["job"] != "j1" {
+		t.Fatalf("%+v", found)
+	}
+	if fake.listQuery.Get("all") != "1" || fake.listQuery.Get("filters") != `{"label":["app=rea-anything"]}` {
+		t.Fatalf("stopped containers hold volumes too, and only ours are asked for: %v", fake.listQuery)
+	}
+}
+
+func TestRemoveTakesTheVolumesWithTheContainer(t *testing.T) {
+	fake := &fakeDocker{}
+	if err := start(t, fake).Remove("c1"); err != nil {
+		t.Fatal(err)
+	}
+	if calls := fake.seen(); !slices.Equal(calls, []string{"DELETE /containers/c1"}) {
+		t.Fatalf("%v", calls)
+	}
+	if fake.removeQuery.Get("v") != "1" || fake.removeQuery.Get("force") != "1" {
+		t.Fatalf("a running leftover is stopped and its scratch volume removed: %v", fake.removeQuery)
 	}
 }

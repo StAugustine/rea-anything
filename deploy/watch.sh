@@ -50,6 +50,10 @@ for service in caddy edge web api worker egress-proxy socket-proxy; do
   [ "$state" = "running" ] || warn "service $service is ${state:-missing}"
 done
 
+backup_limit="${REA_BACKUP_WARN_BYTES:-10737418240}"
+backup_bytes="$(du -sb "$data/backups" 2>/dev/null | cut -f1)"
+if over "$backup_bytes" "$backup_limit"; then warn "backups take ${backup_bytes} bytes, over ${backup_limit}; keep fewer or move them off the host"; fi
+
 latest="$(find "$data/backups" -maxdepth 1 -name 'app-*.db.enc' -mmin -130 2>/dev/null | head -1)"
 [ -n "$latest" ] || warn "no backup in the last two hours"
 

@@ -427,6 +427,13 @@ func (s *Store) FinishJob(ctx context.Context, id string, r Result, now time.Tim
 	if err := expectOneRow(result, err, "finish job", ErrInvalidTransition); err != nil {
 		return err
 	}
+	if r.Status == StatusCompleted {
+		if _, err := s.db.ExecContext(ctx,
+			`UPDATE uploads SET expires_at = MIN(expires_at, ?) WHERE id = (SELECT upload_id FROM jobs WHERE id = ?)`,
+			millis(now), id); err != nil {
+			return fmt.Errorf("expire analyzed upload: %w", err)
+		}
+	}
 	return s.ClearActivity(ctx, id)
 }
 

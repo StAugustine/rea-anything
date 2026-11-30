@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -30,6 +31,8 @@ const (
 	frameHeaderBytes = 8
 	nanoCPUsPerCPU   = 1_000_000_000
 )
+
+var containerID = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 
 type Spec struct {
 	Name         string
@@ -338,4 +341,43 @@ func (d *Docker) Run(ctx context.Context, spec Spec, handle func(stdout io.Reade
 	code, waitErr := d.wait(id)
 	oom, inspectErr := d.outOfMemory(id)
 	return Exit{Code: code, OutOfMemory: oom, Diagnostics: string(diagnostics.data)}, errors.Join(closeErr, killErr, waitErr, inspectErr)
+}
+
+type Leftover struct {
+	ID     string
+	Labels map[string]string
+}
+
+func (d *Docker) Labeled(ctx context.Context, key, value string) ([]Leftover, error) {
+	filters, err := json.Marshal(map[string][]string{"label": {key + "=" + value}})
+	if err != nil {
+		return nil, fmt.Errorf("encode container filter: %w", err)
+	}
+	resp, err := d.call(ctx, http.MethodGet, "/containers/json", url.Values{"all": {"1"}, "filters": {string(filters)}}, nil)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		text, drainErr := drain(resp)
+		return nil, errors.Join(fmt.Errorf("list containers: status %d: %s", resp.StatusCode, text), drainErr)
+	}
+	var listed []struct {
+		ID     string            `json:"Id"`
+		Labels map[string]string `json:"Labels"`
+	}
+	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxInspectBody)).Decode(&listed)
+	if err := errors.Join(decodeErr, resp.Body.Close()); err != nil {
+		return nil, fmt.Errorf("list containers: %w", err)
+	}
+	found := make([]Leftover, 0, len(listed))
+	for _, item := range listed {
+		if containerID.MatchString(item.ID) && item.Labels[key] == value {
+			found = append(found, Leftover{ID: item.ID, Labels: item.Labels})
+		}
+	}
+	return found, nil
+}
+
+func (d *Docker) Remove(id string) error {
+	return d.remove(id)
 }

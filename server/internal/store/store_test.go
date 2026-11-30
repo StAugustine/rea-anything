@@ -704,3 +704,32 @@ func TestQueueNowListsRunningThenQueuedAndEveryoneIsAheadOfANewUpload(t *testing
 		}
 	}
 }
+
+func TestACompletedAnalysisReleasesItsSampleButAFailedOneKeepsItForRetry(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	expires := base.Add(6 * time.Hour)
+	seedUpload(t, s, "done", expires)
+	seedUpload(t, s, "broke", expires)
+	seedJob(t, s, "j-done", "done", base)
+	seedJob(t, s, "j-broke", "broke", base.Add(time.Second))
+	finished := base.Add(10 * time.Minute)
+	for _, outcome := range []struct{ job, status string }{{"j-done", StatusCompleted}, {"j-broke", StatusFailed}} {
+		if _, err := s.ClaimNextJob(ctx, base); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.FinishJob(ctx, outcome.job, Result{Status: outcome.status}, finished); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if done, _ := s.GetUpload(ctx, "done"); !done.ExpiresAt.Equal(finished) {
+		t.Fatalf("the completed analysis no longer needs its sample: %v", done.ExpiresAt)
+	}
+	if broke, _ := s.GetUpload(ctx, "broke"); !broke.ExpiresAt.Equal(expires) {
+		t.Fatalf("a failed analysis can be retried until the usual expiry: %v", broke.ExpiresAt)
+	}
+	expired, err := s.ExpiredUploads(ctx, finished)
+	if err != nil || len(expired) != 1 || expired[0].ID != "done" {
+		t.Fatalf("%+v %v", expired, err)
+	}
+}

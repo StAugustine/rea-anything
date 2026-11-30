@@ -468,8 +468,8 @@ func TestOwnerPublishesAndPublicViewHidesOwnerDetails(t *testing.T) {
 	if mine.Visibility != store.VisibilityPublic || !mine.Mine || mine.Upload.Filename != "app.apk" || mine.KeySource != store.KeyPlatform {
 		t.Fatalf("%+v", mine)
 	}
-	if mine.Upload.ExpiresAt == nil || !mine.Upload.ExpiresAt.After(time.Now()) {
-		t.Fatalf("the owner must be told when the original file goes: %+v", mine.Upload)
+	if mine.Upload.ExpiresAt == nil || mine.Upload.ExpiresAt.After(time.Now()) {
+		t.Fatalf("the owner is told the original file went when the analysis completed: %+v", mine.Upload)
 	}
 	_, data = f.do(t, http.MethodGet, path, "", "", nil)
 	var public jobView

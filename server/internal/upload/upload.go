@@ -45,20 +45,7 @@ type Service struct {
 	PartBytes    int64
 
 	locks sessionLocks
-}
-
-func (s *Service) roomFor(incoming int64) error {
-	if s.MinFreeBytes <= 0 || s.FreeBytes == nil {
-		return nil
-	}
-	free, err := s.FreeBytes(s.Dir)
-	if err != nil {
-		return fmt.Errorf("measure free space: %w", err)
-	}
-	if free-incoming < s.MinFreeBytes {
-		return fmt.Errorf("%w: %d bytes free, %d must stay free after an upload of up to %d", ErrStorageFull, free, s.MinFreeBytes, incoming)
-	}
-	return nil
+	space spaceLedger
 }
 
 func NewID() (string, error) {
@@ -117,14 +104,16 @@ func (s *Service) accepted(path string) (filekind.Kind, error) {
 	return kind, nil
 }
 
-func (s *Service) spool(body io.Reader) (path, digest string, size int64, err error) {
+func (s *Service) spool(ctx context.Context, body io.Reader) (path, digest string, size int64, err error) {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return "", "", 0, fmt.Errorf("prepare storage: %w", err)
 	}
-	if err := s.roomFor(s.MaxBytes); err != nil {
+	release, err := s.reserve(ctx, s.MaxBytes, 0)
+	if err != nil {
 		return "", "", 0, err
 	}
-	file, err := os.CreateTemp(s.Dir, "incoming-*")
+	defer release()
+	file, err := os.CreateTemp(s.Dir, incomingPrefix+"*")
 	if err != nil {
 		return "", "", 0, fmt.Errorf("create upload file: %w", err)
 	}
@@ -182,7 +171,7 @@ func (s *Service) adopt(ctx context.Context, temp, digest string, size int64, ow
 }
 
 func (s *Service) Receive(ctx context.Context, owner, filename string, body io.Reader) (store.Upload, error) {
-	temp, digest, size, err := s.spool(body)
+	temp, digest, size, err := s.spool(ctx, body)
 	if err != nil {
 		return store.Upload{}, err
 	}

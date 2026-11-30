@@ -67,10 +67,18 @@ func (s *Store) DeleteUploadSession(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Store) ExpiredUploadSessions(ctx context.Context, now time.Time) (sessions []UploadSession, err error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+sessionColumns+` FROM upload_sessions WHERE expires_at <= ?`, millis(now))
+func (s *Store) ExpiredUploadSessions(ctx context.Context, now time.Time) ([]UploadSession, error) {
+	return s.sessionsWhere(ctx, "expired", `expires_at <= ?`, millis(now))
+}
+
+func (s *Store) LiveUploadSessions(ctx context.Context, now time.Time) ([]UploadSession, error) {
+	return s.sessionsWhere(ctx, "live", `expires_at > ?`, millis(now))
+}
+
+func (s *Store) sessionsWhere(ctx context.Context, which, where string, args ...any) (sessions []UploadSession, err error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+sessionColumns+` FROM upload_sessions WHERE `+where, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list expired upload sessions: %w", err)
+		return nil, fmt.Errorf("list %s upload sessions: %w", which, err)
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
@@ -81,4 +89,12 @@ func (s *Store) ExpiredUploadSessions(ctx context.Context, now time.Time) (sessi
 		sessions = append(sessions, session)
 	}
 	return sessions, rows.Err()
+}
+
+func (s *Store) UploadSessionExists(ctx context.Context, id string) (bool, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM upload_sessions WHERE id = ?`, id).Scan(&count); err != nil {
+		return false, fmt.Errorf("look up upload session: %w", err)
+	}
+	return count > 0, nil
 }

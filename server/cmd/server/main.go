@@ -36,6 +36,7 @@ const (
 	readHeaderTimeout  = 10 * time.Second
 	staleJobReason     = "worker restarted while the job was running"
 	sweepInterval      = time.Minute
+	leftoverInterval   = 10 * time.Minute
 	defaultMaxUpload   = 100 << 20
 	defaultMinFree     = 2 << 30
 	defaultUploadTTL   = 6 * time.Hour
@@ -355,6 +356,11 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 		sweepExpired(ctx, sweeper, logger, sweepInterval)
 		close(swept)
 	}()
+	reaped := make(chan struct{})
+	go func() {
+		removeLeftovers(ctx, engine, db, logger, leftoverInterval)
+		close(reaped)
+	}()
 	apiKey := os.Getenv(keyVariable)
 	runner := &worker.Worker{
 		Store: db, Sandbox: engine, Rates: liveRates(o.modelsURL, o.model),
@@ -374,7 +380,25 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 		return errors.Join(runErr, db.Close())
 	}
 	<-swept
+	<-reaped
 	return db.Close()
+}
+
+func removeLeftovers(ctx context.Context, engine worker.Leftovers, db *store.Store, logger *log.Logger, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		if removed, err := worker.RemoveLeftovers(context.WithoutCancel(ctx), engine, db); err != nil {
+			logger.Printf("remove leftover sandboxes: %v", err)
+		} else if removed > 0 {
+			logger.Printf("removed %d leftover sandboxes", removed)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logger, every time.Duration) {
@@ -391,6 +415,11 @@ func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logg
 			logger.Printf("sweep unfinished uploads: %v", err)
 		} else if abandoned > 0 {
 			logger.Printf("removed %d unfinished uploads", abandoned)
+		}
+		if strays, err := uploads.SweepStrays(context.WithoutCancel(ctx)); err != nil {
+			logger.Printf("sweep stray upload files: %v", err)
+		} else if strays > 0 {
+			logger.Printf("removed %d stray upload files", strays)
 		}
 		if _, err := uploads.Store.DeleteOrphanKeys(context.WithoutCancel(ctx)); err != nil {
 			logger.Printf("delete orphan keys: %v", err)

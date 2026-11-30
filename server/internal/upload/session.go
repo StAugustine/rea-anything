@@ -117,9 +117,11 @@ func (s *Service) Begin(ctx context.Context, owner, filename string, size int64,
 	if open >= DefaultOpenPerUser {
 		return Progress{}, ErrTooManySessions
 	}
-	if err := s.roomFor(size); err != nil {
+	release, err := s.reserve(ctx, size, 0)
+	if err != nil {
 		return Progress{}, err
 	}
+	defer release()
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return Progress{}, fmt.Errorf("prepare storage: %w", err)
 	}
@@ -164,6 +166,11 @@ func (s *Service) Append(ctx context.Context, id, owner string, offset int64, bo
 		return before, &OffsetError{Received: before.Received}
 	}
 	room := min(s.partBytes(), session.Size-before.Received)
+	release, err := s.reserve(ctx, room, session.Size-before.Received)
+	if err != nil {
+		return before, err
+	}
+	defer release()
 	file, err := os.OpenFile(s.sessionPath(id), os.O_WRONLY|os.O_APPEND, sessionFileMode)
 	if err != nil {
 		return Progress{}, fmt.Errorf("open upload file: %w", err)

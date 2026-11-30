@@ -94,7 +94,7 @@ func (a *API) appendUpload(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(offsetHeader, strconv.FormatInt(wrong.Received, 10))
 		a.respond(w, http.StatusConflict, viewOf(state))
 		return
-	case errors.Is(err, upload.ErrNoSession), errors.Is(err, upload.ErrTooLarge):
+	case errors.Is(err, upload.ErrNoSession), errors.Is(err, upload.ErrTooLarge), errors.Is(err, upload.ErrStorageFull):
 		a.uploadFailure(w, err)
 		return
 	case err != nil:

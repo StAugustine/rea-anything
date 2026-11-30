@@ -121,7 +121,7 @@ func (w *Worker) spec(job store.Job, p profile.Profile, samplePath, key string, 
 		SamplePath: samplePath, SampleTarget: p.SampleTarget, WorkingDir: p.Directory(), Scratch: p.Scratch,
 		Network: w.Network, Runtime: w.Runtime,
 		MemoryBytes: memory, CPUs: w.CPUs, PIDs: w.PIDs,
-		Labels: map[string]string{"app": "rea-anything", "job": job.ID},
+		Labels: map[string]string{appLabel: appName, jobLabel: job.ID},
 	}
 }
 

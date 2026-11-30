@@ -80,7 +80,7 @@ func (w *Worker) inspectArchive(ctx context.Context, job store.Job, samplePath s
 		SamplePath: samplePath, SampleTarget: profile.ArchiveSample, WorkingDir: "/", Scratch: profile.ScratchRoot,
 		Network: isolatedNetwork, Runtime: w.Runtime,
 		MemoryBytes: w.MemoryBytes, CPUs: w.CPUs, PIDs: w.PIDs,
-		Labels: map[string]string{"app": "rea-anything", "job": job.ID, "stage": "inspect"},
+		Labels: map[string]string{appLabel: appName, jobLabel: job.ID, "stage": "inspect"},
 	}
 	var found inspection
 	exit, err := w.Sandbox.Run(runCtx, spec, func(stdout io.Reader) { found = lastJSONLine(stdout) })
