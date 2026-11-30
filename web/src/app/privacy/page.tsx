@@ -1,0 +1,43 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Header, SiteNav } from "@/components/Site";
+import { SiteFooter } from "@/components/SiteFooter";
+import styles from "@/components/pages.module.css";
+import { retentionText } from "@/lib/format";
+import { loadFormats } from "@/lib/server-api";
+
+export const metadata: Metadata = { title: "隐私说明" };
+
+export default async function PrivacyPage() {
+  const retention = retentionText((await loadFormats()).uploadTtlSeconds);
+  return (
+    <div>
+      <Header>
+        <SiteNav />
+      </Header>
+      <main className={styles.prose}>
+        <h1>隐私说明</h1>
+        <p>本站没有账号，不要求你提供姓名、邮箱或手机号。下面是我们实际会处理的数据。</p>
+        <h2>你上传的文件</h2>
+        <p>只用于在隔离沙箱里做静态分析，只有你和沙箱能访问，{retention}自动删除，不会公开、不提供下载。按 GitHub 链接取文件时，链接本身不保存。</p>
+        <h2>分析结果</h2>
+        <p>默认只有你能看到。入库前服务端会隐去密钥、令牌、私钥、证书、邮箱与手机号；程序里写的网络地址照原样保留。只有你主动选择公开后，别人才能看到，你可以随时改回私有或删除。结果不会自动过期。</p>
+        <h2>属主令牌</h2>
+        <p>浏览器里的一个 Cookie（rea_owner），用来认出哪些分析是你的，不用于跟踪，也没有任何第三方统计或广告脚本。清掉它就再也无法以属主身份访问之前的分析。</p>
+        <h2>自带密钥</h2>
+        <p>如果你填了自己的模型密钥，它只在本次分析期间加密保存，任务开始后即删除，不会写进日志、结果或错误信息。</p>
+        <h2>IP 地址</h2>
+        <p>只用于限流，防止免费额度被刷，限流记录最多保留 24 小时。网站入口不记录访问日志。</p>
+        <h2>第三方</h2>
+        <p>服务器由 Contabo（德国）托管；分析时，样本里的代码片段会发给模型服务（经 ZenMux 调用 DeepSeek）；网站证书由 Let&apos;s Encrypt 签发，它不接触访客数据。本站没有使用 CDN。</p>
+        <h2>备份</h2>
+        <p>数据库每小时在本机做一次加密备份，保留约两天；你删除或被下架的内容会随备份周期一起过期。</p>
+        <h2>你的权利与联系</h2>
+        <p>
+          想查看、删除你的数据，或对处理方式有疑问，发邮件到 <a href="mailto:hello@wqu.guru">hello@wqu.guru</a>。由于没有账号，我们只能通过分析链接和浏览器令牌确认你是属主。另见<Link href="/terms">使用条款</Link>。
+        </p>
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

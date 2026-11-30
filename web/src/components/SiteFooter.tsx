@@ -82,6 +82,7 @@ export async function SiteFooter() {
           <nav aria-label="规则" className={styles.group}>
             <span className={styles.groupTitle}>规则</span>
             <Link href="/terms">使用条款</Link>
+            <Link href="/privacy">隐私说明</Link>
             <Link href="/formats">支持的格式</Link>
             <a href={reportMailto}>举报与下架</a>
           </nav>
@@ -105,6 +106,7 @@ export async function SiteFooter() {
           <span>© {new Date().getUTCFullYear()} rea anything</span>
           <span className={styles.legalLinks}>
             <Link href="/terms">使用条款</Link>
+            <Link href="/privacy">隐私说明</Link>
             <a href={reportMailto}>举报内容</a>
           </span>
         </div>

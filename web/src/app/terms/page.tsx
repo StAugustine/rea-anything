@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Header, SiteNav } from "@/components/Site";
 import { SiteFooter } from "@/components/SiteFooter";
 import styles from "@/components/pages.module.css";
@@ -15,8 +16,8 @@ export default async function TermsPage() {
         <SiteNav />
       </Header>
       <main className={styles.prose}>
-        <h1>使用条款（草案）</h1>
-        <p>此为上线前草案，正式文本以后续公布为准。</p>
+        <h1>使用条款</h1>
+        <p>本站是个人维护的开源项目，仅供学习与安全研究参考。使用本站即表示你同意以下条款。</p>
         <h2>服务内容</h2>
         <p>你上传应用安装包或可执行文件后，我们在隔离沙箱中对其进行静态分析，生成涵盖架构、外联与权限的图谱。我们不运行、不调试任何上传文件。</p>
         <h2>上传限制</h2>
@@ -28,7 +29,13 @@ export default async function TermsPage() {
         <h2>结果免责</h2>
         <p>图谱与报告由程序与语言模型自动生成，可能存在遗漏或误判，仅供学习与安全研究参考，不构成任何安全结论或法律意见。</p>
         <h2 id="report">举报与下架</h2>
-        <p>若公开报告包含不当信息或侵犯你的权益，可通过报告页底部的 GitHub 链接提交举报（该页面公开，请勿粘贴敏感内容本身）。核实后我们将下架处理，且无法再次公开。</p>
+        <p>若公开报告包含不当信息或侵犯你的权益，可通过报告页底部的 GitHub 链接提交举报（该页面公开，请勿粘贴敏感内容本身），不方便公开的发邮件到 <a href="mailto:hello@wqu.guru">hello@wqu.guru</a>。一般在 2 个工作日内处理；核实后我们将下架，且无法再次公开。</p>
+        <h2>服务按现状提供</h2>
+        <p>本站免费提供，不保证可用性与结果的正确性，可能随时调整或停止。因使用本站产生的损失，在法律允许的范围内我们不承担责任。</p>
+        <h2>联系</h2>
+        <p>
+          <a href="mailto:hello@wqu.guru">hello@wqu.guru</a>。数据如何处理见<Link href="/privacy">隐私说明</Link>。
+        </p>
       </main>
       <SiteFooter />
     </div>

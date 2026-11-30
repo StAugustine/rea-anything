@@ -58,6 +58,7 @@ function planPages(fixtures) {
     { name: "mine--empty", path: "/mine", empty: true },
     { name: "formats", path: "/formats" },
     { name: "terms", path: "/terms" },
+    { name: "privacy", path: "/privacy" },
     { name: "compare", path: `/compare?a=${byName.get("apk-level-m4").id}&b=${byName.get("apk-level").id}` },
     { name: "report--anonymous", path: `/jobs/${byName.get("apk-level").id}/report`, anonymous: true },
     { name: "missing", path: `/jobs/${"0".repeat(32)}`, expect: 404 },
