@@ -4,7 +4,7 @@
 
 <h1 align="center">rea anything</h1>
 
-<p align="center">拖进来一个应用，几分钟后得到一张地图：它由哪些部分组成、连到哪里、要了哪些权限、哪里值得注意。只读，不运行。</p>
+<p align="center">拖入应用，几分钟生成架构、外联与权限图谱。只读分析，不运行。</p>
 
 <p align="center"><a href="README.md">简体中文</a> · <a href="README.en.md">English</a></p>
 
@@ -15,13 +15,13 @@
 
 <p align="center">⭐ 觉得有用就点个 Star，让更多做安全研究和学习逆向的人找到它。</p>
 
-![分析页：左边筛选，中间是证据图，右边是当前状态与最近的发现](docs/screenshots/analysis.png)
+![分析页：左侧筛选，中间为证据图，右侧为当前状态与最新发现](docs/screenshots/analysis.png)
 
-平台在一次性的沙箱里用 [rea](https://github.com/morluto/rea)（Ghidra + JADX）和 DeepSeek 模型对上传的文件做**静态分析**，发现实时出现在地图上，结果默认只有上传者能看，可以选择公开分享。仅供学习与安全研究参考。
+平台在一次性沙箱中使用 [rea](https://github.com/morluto/rea)（Ghidra + JADX）与 DeepSeek 模型对上传文件做**静态分析**，发现实时呈现在图谱上。结果默认私有，可由上传者主动公开分享。仅供学习与安全研究参考。
 
-## 跑一次要多久、花多少钱
+## 耗时与费用
 
-下面每行是一次真实运行（2026-11-28 至 29，DeepSeek V4.1 Flash 经 ZenMux，平台默认配置），导出在 [`web/fixtures/jobs/`](web/fixtures/jobs/)。每种格式只跑了一次，不是统计结果；单次分析有 $0.50 的硬上限。
+以下均为真实运行记录（2026-11-28 至 29，DeepSeek V4.1 Flash 经 ZenMux，默认配置），已导出至 [`web/fixtures/jobs/`](web/fixtures/jobs/)。每种格式仅跑一次，仅供参考；单次分析硬上限为 $0.50。
 
 | 样本 | 格式 | 大小 | 发现 | 耗时 | 花费 |
 | --- | --- | --- | --- | --- | --- |
@@ -36,38 +36,38 @@
 
 ## 支持的格式
 
-能分析的文件（以运行中的 `/formats` 页为准，它直接读后端的清单）：
+支持分析的文件格式（以站点 `/formats` 页实时读取的后端清单为准）：
 
 | 平台 | 格式 |
 | --- | --- |
 | Android | APK，以及拆分包 XAPK、APKS |
-| iOS | IPA（App Store 下载的加密主程序只读得到声明与权限，读不到代码） |
-| Windows | PE（EXE、DLL）；.NET 程序与单文件发布的 .NET 程序目前只读元数据；安装包 MSI、NSIS、Inno Setup（仅 7.1.1 做的）：取出里面的文件，分析主程序，不执行安装脚本 |
-| macOS | Mach-O、pkg 安装包、dmg 磁盘映像（HFS+ 与 APFS，加密的除外）、zip 里的 `.app` |
-| Linux | ELF、deb、rpm、AppImage |
-| Java | jar、war |
-| Electron | 打包好的应用与 asar 归档 |
-| 压缩包 | zip、tar、tar.gz、tar.xz、7z（带密码的除外）：解开后挑出里面的主程序来分析 |
+| iOS | IPA（App Store 加密包仅分析声明与权限，无法读取代码） |
+| Windows | PE（EXE、DLL）；.NET 与单文件 .NET 程序目前仅分析元数据；安装包 MSI、NSIS、Inno Setup（仅 7.1.1）：解包后分析主程序，不执行安装脚本 |
+| macOS | Mach-O、pkg 安装包、dmg 磁盘映像（HFS+ 与 APFS，加密除外）、ZIP 内的 `.app` |
+| Linux | ELF、DEB、RPM、AppImage |
+| Java | JAR、WAR |
+| Electron | 打包应用与 ASAR 归档 |
+| 压缩包 | ZIP、TAR、tar.gz、tar.xz、7z（加密除外）：解包后选取主程序分析 |
 
-认得出但不分析的：AAB。上传它会得到一句说明和该怎么办。
+认得出但不分析的：AAB（上传时将提示替代方案）。
 
-## 它长什么样
+## 界面预览
 
-下面几张图都来自界面夹具：`web/fixtures/jobs/` 里是真实运行导出的结果（已脱敏），不是画出来的示意。
+以下截图均来自界面夹具：`web/fixtures/jobs/` 为脱敏后的真实运行导出，非手工绘制的示意图。
 
 | | |
 | --- | --- |
 | ![首页](docs/screenshots/home.png) | ![报告页](docs/screenshots/report.png) |
-| 首页：产品窗口里是最新一张公开的真实地图 | 报告：一句话结论、四个计数、按镜头看证据图 |
+| 首页：示例窗口展示最新公开的真实图谱 | 报告：一句话结论、四项统计，按视角切换证据图 |
 | ![公开广场，按应用](docs/screenshots/gallery.png) | ![应用页](docs/screenshots/app.png) |
-| 公开广场：按每次分析或按应用看，可以按代码位置搜索 | 应用页：归为同一个应用的依据，两个版本之间变了什么 |
+| 公开广场：支持按分析或按应用浏览，可按代码位置搜索 | 应用页：应用归属依据与版本间变更对比 |
 
-几件值得先知道的事：
+几项核心设计：
 
-- **每个发现都带出处。** 证据图把发现连到它引用的类、文件、函数或检查项；「看到的」和「推断的」分开画。
-- **等的时候知道在等什么。** 排队页按前面各个任务的类型估时间；分析页有阶段条和「预计还要多久」的区间，不给假的倒计时；可以让浏览器在跑完时提醒。
-- **状态如实说。** 提前收尾、没有开始、中途停了、结果有限，各有一张卡片说明发生了什么、能做什么；卡片不说后端并不知道的事。
-- **按应用归在一起要有依据。** 只有包名相同、并且由同一把签名密钥签出（APK 的 v2 / v3 签名在沙箱里静态验证通过）的上传才算同一个应用。验证通过说明的是「同一把密钥」，不说明签名的人是谁。IPA 的签名不验证，所以一律标「未验证」、不合并。规矩写在 [`docs/reports/m22-app-identity.md`](docs/reports/m22-app-identity.md)。
+- **每条发现均带出处。** 证据图将发现关联至具体的类、文件、函数或检查项；「实证」与「推断」分开绘制。
+- **诚实预估等待时间。** 排队页依据前方任务类型估算耗时；分析页展示阶段进度与预估区间，不提供虚假倒计时，支持完成时浏览器通知。
+- **状态如实反馈。** 提前结束、未启动、中途中断、结果有限均对应独立状态卡片，说明原因与后续操作，不编造后端未知的信息。
+- **应用归并有据可查。** 仅合并包名相同且由同一签名密钥签出的上传（APK 的 v2/v3 签名在沙箱内静态校验）。验证通过仅代表「同一把密钥」，不代表开发者真实身份。IPA 暂不校验签名，一律标「未验证」且不合并。规则见 [`docs/reports/m22-app-identity.md`](docs/reports/m22-app-identity.md)。
 
 ## 常见问题
 
@@ -92,19 +92,19 @@ VirusTotal 回答的是「它是不是恶意的」：几十个杀毒引擎和沙
 <details>
 <summary>模型写的发现可信吗？</summary>
 
-不全可信。每条发现都标了是「看到的」还是「推断的」，并连到它引用的类、文件、函数或检查项；重要的结论请照着出处自己核对。模型的输出在服务端按固定结构校验、脱敏之后才入库，它不能让平台执行任何命令。
+不全可信。每条发现均标明了「实证」或「推断」，并关联引用的类、文件、函数或检查项；关键结论请对照出处核实。模型输出在服务端按固定结构校验并脱敏后才入库，无法使平台执行任何命令。
 </details>
 
 <details>
 <summary>可以分析别人的应用吗？</summary>
 
-平台只做静态分析，用于学习和安全研究；你需要自己确认这样做符合所在地的法律和软件的许可条款。破解类的请求（绕过授权、去除 DRM、注册机、补丁）不提供，也不接受这类贡献。见 [使用条款](docs/legal/terms.md) 与下面的合规边界。
+平台只做静态分析，用于学习与安全研究；请自行确认符合当地法律及软件许可条款。不提供授权绕过、去除 DRM、注册机、补丁等破解类功能，也不接受此类贡献。详见 [使用条款](docs/legal/terms.md) 与下方合规边界。
 </details>
 
 <details>
 <summary>能用自己的模型密钥吗？</summary>
 
-能。部署时设置了 `REA_KEY_SEAL_SECRET`，排队页就会出现「换成我的密钥」：填一把自己的 ZenMux 密钥，任务改走单独的通道，不再占平台额度。密钥只用于这一次分析，加密存放，用完即删，不写入日志、结果和错误信息。
+可以。部署时配置 `REA_KEY_SEAL_SECRET` 后，排队页将提供「使用我的密钥」选项：填写个人 ZenMux 密钥后，任务走独立通道，不消耗平台额度。密钥仅用于该次分析，加密暂存、用完即焚，绝不写入日志、结果或错误信息。
 </details>
 
 ## 合规边界
@@ -117,9 +117,9 @@ VirusTotal 回答的是「它是不是恶意的」：几十个杀毒引擎和沙
 - **结果默认私有。** 公开要上传者主动选择；结果在入库前按规则脱敏（密钥、令牌、私钥、证书、邮箱与手机号；程序里写的网络地址，包括内网地址，照原样保留）。规则认不出的不在其中，所以公开之前请自己再看一遍。
 - **可以举报和下架。** 任何公开报告都能被下架，被下架的文件之后不能再公开。见 [`SECURITY.md`](SECURITY.md) 与 [`docs/legal/report-process.md`](docs/legal/report-process.md)。
 
-## 本地跑起来
+## 本地运行
 
-需要：Docker（Desktop 或 Engine）、Go、Node.js 与 pnpm、`jq`、`curl`，以及一把 [ZenMux](https://zenmux.ai) 的 API 密钥。构建沙箱镜像要下载 Ghidra，镜像约 3.2GB，先确认磁盘有 15GB 以上的空闲。
+需要：Docker（Desktop 或 Engine）、Go、Node.js 与 pnpm、`jq`、`curl`，以及一把 [ZenMux](https://zenmux.ai) API 密钥。构建沙箱镜像需下载 Ghidra，镜像约 3.2GB，请确保磁盘有 15GB 以上可用空间。
 
 ```sh
 docker build -f runner/Dockerfile -t rea-runner .
@@ -152,7 +152,7 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 | `REA_IP_HOURLY` | 每个来源地址每小时可上传的次数；端到端脚本会把它调高 | `10` |
 | `REA_RUN_LIMIT_USD` | 单次分析的费用上限 | `0.50` |
 | `REA_DAILY_LIMIT_USD` | 平台密钥每个 UTC 自然日的费用上限 | `3.00` |
-| `REA_TOTAL_LIMIT_USD` | 整本账的累计上限，`0` 为关闭 | `3.00` |
+| `REA_TOTAL_LIMIT_USD` | 整本账的累计上限，`0` 为关闭 | `5.00` |
 | `REA_CONCURRENCY` | 平台密钥的分析同时跑几个 | `1` |
 | `REA_BYOK_CONCURRENCY` | 另开几条只跑用户自带密钥的通道；`0` 为不开，每条要再留 6GB 内存 | `1` |
 | `REA_KEY_SEAL_SECRET` | 32 字节的十六进制串；设置后才接受用户自带密钥 | 空 |
@@ -162,7 +162,7 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 
 本地 compose 用的是加固过的 runc，适合开发。对不可信的上传开放服务之前，沙箱要换成独立机器上的 gVisor，见 [`docs/deploy.md`](docs/deploy.md)。
 
-## 它是怎么工作的
+## 工作原理
 
 ```
 上传 → 校验 → 本地私有存储 → 入队 → worker 拉起沙箱 → rea 静态分析
@@ -191,9 +191,9 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 | `samples.lock` | 测试用的开源样本清单：来源、sha256、许可证。样本本身不进仓库 |
 | `docs/` | 构建计划、进度记录、技术调研、部署方案、法律文本草案 |
 
-## 改界面
+## 前端开发与验收
 
-界面的活不需要模型，也不需要 Docker：
+界面开发无需模型与 Docker：
 
 ```sh
 tools/shots.sh
