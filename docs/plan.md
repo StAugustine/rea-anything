@@ -380,8 +380,25 @@
 
 验收：`tools/check.sh`、`tools/shots.sh` 通过；一次真实分析的 `endpoints` 列出样本里的服务地址。
 
+## M36 上线 contabo 内测（2026-11-30 用户要求：「新建一个 loop，把整个跑通，域名已经配置好了 rea.wqu.guru」）
+- 决定（2026-11-30 用户）：入口用 Caddy 直连（不接 Cloudflare，`rea.wqu.guru` 灰云直接解析到 `77.216.153.16`），公开广场开放；开发预算提到 $5.00，生产关掉累计上限、每日 $2.00
+- 机器：Contabo Cloud VPS 8 Core（8 vCPU / 24GB / 300GB SSD，x86_64，Ubuntu 24.04，德国），ssh 别名 `contabo`（用户 `ubuntu`，免密 sudo）。代码在 `~/rea-anything`，密钥在 `~/.config/rea/env`（0600），数据目录属主 65532
+- [x] 机器加固：SSH 只认密钥、禁 root、`AllowUsers ubuntu`；ufw 默认拒绝入站；fail2ban；自动安全更新（不自动重启）
+- [x] Docker 29 + gVisor（runsc，systrap，`--network=sandbox`），日志轮转，live-restore
+- [x] runsc 下沙箱出网：gVisor 自带网络栈，到不了 Docker 内置 DNS（127.0.0.11），`egress-proxy` 解析不出来，第一次 `tools/e2e.sh` 以 `the model service could not be reached` 失败。改成给 `rea-sandbox` 固定网段、egress-proxy 固定地址（`REA_EGRESS_ADDRESS`，默认 172.30.251.10），worker 按地址传代理；e2e 的出网探针改用与沙箱相同的 runtime（原来固定用 runc，测不出这个问题）
+- [ ] runsc 下验收：`tools/e2e.sh`、`tools/e2e-byok.sh` 通过；`tools/e2e-formats.sh` 按预算挑每个已接入格式一个样本（不够就先跑原生、压缩包、.NET 各一个），记下各自耗时与 macOS 上 runc 的对比；确认 Ghidra 原生反编译器、JADX、dsh 原生绑定能加载，`/scratch` 卷属主与写入正常，bind mount 的属主（65532 写 `/data`、10001 读样本）正常
+- [ ] 生产编排 `deploy/compose.prod.yaml`（叠在 `compose.yaml` 上）：Caddy 在 edge 前面，自动申请 `rea.wqu.guru` 的证书，开 80/443，请求体不缓冲、上限大于 32MB，SSE 不缓冲；`-trusted-proxies` 加上 Caddy 的固定地址；`REA_RUNNER_RUNTIME=runsc`、`REA_TOTAL_LIMIT_USD=0`、`REA_DAILY_LIMIT_USD=2.00`、`REA_SITE_URL=https://rea.wqu.guru`、`REA_REPORT_URL` 指向仓库；edge 不再发布到宿主端口；ufw 改为 80/443 对所有人开放，删掉 Cloudflare 那 22 条。注意 Docker 发布的端口不经过 ufw，除 80/443 外不得发布任何端口
+- [ ] 发布方式：没有镜像仓库，暂在服务器上按 commit 构建并打 tag（与 `docs/deploy.md`「只拉取不构建」的出入写进文档）；`tools/deploy.sh <commit>` 把仓库同步过去、构建、`up -d`，回滚是用上一个 commit 再跑一次；开机自启
+- [ ] 备份：systemd timer 每小时跑 `tools/backup.sh`，本机保留最近 48 份；花费账本一起拷；`REA_BACKUP_KEY` 生成后只放在 timer 的环境文件里，并提醒用户另存一份；异地存放见「待确认」；在这台机器上做一次恢复演练
+- [ ] 监控（最小可用）：一个定时脚本读 `/metrics` 与磁盘水位，超阈值时写日志并发通知（通知方式见「待确认」）；`server stats` 可用
+- [ ] 公开广场开放前补齐：条款、隐私政策、举报流程页面（草案在 `docs/legal/`）；运营主体与联系邮箱见「待确认」，没有答复之前公开广场保持关闭、站点不允许收录
+- [ ] 文档：`docs/deploy.md` 改成实际做法（单机、Caddy 直连、runsc 的 DNS 问题与固定地址、构建与回滚、备份与监控）
+- [ ] 线上验收：经 `https://rea.wqu.guru` 走一遍上传 → 分析 → 公开 → 下架 → 删除（`tools/e2e.sh` 支持指向外部地址，或另写一个只走公网接口的脚本）；证书有效、HTTP 跳 HTTPS、`/metrics` 与 9090 从外网不可达、沙箱容器的 runtime 是 runsc
+
+验收：`tools/check.sh` 通过；runsc 下 `tools/e2e.sh`、`tools/e2e-byok.sh` 通过；线上验收通过；备份 timer 产生过备份且恢复演练通过。
+
 ## 不在自主范围内（需要用户）
-- 购买机器、域名与 DNS、对外部署、在生产 Linux 上验证 gVisor
+- 购买机器、域名与 DNS（M36 只部署到 contabo 与 `rea.wqu.guru`，其他机器与 DNS 记录仍不碰）
 - 把仓库设为公开、启用 CI、选择许可证
 - 运营主体、联系邮箱、法律文本定稿
-- 提高开发期模型预算（2026-11-29 已提到 $3.00）
+- 提高开发期模型预算（2026-11-30 已提到 $5.00）

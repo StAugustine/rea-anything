@@ -2,7 +2,8 @@
 
 ## 当前
 - 里程碑：M0–M25 验收通过。M26–M29 解包做完并接成可上传的类型，都没有端到端真实分析通过的记录；M30（AAB）没有接入；M31 两项评估后没有做；M32 三项做完两项。2026-11-29 用户答复了待确认 12–14，预算提到 $3.00，ZenMux 已恢复，Docker 虚拟机内存调到约 19.5GB；M26–M29、M32、M33、M34 已验收
-- 累计模型花费：$1.8898 / $3.00
+- 当前里程碑：M36 上线 contabo 内测
+- 累计模型花费：$1.9464 / $5.00（2026-11-30 提到 $5.00）
 
 ## 待确认
 第 1 项会让循环提前停；其余不阻塞，已按"推荐"先做，回复后再改。
@@ -60,6 +61,16 @@
 14. ~~**`unpack/testdata/apfs.img` 用 `.img` 扩展名提交是否可以**~~ **已答复（2026-11-29）：可以，保持现状。** 原问题：（2026-11-29，M25；不阻塞，已提交）。它是本机 `hdiutil` 拿随机拼的单词做的 82KB 测试映像，不是样本；历史审计一律不许 `.dmg` 进仓库，所以换了扩展名，并写进了 `AGENTS.md`。
    - A：可以（现状）。
    - B：不可以，改成测试时现场生成（只有 macOS 上能跑这条测试）。
+15. **备份的异地存放位置**（2026-11-30，M36，不阻塞上线，阻塞 M36 验收）。备份目录和数据库在同一块盘上，机器坏了一起丢。
+   - A（推荐）：每天把加密后的备份 rsync 到你指定的另一台机器（需要一个 ssh 目标，只给写一个目录的权限）。
+   - B：放到对象存储（S3 兼容，需要一个只能写一个桶的密钥）。
+   - C：暂时只放本机，接受机器整体损坏时丢数据。
+   `REA_BACKUP_KEY` 会生成在 contabo 的环境文件里，**你需要另存一份**，丢了备份打不开。
+16. **告警发到哪里**（2026-11-30，M36，不阻塞）。磁盘水位、排队过久、当日花费到 80%、清理没在跑这几项要通知到人。
+   - A（推荐）：Telegram 机器人（需要 bot token 与 chat id）。
+   - B：邮件。
+   - C：暂不通知，只写日志，靠你上去看 `server stats`。
+17. **运营主体与联系邮箱**（2026-11-30，M36，阻塞公开广场）。条款、隐私政策、举报流程里都留了占位。没有答复前站点照常运行，但公开广场保持关闭、不允许收录。
 
 ## 记录
 - 2026-11-27 初始化仓库、零注释检查、本地 lint 与单元测试门禁、构建计划与循环协议
@@ -1515,3 +1526,12 @@
   - 报告页「它连向哪里」：`tools/shots.sh` 全部通过（256 页）；看了 Cicada APK 报告页 1440 与 390 的截图
   - 真实分析一次：Cicada 1.10.1 的 APK，完成，21 条发现、28 步、$0.0352；`endpoints` 列出 6 个主机（api.ant-ling.com、chat.ant-ling.com、openrouter.ai、zenmux.ai、api.github.com、cicada.indaloop.app），都是「看到请求」，与此前那次超时运行在发现里写到的服务地址一致。累计 $1.9250 / $3.00
   - 没做：没有用带内网地址的样本跑真实分析看模型会不会写出来（由约定、单元测试与 worker 测试覆盖）；域名解析成 IP 不做，那需要按样本内容对外发请求
+- 2026-11-30 M36：contabo 初始化与 runsc 首次真实运行
+  - 机器：Contabo Cloud VPS 8 Core，x86_64 AMD EPYC（KVM，无嵌套虚拟化），8 vCPU / 23GiB / 290GB，Ubuntu 24.04.5，内核 6.8，德国。到 `zenmux.ai` 约 0.3 秒
+  - 加固：`/etc/ssh/sshd_config.d/00-hardening.conf`（禁 root、禁密码与键盘交互、`AllowUsers ubuntu`、`MaxAuthTries 3`、关 X11 与 agent 转发）；ufw 默认拒绝入站，22 放行（来源不限：用户经代理连接，出口地址会变），443 暂只放 Cloudflare 的 22 个网段（M36 改为 Caddy 直连后要换掉）；fail2ban（sshd，10 分钟 5 次封 1 小时）；自动安全更新已开、不自动重启。root 密码只留给 Contabo 的 VNC 控制台
+  - Docker 29.10.1 + runsc release-20261123.2，`daemon.json` 注册 `runsc`（`--platform=systrap --network=sandbox`），日志驱动 `local` 带轮转，`live-restore`。runner 镜像在机器上构建 3 分 30 秒，3.2GB
+  - Linux 上数据目录要先建成 65532 所有、0700，否则 api 写不进去；e2e 以 root 跑，否则「上传文件没有遗留」那条会因为读不到目录而恒为 0、形同虚设
+  - 第一次 `tools/e2e.sh`（runsc）失败：`the model service could not be reached`，$0。原因是 gVisor 的网络栈到不了 Docker 内置 DNS（容器里 `/etc/resolv.conf` 指向 127.0.0.11，runc 下由宿主 iptables 转走，runsc 下是沙箱自己的回环），`egress-proxy` 解析失败（`EAI_AGAIN`）。e2e 的出网探针固定用 runc，所以「出网白名单」那一步照样通过，没有提前暴露
+  - 修复：`rea-sandbox` 固定网段 `REA_SANDBOX_SUBNET`（默认 172.30.251.0/24），egress-proxy 在其中固定地址 `REA_EGRESS_ADDRESS`（默认 172.30.251.10），worker 的 `-runner-proxy` 按地址给；模型域名由代理解析，沙箱里不需要 DNS。探针改用 `REA_RUNNER_RUNTIME`。手工核对 runsc 下：经代理 `zenmux.ai` 200，`example.com` 被拒，直连 `ENETUNREACH`
+  - 第二次 `tools/e2e.sh`（runsc）通过：19 条发现、22 步、$0.0214，脚本全程 272 秒；发布、缓存头、下架跟随样本、删除、撤销下架都过。远程账本 23 行已并入 `.loop/spend.jsonl`（这次没有先把本地账本拷过去，之后按 `docs/loop.md` 的新规矩做）
+

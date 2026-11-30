@@ -37,14 +37,16 @@ docker image inspect rea-runner >/dev/null || docker build -f runner/Dockerfile 
 
 ## 停止条件（出现任一就停止循环并通知用户）
 - `docs/plan.md` 里所有里程碑验收通过
-- 累计模型花费达到 $3.00
+- 累计模型花费达到 $5.00
 - 同一个任务连续 3 次迭代失败
 - 同一个页面的对照验收连续 3 次迭代都有修不掉、又说不出理由的差异
 - 所有剩余任务都在「待确认」中
 
 ## 硬性边界（无论任何情况）
 - 不改动 hetzner3 的任何状态；只允许只读检查
-- 不购买服务器，不改 DNS，不对外公开部署，不删除远端资源
+- 不购买服务器，不改 DNS，不删除远端资源
+- 对外部署只限 M36 的 contabo（ssh 别名 `contabo`）与 `rea.wqu.guru`；不改这台机器的 SSH 登录方式（只认密钥、`ubuntu` 用户），改防火墙前先确认 22 仍放行
+- 远程机器上跑真实分析时，先把 `.loop/spend.jsonl` 拷到远程的 `$REA_DATA_DIR/spend.jsonl`，跑完把新增的行并回本地；平台每日额度与累计上限都以合并后的账本为准
 - 不改变仓库的可见性，不创建或评论 GitHub issue、PR、release，不改写已推送的 git 历史
 - 不用 `--no-verify`，不降低 lint 或测试标准来让检查通过
 - 不提交密钥、样本文件、`.env`

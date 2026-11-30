@@ -70,10 +70,10 @@ services:
       - -image=${REA_RUNNER_IMAGE:-rea-runner}
       - -network=rea-sandbox
       - -runtime=${REA_RUNNER_RUNTIME:-}
-      - -runner-proxy=http://egress-proxy:3128
+      - -runner-proxy=http://${REA_EGRESS_ADDRESS:-172.30.251.10}:3128
       - -run-limit=${REA_RUN_LIMIT_USD:-0.50}
       - -daily-limit=${REA_DAILY_LIMIT_USD:-3.00}
-      - -total-limit=${REA_TOTAL_LIMIT_USD:-3.00}
+      - -total-limit=${REA_TOTAL_LIMIT_USD:-5.00}
       - -concurrency=${REA_CONCURRENCY:-1}
       - -byok-concurrency=${REA_BYOK_CONCURRENCY:-1}
     environment:
@@ -97,7 +97,10 @@ services:
     <<: *hardened
     build: ./egress-proxy
     command: ["-listen", ":3128", "-allow", "zenmux.ai:443"]
-    networks: [sandbox, egress]
+    networks:
+      sandbox:
+        ipv4_address: ${REA_EGRESS_ADDRESS:-172.30.251.10}
+      egress: {}
 
 networks:
   front:
@@ -110,3 +113,6 @@ networks:
   sandbox:
     name: rea-sandbox
     internal: true
+    ipam:
+      config:
+        - subnet: ${REA_SANDBOX_SUBNET:-172.30.251.0/24}

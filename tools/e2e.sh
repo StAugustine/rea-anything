@@ -14,6 +14,8 @@ export REA_IP_HOURLY="${REA_IP_HOURLY:-500}"
 export REA_SITE_URL="${REA_SITE_URL:-http://localhost:$REA_WEB_PORT}"
 export REA_REPORT_URL="${REA_REPORT_URL:-https://github.com/example/rea-anything}"
 runner_image="${REA_RUNNER_IMAGE:-rea-runner}"
+runner_runtime="${REA_RUNNER_RUNTIME:-runc}"
+egress="http://${REA_EGRESS_ADDRESS:-172.30.251.10}:3128"
 min_findings="${REA_E2E_MIN_FINDINGS:-5}"
 job_timeout="${REA_E2E_TIMEOUT_SECONDS:-600}"
 base="http://localhost:$REA_WEB_PORT"
@@ -48,11 +50,11 @@ sandbox_fetch() {
   mode="$1"
   url="$2"
   if [ "$mode" = "proxied" ]; then
-    docker run --rm --init --network rea-sandbox \
-      -e HTTPS_PROXY=http://egress-proxy:3128 -e HTTP_PROXY=http://egress-proxy:3128 -e NODE_USE_ENV_PROXY=1 \
+    docker run --rm --init --runtime "$runner_runtime" --network rea-sandbox \
+      -e HTTPS_PROXY="$egress" -e HTTP_PROXY="$egress" -e NODE_USE_ENV_PROXY=1 \
       --entrypoint node "$runner_image" -e "$probe" "$url" | tail -1
   else
-    docker run --rm --init --network rea-sandbox --entrypoint node "$runner_image" -e "$probe" "$url" | tail -1
+    docker run --rm --init --runtime "$runner_runtime" --network rea-sandbox --entrypoint node "$runner_image" -e "$probe" "$url" | tail -1
   fi
 }
 
