@@ -11,7 +11,7 @@ export default function MinePage() {
         <SiteNav current="mine" />
       </Header>
       <MineList />
-      <Footer width={960}>
+      <Footer width={1240}>
         <span className={siteStyles.footerText}>「我的地图」基于当前浏览器的本地匿名凭证列出。更换浏览器或清除站点数据后，私有记录将无法找回。</span>
       </Footer>
     </div>

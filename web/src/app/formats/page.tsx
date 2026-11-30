@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Header, SiteNav } from "@/components/Site";
 import { SiteFooter } from "@/components/SiteFooter";
-import styles from "@/components/pages.module.css";
-import { formatBytes, kindName, supportLabel, supportNote, type Support } from "@/lib/format";
+import styles from "./formats.module.css";
+import { formatBytes, kindName, platformOf, supportNote, type Support } from "@/lib/format";
 import type { FormatSupport } from "@/lib/formats";
 import { loadFormats } from "@/lib/server-api";
 
@@ -17,52 +17,67 @@ const headings: Record<Support, string> = {
   unsupported: "可识别，暂不支持分析",
 };
 
+const blurbs: Record<Support, string> = {
+  full: "解包、反编译、读清单与代码，生成完整地图。",
+  metadata: "读取元数据与结构，给出概览。",
+  unsupported: "能认出类型，但暂时不分析；可以换一种形式上传。",
+};
+
 function Group({ support, formats }: { support: Support; formats: FormatSupport[] }) {
   if (formats.length === 0) return null;
   return (
-    <section>
-      <h2>{headings[support]}</h2>
-      <table className={styles.formats}>
-        <thead>
-          <tr>
-            <th scope="col">格式</th>
-            <th scope="col">支持程度</th>
-            <th scope="col">{support === "unsupported" ? "替代方案" : "分析范围"}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {formats.map((format) => (
-            <tr key={format.kind}>
-              <th scope="row">{kindName(format.kind)}</th>
-              <td>{supportLabel(format.support)}</td>
-              <td>{supportNote(format.kind, format.support)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <section className={styles.group}>
+      <div className={styles.groupHead}>
+        <h2 className={styles.groupTitle}>
+          <span className={`${styles.groupDot} ${styles[`groupDot_${support}`]}`} aria-hidden="true" />
+          {headings[support]}
+          <span className={styles.groupCount}>{formats.length}</span>
+        </h2>
+        <p className={styles.groupText}>{blurbs[support]}</p>
+      </div>
+      <ul className={styles.cards}>
+        {formats.map((format) => (
+          <li key={format.kind} className={styles.card}>
+            <span className={styles.cardHead}>
+              <span className={styles.cardName}>{kindName(format.kind)}</span>
+              <span className={styles.cardPlatform}>{platformOf(format.kind)}</span>
+            </span>
+            <span className={styles.cardNote}>
+              {support === "unsupported" ? <span className={styles.cardLabel}>替代方案</span> : null}
+              {supportNote(format.kind, format.support)}
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
 export default async function FormatsPage() {
   const { formats, maxUploadBytes } = await loadFormats();
+  const full = formats.filter((format) => format.support === "full").length;
   return (
     <div>
       <Header>
         <SiteNav />
       </Header>
-      <main className={styles.prose}>
-        <h1>支持的格式</h1>
-        <p>
-          文件类型按内容识别，不依赖扩展名。所有分析均为静态进行，不运行、不调试上传文件。
-          {maxUploadBytes > 0 ? `单文件上限 ${formatBytes(maxUploadBytes)}。` : ""}
-        </p>
-        {formats.length === 0 ? <p>暂无法获取格式列表，请稍后重试。</p> : null}
+      <main className={styles.main}>
+        <section className={styles.intro}>
+          <span className={styles.eyebrow}>支持的格式</span>
+          <h1 className={styles.title}>{full > 0 ? `${full} 种格式，拖进来就能看。` : "支持的格式"}</h1>
+          <p className={styles.lede}>
+            按文件内容识别类型，不看扩展名；压缩包、安装器会先解开再找主程序。
+            {maxUploadBytes > 0 ? `单个文件最大 ${formatBytes(maxUploadBytes)}。` : ""}
+          </p>
+        </section>
+        {formats.length === 0 ? <p className={styles.lede}>暂无法获取格式列表，请稍后重试。</p> : null}
         {order.map((support) => (
           <Group key={support} support={support} formats={formats.filter((format) => format.support === support)} />
         ))}
-        <h2>未列出的格式</h2>
-        <p>无法识别的文件将在上传时拦截。使用其他打包器的安装程序可能会被识别为普通可执行文件，此时仅能分析安装器本身。</p>
+        <aside className={styles.aside}>
+          <h2 className={styles.asideTitle}>没有列出的格式</h2>
+          <p className={styles.asideText}>认不出的文件会在上传时拦下。用其他打包器做的安装程序可能被识别成普通可执行文件，这时只能分析安装器本身。</p>
+        </aside>
       </main>
       <SiteFooter />
     </div>

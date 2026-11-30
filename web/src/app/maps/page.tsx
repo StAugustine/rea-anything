@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OrbitMap } from "@/components/OrbitMap";
-import { Header, SiteNav, siteStyles } from "@/components/Site";
+import { Header, SiteNav } from "@/components/Site";
 import { SiteFooter } from "@/components/SiteFooter";
 import { initialOf, platformOf } from "@/lib/format";
 import { apiQuery, appPlatforms, appsQuery, conditions, facetQuery, isFiltered, mapsLink, maxSearchLength, pageLink, platformCounts, platformGroups, readMapSearch, toggled, type MapSearch } from "@/lib/formats";
@@ -18,10 +18,7 @@ const pageSize = 24;
 function Facet({ href, name, count, on }: { href: string; name: string; count?: number | undefined; on: boolean }) {
   const inside = (
     <>
-      <span className={styles.facetName}>
-        <span className={`${styles.box} ${on ? styles.boxOn : ""}`} aria-hidden="true" />
-        {name}
-      </span>
+      <span className={styles.facetName}>{name}</span>
       {count === undefined ? null : (
         <span className={styles.facetCount} aria-hidden="true">
           {count}
@@ -91,74 +88,63 @@ function Filters({ search, facets }: { search: MapSearch; facets: Facets | undef
   );
 }
 
-function Rows({ jobs }: { jobs: readonly Listing[] }) {
+function Cards({ jobs }: { jobs: readonly Listing[] }) {
   return (
-    <table className={styles.table}>
-      <thead>
-        <tr>
-          <th scope="col">应用 · 版本</th>
-          <th scope="col">平台</th>
-          <th scope="col" className={styles.number}>
-            发现
-          </th>
-          <th scope="col" className={styles.number}>
-            代码位置
-          </th>
-          <th scope="col">完成时间</th>
-        </tr>
-      </thead>
-      <tbody>
-        {jobs.map((job) => (
-          <tr key={job.id}>
-            <th scope="row">
-              <Link className={styles.rowLink} href={`/jobs/${job.id}/report`}>
-                <span className={styles.rowName}>{job.app_name ?? "未命名应用"}</span>
-                {job.version ? <span className={styles.rowVersion}>{job.version}</span> : null}
-              </Link>
-              {job.headline ? <span className={styles.rowLine}>{job.headline}</span> : null}
-            </th>
-            <td className={styles.platform}>
-              <span className={styles.cellLabel}>平台 </span>
-              {platformOf(job.kind)}
-            </td>
-            <td className={styles.number}>
-              <span className={styles.cellLabel}>发现 </span>
-              {job.categories.length}
-              {job.inferred ? <span className={styles.rowNote}> · {job.inferred} 条推断</span> : null}
-            </td>
-            <td className={styles.number}>
-              <span className={styles.cellLabel}>代码位置 </span>
-              {job.origins ?? 0}
-            </td>
-            <td className={styles.date}>
-              <span className={styles.cellLabel}>完成时间 </span>
-              {isoDay(job.finished_at ?? job.created_at)}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ul className={styles.cards}>
+      {jobs.map((job) => {
+        const name = job.app_name ?? "未命名应用";
+        return (
+          <li key={job.id}>
+            <Link className={styles.card} href={`/jobs/${job.id}/report`}>
+              <span className={styles.thumb} aria-hidden="true">
+                <OrbitMap items={job.categories.map((category) => ({ category }))} initial={initialOf(name)} label="" whole />
+              </span>
+              <span className={styles.cardBody}>
+                <span className={styles.cardHead}>
+                  <span className={styles.cardName}>
+                    {name}
+                    {job.version ? <span className={styles.cardVersion}>{job.version}</span> : null}
+                  </span>
+                  <span className={styles.platformTag}>{platformOf(job.kind)}</span>
+                </span>
+                {job.headline ? <span className={styles.cardLine}>{job.headline}</span> : null}
+                <span className={styles.cardMeta}>
+                  <span>
+                    {job.categories.length} 个发现
+                    {job.inferred ? ` · ${job.inferred} 条推断` : ""} · {job.origins ?? 0} 处代码位置
+                  </span>
+                  <span>{isoDay(job.finished_at ?? job.created_at)}</span>
+                </span>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 function Apps({ apps }: { apps: readonly AppCard[] }) {
   return (
-    <ul className={styles.apps}>
+    <ul className={styles.cards}>
       {apps.map((app) => {
         const name = app.latest?.app_name ?? app.identifier;
         return (
           <li key={app.id}>
-            <Link className={styles.app} href={`/apps/${app.id}`}>
+            <Link className={styles.card} href={`/apps/${app.id}`}>
               <span className={styles.thumb} aria-hidden="true">
                 <OrbitMap items={(app.latest?.categories ?? []).map((category) => ({ category }))} initial={initialOf(name)} label="" whole />
               </span>
-              <span className={styles.appBody}>
-                <span className={styles.appName}>{name}</span>
+              <span className={styles.cardBody}>
+                <span className={styles.cardHead}>
+                  <span className={styles.cardName}>{name}</span>
+                  <span className={styles.platformTag}>{platformOf(app.latest?.kind ?? (app.platform === "ios" ? "ipa" : "apk"))}</span>
+                </span>
                 <span className={styles.appIdentifier}>{app.identifier}</span>
                 <span className={styles.appFacts}>
                   <span className={`${styles.badge} ${app.verified ? styles.badgeVerified : ""}`}>{app.verified ? "签名已验证" : "未验证"}</span>
                   <span>
-                    {platformOf(app.latest?.kind ?? (app.platform === "ios" ? "ipa" : "apk"))} · {app.versions} 次公开分析{app.latest?.version ? ` · 最新 ${app.latest.version}` : ""}
+                    {app.versions} 次公开分析{app.latest?.version ? ` · 最新 ${app.latest.version}` : ""}
                   </span>
                 </span>
                 <span className={styles.appNote}>
@@ -201,46 +187,54 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
         <SiteNav current="maps" />
       </Header>
       <main className={styles.main}>
-        <div className={styles.head}>
-          <div className={styles.headText}>
-            <h1 className={styles.title}>公开地图</h1>
-            <span className={styles.resultLine} role="status">
-              {resultLine}
-            </span>
-          </div>
-          <nav className={styles.views} aria-label="聚合方式">
-            <Link className={styles.view} href={mapsLink(search, { by: "job" })} aria-current={byApp ? undefined : "page"}>
-              按分析
-            </Link>
-            <Link className={styles.view} href={mapsLink(search, { by: "app", platform: appPlatforms.includes(search.platform) ? search.platform : "" })} aria-current={byApp ? "page" : undefined}>
-              按应用
-            </Link>
-          </nav>
-        </div>
-
-        <form className={styles.search} action="/maps" method="get" role="search">
-          {byApp ? <input type="hidden" name="by" value="app" /> : null}
-          {search.platform ? <input type="hidden" name="platform" value={search.platform} /> : null}
-          {!byApp && search.has.length > 0 ? <input type="hidden" name="has" value={search.has.join(",")} /> : null}
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>{byApp ? "包名或 bundle id" : "应用名或包名"}</span>
-            <input type="search" name="q" defaultValue={search.q} maxLength={maxSearchLength} placeholder={byApp ? "例如 org.example" : "例如 level 或 org.example"} autoComplete="off" />
-          </label>
-          {byApp ? null : (
+        <section className={styles.intro}>
+          <span className={styles.eyebrow}>公开广场</span>
+          <h1 className={styles.title}>公开地图</h1>
+          <p className={styles.lede}>看看别人公开的应用地图：它怎么搭起来、连向哪里、要了哪些权限。</p>
+          <form className={styles.search} action="/maps" method="get" role="search">
+            {byApp ? <input type="hidden" name="by" value="app" /> : null}
+            {search.platform ? <input type="hidden" name="platform" value={search.platform} /> : null}
+            {!byApp && search.has.length > 0 ? <input type="hidden" name="has" value={search.has.join(",")} /> : null}
             <label className={styles.field}>
-              <span className={styles.fieldLabel}>代码位置（类、文件、检查项）</span>
-              <input type="search" name="origin" defaultValue={search.origin} maxLength={maxSearchLength} placeholder="例如 OkHttpClient 或 AndroidManifest.xml" autoComplete="off" spellCheck={false} />
+              <svg aria-hidden="true" className={styles.fieldIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+              <span className={styles.fieldLabel}>{byApp ? "包名或 bundle id" : "应用名或包名"}</span>
+              <input type="search" name="q" defaultValue={search.q} maxLength={maxSearchLength} placeholder={byApp ? "包名或 bundle id，例如 org.example" : "应用名或包名，例如 level"} autoComplete="off" />
             </label>
-          )}
-          <button type="submit" className={siteStyles.buttonDark}>
-            搜索
-          </button>
-          {filtered ? (
-            <Link className={styles.clear} href={mapsLink({ ...search, q: "", origin: "", platform: "", has: [] })}>
-              清除条件
-            </Link>
-          ) : null}
-        </form>
+            {byApp ? null : (
+              <label className={`${styles.field} ${styles.fieldOrigin}`}>
+                <span className={styles.fieldLabel}>代码位置（类、文件、检查项）</span>
+                <input type="search" name="origin" defaultValue={search.origin} maxLength={maxSearchLength} placeholder="代码位置，例如 OkHttpClient" autoComplete="off" spellCheck={false} />
+              </label>
+            )}
+            <button type="submit" className={styles.submit}>
+              搜索
+            </button>
+          </form>
+        </section>
+
+        <div className={styles.toolbar}>
+          <span className={styles.resultLine} role="status">
+            {resultLine}
+          </span>
+          <div className={styles.toolbarEnd}>
+            {filtered ? (
+              <Link className={styles.clear} href={mapsLink({ ...search, q: "", origin: "", platform: "", has: [] })}>
+                清除条件
+              </Link>
+            ) : null}
+            <nav className={styles.views} aria-label="聚合方式">
+              <Link className={styles.view} href={mapsLink(search, { by: "job" })} aria-current={byApp ? undefined : "page"}>
+                按分析
+              </Link>
+              <Link className={styles.view} href={mapsLink(search, { by: "app", platform: appPlatforms.includes(search.platform) ? search.platform : "" })} aria-current={byApp ? "page" : undefined}>
+                按应用
+              </Link>
+            </nav>
+          </div>
+        </div>
 
         <div className={styles.body}>
           <Filters search={search} facets={facets} />
@@ -271,11 +265,7 @@ export default async function MapsPage({ searchParams }: { searchParams: Promise
                 )}
               </div>
             ) : null}
-            {!byApp && count > 0 ? (
-              <div className={styles.tableBox}>
-                <Rows jobs={listed.jobs} />
-              </div>
-            ) : null}
+            {!byApp && count > 0 ? <Cards jobs={listed.jobs} /> : null}
             {byApp && count > 0 ? <Apps apps={grouped.apps} /> : null}
             {byApp ? null : (
               <div className={styles.pager}>

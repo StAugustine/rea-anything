@@ -696,8 +696,8 @@ export function startHeroScene(options: HeroSceneOptions): () => void {
 
   const render = (settle: boolean) => {
     timer.update();
-    const dt = Math.min(timer.getDelta(), 1 / 20);
-    shared.uTime.value += dt;
+    const dt = reducedMotion ? 0 : Math.min(timer.getDelta(), 1 / 20);
+    shared.uTime.value = reducedMotion ? 4 : shared.uTime.value + dt;
     const time = shared.uTime.value;
     shared.uIntro.value = reducedMotion ? 1 : Math.min(1, (performance.now() - bornAt) / 2800);
 
@@ -786,7 +786,6 @@ export function startHeroScene(options: HeroSceneOptions): () => void {
   };
 
   if (reducedMotion) {
-    shared.uTime.value = 4;
     render(true);
     window.addEventListener("scroll", still, { passive: true });
   } else {

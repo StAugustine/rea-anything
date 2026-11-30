@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer, Header, SiteNav, siteStyles } from "@/components/Site";
-import styles from "@/components/pages.module.css";
+import styles from "./compare.module.css";
 import { compareJobs, sameFile, type CategoryChange } from "@/lib/compare";
 import { categoryName, formatDate } from "@/lib/format";
 import { loadJob } from "@/lib/server-api";
@@ -17,31 +17,54 @@ function nameOf(job: Job): string {
   return job.overview?.app_name ?? job.upload.filename ?? "未命名应用";
 }
 
-function Items({ title, items }: { title: string; items: readonly Finding[] }) {
+function Items({ sign, items }: { sign: "added" | "removed"; items: readonly Finding[] }) {
   if (items.length === 0) return null;
   return (
-    <>
-      <h3>{title}</h3>
-      <ul>
-        {items.map((item) => (
-          <li key={item.seq}>
-            <strong>{item.label}</strong>：{item.summary}
-          </li>
-        ))}
-      </ul>
-    </>
+    <ul className={styles.items}>
+      {items.map((item) => (
+        <li key={`${sign}-${item.seq}`} className={`${styles.item} ${sign === "added" ? styles.itemAdded : styles.itemRemoved}`}>
+          <span className={styles.itemSign} aria-label={sign === "added" ? "新增" : "移除"}>
+            {sign === "added" ? "+" : "−"}
+          </span>
+          <span className={styles.itemText}>
+            <span className={styles.itemLabel}>{item.label}</span>
+            <span className={styles.itemSummary}>{item.summary}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 function Change({ change }: { change: CategoryChange }) {
+  const changed = change.added.length + change.removed.length;
   return (
-    <section>
-      <h2>{categoryName(change.category)}</h2>
-      {change.added.length + change.removed.length === 0 ? <p>无变化，共 {change.kept.length} 条一致。</p> : null}
-      <Items title="新增" items={change.added} />
-      <Items title="移除" items={change.removed} />
-      {change.added.length + change.removed.length > 0 && change.kept.length > 0 ? <p>另有 {change.kept.length} 条无变化。</p> : null}
+    <section className={`${styles.change} ${changed === 0 ? styles.changeQuiet : ""}`}>
+      <div className={styles.changeHead}>
+        <h2 className={styles.changeTitle}>{categoryName(change.category)}</h2>
+        <span className={styles.changeCounts}>
+          {change.added.length > 0 ? <span className={styles.countAdded}>+{change.added.length}</span> : null}
+          {change.removed.length > 0 ? <span className={styles.countRemoved}>−{change.removed.length}</span> : null}
+          {change.kept.length > 0 ? <span className={styles.countKept}>={change.kept.length}</span> : null}
+        </span>
+      </div>
+      {changed === 0 ? <p className={styles.changeNote}>无变化，共 {change.kept.length} 条一致。</p> : null}
+      <Items sign="added" items={change.added} />
+      <Items sign="removed" items={change.removed} />
+      {changed > 0 && change.kept.length > 0 ? <p className={styles.changeNote}>另有 {change.kept.length} 条无变化。</p> : null}
     </section>
+  );
+}
+
+function Side({ tag, job }: { tag: string; job: Job }) {
+  return (
+    <Link className={styles.side} href={`/jobs/${job.id}/report`}>
+      <span className={styles.sideTag}>{tag}</span>
+      <span className={styles.sideName}>{nameOf(job)}</span>
+      <span className={styles.sideMeta}>
+        {formatDate(job.created_at)} · {job.findings.length} 条发现
+      </span>
+    </Link>
   );
 }
 
@@ -58,26 +81,32 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
       <Header>
         <SiteNav />
       </Header>
-      <main className={styles.prose}>
-        <h1>分析对比</h1>
-        <p>
-          较早：<Link href={`/jobs/${result.older.id}/report`}>{nameOf(result.older)}</Link>（{formatDate(result.older.created_at)}，{result.older.findings.length} 条发现）
-          <br />
-          较新：<Link href={`/jobs/${result.newer.id}/report`}>{nameOf(result.newer)}</Link>（{formatDate(result.newer.created_at)}，{result.newer.findings.length} 条发现）
-        </p>
-        <p>
-          新增 {result.added} 条，移除 {result.removed} 条，未变化 {result.kept} 条。
-          {sameFile(result) ? "两次分析为同一文件，差异来自模型分析本身，而非应用变更。" : ""}
-        </p>
-        <p>
-          对比基于类别与标题匹配。由于标题由模型实时生成，同一项的表述差异可能导致误判为增删，请以原报告为准。
-        </p>
-        {result.changes.length === 0 ? <p>两次分析均无发现。</p> : null}
-        {result.changes.map((change) => (
-          <Change key={change.category} change={change} />
-        ))}
+      <main className={styles.main}>
+        <section className={styles.intro}>
+          <span className={styles.eyebrow}>分析对比</span>
+          <h1 className={styles.title}>
+            新增 {result.added} · 移除 {result.removed} · 不变 {result.kept}
+          </h1>
+          <div className={styles.sides}>
+            <Side tag="较早" job={result.older} />
+            <span className={styles.arrow} aria-hidden="true">
+              →
+            </span>
+            <Side tag="较新" job={result.newer} />
+          </div>
+          <p className={styles.caveat}>
+            {sameFile(result) ? "两次分析为同一文件，差异来自模型分析本身，而非应用变更。" : ""}
+            对比按类别与标题匹配；标题由模型实时生成，同一项换了说法也可能显示为一增一删，请以原报告为准。
+          </p>
+        </section>
+        {result.changes.length === 0 ? <p className={styles.changeNote}>两次分析均无发现。</p> : null}
+        <div className={styles.changes}>
+          {result.changes.map((change) => (
+            <Change key={change.category} change={change} />
+          ))}
+        </div>
       </main>
-      <Footer width={760}>
+      <Footer width={1040}>
         <span className={siteStyles.footerText}>rea anything · 仅供学习与安全研究参考</span>
       </Footer>
     </div>

@@ -55,13 +55,14 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 88px;
 }
 
 body {
   position: relative;
   min-height: 100vh;
   margin: 0;
-  background: var(--bg);
+  background: radial-gradient(70% 560px at 50% -160px, rgba(255, 91, 31, 0.11), transparent 70%) no-repeat, var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;

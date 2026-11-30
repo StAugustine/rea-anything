@@ -26,8 +26,8 @@ export async function SiteFooter() {
               <circle cx="12" cy="12" r="3" />
             </svg>
             <span className={styles.factText}>
-              <span className={styles.factTitle}>只读，不运行</span>
-              <span className={styles.factBody}>仅做静态分析，从不执行上传文件。</span>
+              <span className={styles.factTitle}>读懂代码</span>
+              <span className={styles.factBody}>静态读取代码与清单，每个结论都标明出处。</span>
             </span>
           </li>
           <li className={styles.fact}>

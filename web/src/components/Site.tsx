@@ -13,10 +13,12 @@ export function Logo() {
 
 export function Header({ children }: { children?: ReactNode }) {
   return (
-    <header className={styles.header}>
-      <Logo />
-      {children}
-    </header>
+    <div className={styles.bar}>
+      <header className={styles.header}>
+        <Logo />
+        {children}
+      </header>
+    </div>
   );
 }
 
