@@ -96,6 +96,7 @@ export interface Job {
   visibility: Visibility;
   queue_position: number;
   wait_seconds?: number;
+  own_key_wait_seconds?: number;
   expected?: ExpectedRange;
   ahead?: AheadTask[];
   app?: AppIdentity;

@@ -38,7 +38,7 @@ type API struct {
 
 	TrustedIPHeader string
 	TrustedProxies  []netip.Prefix
-	WorkerLanes     int
+	WorkerLanes     estimate.Lanes
 
 	ranges rangeCache
 }
@@ -78,6 +78,7 @@ type jobView struct {
 	Visibility    string           `json:"visibility"`
 	QueuePosition int              `json:"queue_position"`
 	WaitSeconds   int              `json:"wait_seconds"`
+	OwnKeyWait    *int             `json:"own_key_wait_seconds,omitempty"`
 	Expected      estimate.Range   `json:"expected"`
 	Ahead         []estimate.Ahead `json:"ahead"`
 	Error         string           `json:"error,omitempty"`
@@ -423,6 +424,9 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 	if view.Counted {
 		position = view.Position
 	}
+	if !mine {
+		view.OwnKey = nil
+	}
 	var app *jobAppView
 	if known, found, err := a.Store.JobApp(r.Context(), job.ID); err != nil {
 		a.Log.Printf("load job app: %v", err)
@@ -433,7 +437,7 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		App:      app,
 		Expected: view.Expected, Ahead: view.Ahead,
 		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,
-		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position, WaitSeconds: view.Wait,
+		ID: job.ID, Status: job.Status, Visibility: job.Visibility, QueuePosition: position, WaitSeconds: view.Wait, OwnKeyWait: view.OwnKey,
 		Error: job.Error, Report: job.Report, Steps: job.Steps, SpentUSD: job.SpentUSD,
 		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Findings: findings,
 		Redactions: job.Redactions, Overview: json.RawMessage(job.Overview),

@@ -491,6 +491,8 @@ type Waiting struct {
 	Kind      string
 	Size      int64
 	Running   bool
+	OwnKey    bool
+	Earlier   bool
 	StartedAt time.Time
 }
 
@@ -514,28 +516,28 @@ func (s *Store) RunSeconds(ctx context.Context, kind string, aboveBytes, upToByt
 	return seconds, rows.Err()
 }
 
-func (s *Store) QueueAhead(ctx context.Context, id string) (ahead []Waiting, err error) {
+func (s *Store) QueueAround(ctx context.Context, id string) (around []Waiting, err error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT u.kind, u.size, q.status = ?, COALESCE(q.started_at, 0)
+		`SELECT u.kind, u.size, q.status = ?, q.key_source = ?,
+		 (q.created_at < me.created_at OR (q.created_at = me.created_at AND q.id < me.id)), COALESCE(q.started_at, 0)
 		 FROM jobs me JOIN jobs q ON q.id != me.id JOIN uploads u ON u.id = q.upload_id
-		 WHERE me.id = ? AND me.status = ? AND (q.status = ? OR (q.status = ?
-		 AND (q.created_at < me.created_at OR (q.created_at = me.created_at AND q.id < me.id))))
+		 WHERE me.id = ? AND me.status = ? AND q.status IN (?, ?)
 		 ORDER BY q.status = ? DESC, q.created_at, q.id`,
-		StatusRunning, id, StatusQueued, StatusRunning, StatusQueued, StatusRunning)
+		StatusRunning, KeyUser, id, StatusQueued, StatusRunning, StatusQueued, StatusRunning)
 	if err != nil {
-		return nil, fmt.Errorf("queue ahead: %w", err)
+		return nil, fmt.Errorf("queue around: %w", err)
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		var item Waiting
 		var started int64
-		if err := rows.Scan(&item.Kind, &item.Size, &item.Running, &started); err != nil {
-			return nil, fmt.Errorf("read queue ahead: %w", err)
+		if err := rows.Scan(&item.Kind, &item.Size, &item.Running, &item.OwnKey, &item.Earlier, &started); err != nil {
+			return nil, fmt.Errorf("read queue around: %w", err)
 		}
 		item.StartedAt = time.UnixMilli(started).UTC()
-		ahead = append(ahead, item)
+		around = append(around, item)
 	}
-	return ahead, rows.Err()
+	return around, rows.Err()
 }
 
 func (s *Store) RunningJobs(ctx context.Context) (int, error) {

@@ -609,7 +609,7 @@ func TestTakedownFollowsTheSampleAndCanBeRestored(t *testing.T) {
 	}
 }
 
-func TestQueueAheadListsRunningThenEarlierQueuedAndRunTimesStayInTheirBucket(t *testing.T) {
+func TestQueueAroundListsRunningThenQueuedAndRunTimesStayInTheirBucket(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
 	big := Upload{ID: "big", Owner: "owner-b", SHA256: "big", Filename: "b", Kind: "elf", Size: 50 << 20, Path: "/data/big", CreatedAt: base, ExpiresAt: base.Add(time.Hour)}
@@ -632,15 +632,16 @@ func TestQueueAheadListsRunningThenEarlierQueuedAndRunTimesStayInTheirBucket(t *
 	if _, err := s.ClaimNextJob(ctx, started); err != nil {
 		t.Fatal(err)
 	}
-	ahead, err := s.QueueAhead(ctx, "third")
+	ahead, err := s.QueueAround(ctx, "third")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ahead) != 2 || !ahead[0].Running || ahead[0].Kind != "elf" || ahead[0].Size != 50<<20 || !ahead[0].StartedAt.Equal(started) || ahead[1].Running || ahead[1].Kind != "apk" {
-		t.Fatalf("running first, then what queued earlier, never the job itself or later ones: %+v", ahead)
+	if len(ahead) != 3 || !ahead[0].Running || ahead[0].Kind != "elf" || ahead[0].Size != 50<<20 || !ahead[0].StartedAt.Equal(started) ||
+		ahead[1].Running || ahead[1].Kind != "apk" || !ahead[1].Earlier || ahead[2].Running || ahead[2].Earlier || ahead[0].OwnKey {
+		t.Fatalf("running first, then queued in order with earlier ones marked, never the job itself: %+v", ahead)
 	}
 	for _, id := range []string{"running", "done", "missing"} {
-		if none, err := s.QueueAhead(ctx, id); err != nil || len(none) != 0 {
+		if none, err := s.QueueAround(ctx, id); err != nil || len(none) != 0 {
 			t.Fatalf("%s is not queued, so nothing is ahead of it: %+v %v", id, none, err)
 		}
 	}

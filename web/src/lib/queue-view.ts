@@ -124,3 +124,12 @@ export function keySourceText(source: string | undefined): string {
 export function shortHash(sha256: string): string {
   return sha256.length > 16 ? `${sha256.slice(0, 8)}…${sha256.slice(-5)}` : sha256;
 }
+
+export function ownKeyOffer(waitSeconds: number, ownKeyWaitSeconds: number | undefined): string {
+  if (ownKeyWaitSeconds === undefined || !Number.isFinite(ownKeyWaitSeconds)) return "";
+  const switched = Math.max(ownKeyWaitSeconds, 0);
+  const current = Math.max(waitSeconds, 0);
+  if (switched < current) return switched === 0 ? "改走自带密钥的通道，马上就能开始。" : `改走自带密钥的通道，${waitText(switched)}。`;
+  if (switched > current) return `要排在平台额度的任务后面，${waitText(switched)}。`;
+  return "等待时间不变。";
+}

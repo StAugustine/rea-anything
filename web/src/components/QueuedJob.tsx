@@ -207,7 +207,7 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
             </dl>
           </section>
 
-          {job.mine && job.key_source === "platform" ? <AttachKey jobId={job.id} /> : null}
+          {job.mine && job.key_source === "platform" ? <AttachKey jobId={job.id} waitSeconds={live.waitSeconds} ownKeyWaitSeconds={job.own_key_wait_seconds} /> : null}
 
           {job.mine ? (
             confirming ? (

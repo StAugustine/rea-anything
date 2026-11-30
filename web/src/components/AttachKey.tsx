@@ -2,9 +2,10 @@
 
 import { useId, useState } from "react";
 import { attachErrorText, attachKey } from "@/lib/api";
+import { ownKeyOffer } from "@/lib/queue-view";
 import styles from "./queue.module.css";
 
-export function AttachKey({ jobId }: { jobId: string }) {
+export function AttachKey({ jobId, waitSeconds, ownKeyWaitSeconds }: { jobId: string; waitSeconds: number; ownKeyWaitSeconds: number | undefined }) {
   const fieldId = useId();
   const [modelKey, setModelKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -30,7 +31,7 @@ export function AttachKey({ jobId }: { jobId: string }) {
       <section className={styles.card}>
         <h2 className={styles.cardTitle}>已换成你的密钥</h2>
         <p className={styles.cardText} role="status">
-          这次分析不再占平台的免费额度，额度用完也会照常开始。排队顺序没有变。密钥只在这次分析里用，用完即删。
+          这次分析不再占平台的免费额度，额度用完也会照常开始。排队位置与等待时间会按新的通道更新。密钥只在这次分析里用，用完即删。
         </p>
       </section>
     );
@@ -39,7 +40,7 @@ export function AttachKey({ jobId }: { jobId: string }) {
   return (
     <section className={styles.card}>
       <h2 className={styles.cardTitle}>用我的密钥</h2>
-      <p className={styles.cardText}>换成你自己的 ZenMux 密钥后，这次分析不占平台的免费额度，额度用完也会照常开始。排队顺序不变。</p>
+      <p className={styles.cardText}>换成你自己的 ZenMux 密钥后，这次分析不占平台的免费额度，额度用完也会照常开始。{ownKeyOffer(waitSeconds, ownKeyWaitSeconds)}</p>
       <div className={styles.keyField}>
         <label htmlFor={fieldId}>ZenMux 密钥</label>
         <input id={fieldId} type="password" autoComplete="off" spellCheck={false} value={modelKey} onChange={(event) => setModelKey(event.target.value)} />

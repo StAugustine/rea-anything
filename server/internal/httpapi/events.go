@@ -191,6 +191,7 @@ type outlook struct {
 	Position int
 	Counted  bool
 	Wait     int
+	OwnKey   *int
 	Expected estimate.Range
 	Ahead    []estimate.Ahead
 }
@@ -250,28 +251,33 @@ func (a *API) outlookOf(ctx context.Context, job store.Job, kind string, size in
 	if job.Status != store.StatusQueued || job.Visibility != store.VisibilityPrivate {
 		return view
 	}
-	waiting, err := a.Store.QueueAhead(ctx, job.ID)
+	around, err := a.Store.QueueAround(ctx, job.ID)
 	if err != nil {
-		a.Log.Printf("queue ahead of %s: %v", job.ID, err)
+		a.Log.Printf("queue around %s: %v", job.ID, err)
 		return view
 	}
 	now := a.Now()
-	tasks := make([]estimate.Task, 0, len(waiting))
-	for _, item := range waiting {
+	others := make([]estimate.Queued, 0, len(around))
+	for _, item := range around {
 		task := estimate.Task{Kind: item.Kind, Size: item.Size, Running: item.Running}
 		if item.Running {
 			task.Elapsed = max(int(now.Sub(item.StartedAt).Seconds()), 0)
 		}
-		tasks = append(tasks, task)
+		others = append(others, estimate.Queued{Task: task, OwnKey: item.OwnKey, EarlyOf: item.Earlier})
 	}
+	lane := estimate.ForLane(others, job.KeySource == store.KeyUser, a.WorkerLanes, lookup)
 	queued := 0
-	for _, task := range tasks {
+	for _, task := range lane.Ahead {
 		if !task.Running {
 			queued++
 		}
 	}
 	view.Position, view.Counted = queued+1, true
-	view.Wait = estimate.Wait(tasks, a.WorkerLanes, lookup)
-	view.Ahead = estimate.Listed(tasks, lookup)
+	view.Wait = lane.Wait
+	if job.KeySource != store.KeyUser {
+		switched := estimate.ForLane(others, true, a.WorkerLanes, lookup).Wait
+		view.OwnKey = &switched
+	}
+	view.Ahead = estimate.Listed(lane.Ahead, lookup)
 	return view
 }

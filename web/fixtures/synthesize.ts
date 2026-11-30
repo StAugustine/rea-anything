@@ -134,11 +134,14 @@ export function synthesize(read: Read): Record<string, Json> {
     "synth-findings-20": withFindings(20),
     "synth-findings-40": withFindings(40),
     "synth-findings-60": withFindings(60),
-    "synth-queued": waiting(3, 540, [
-      { kind: "elf", low: 30, high: 30, running: true, overdue: true },
-      { kind: "apk", low: 90, high: 180, running: false, overdue: false },
-      { kind: "ipa", low: 180, high: 600, running: false, overdue: false },
-    ]),
+    "synth-queued": {
+      ...waiting(3, 540, [
+        { kind: "elf", low: 30, high: 30, running: true, overdue: true },
+        { kind: "apk", low: 90, high: 180, running: false, overdue: false },
+        { kind: "ipa", low: 180, high: 600, running: false, overdue: false },
+      ]),
+      own_key_wait_seconds: 0,
+    },
     "synth-queued-next": waiting(1, 60, [{ kind: "apk", low: 30, high: 90, running: true, overdue: false }]),
     "synth-running": running(6),
     "synth-running-empty": running(0),

@@ -18,6 +18,7 @@ import (
 	"rea-anything/server/internal/backup"
 	"rea-anything/server/internal/cost"
 	"rea-anything/server/internal/dshrun"
+	"rea-anything/server/internal/estimate"
 	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/httpapi"
 	"rea-anything/server/internal/keys"
@@ -167,7 +168,8 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	maxUpload := flags.Int64("max-upload-bytes", defaultMaxUpload, "largest accepted upload")
 	uploadTTL := flags.Duration("upload-ttl", defaultUploadTTL, "how long an uploaded file is kept")
 	metricsAddr := flags.String("metrics-addr", "", "separate listen address for GET /metrics; empty turns metrics off. Never the public address: metrics are not served there")
-	workerLanes := flags.Int("worker-lanes", 1, "how many analyses the worker runs at once; only used to estimate queue waits")
+	workerLanes := flags.Int("worker-lanes", 1, "how many platform-key analyses the worker runs at once; only used to estimate queue waits")
+	userLanes := flags.Int("byok-lanes", 0, "how many extra worker lanes run only own-key jobs; only used to estimate queue waits")
 	minFree := flags.Int64("min-free-bytes", defaultMinFree, "free space that must remain on the upload disk after the largest possible upload; 0 turns the check off")
 	limits := queue.DefaultLimits()
 	flags.IntVar(&limits.MaxQueued, "max-queued", limits.MaxQueued, "most jobs waiting at once")
@@ -227,7 +229,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 		Events:      httpapi.DefaultEventSettings(),
 		Limiter:     &queue.Limiter{Store: db, Limits: limits, Now: time.Now},
 		Sealer:      sealer,
-		WorkerLanes: *workerLanes,
+		WorkerLanes: estimate.Lanes{Platform: *workerLanes, User: *userLanes},
 
 		TrustedIPHeader: *trustedIPHeader,
 		TrustedProxies:  proxies,

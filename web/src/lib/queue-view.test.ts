@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aheadRows, dotSize, rangeText, typicalText, deletionText, flowSteps, keySourceText, orbitTurns, queueStep, queueWords, shortHash, waitedText } from "./queue-view";
+import { aheadRows, dotSize, rangeText, typicalText, deletionText, flowSteps, keySourceText, orbitTurns, ownKeyOffer, queueStep, queueWords, shortHash, waitedText } from "./queue-view";
 
 describe("queue page wording", () => {
   it("says where you stand and how long, without inventing a number", () => {
@@ -90,5 +90,16 @@ describe("expected ranges", () => {
     expect(dotSize(480)).toBeLessThan(dotSize(1200));
     expect(dotSize(99999)).toBe(dotSize(1200));
     expect(dotSize(-5)).toBe(8);
+  });
+});
+
+describe("ownKeyOffer", () => {
+  it("says what switching to one's own key does to the wait", () => {
+    expect(ownKeyOffer(600, 0)).toBe("改走自带密钥的通道，马上就能开始。");
+    expect(ownKeyOffer(600, 180)).toBe("改走自带密钥的通道，大约还要等 3 分钟。");
+    expect(ownKeyOffer(120, 600)).toBe("要排在平台额度的任务后面，大约还要等 10 分钟。");
+    expect(ownKeyOffer(0, 0)).toBe("等待时间不变。");
+    expect(ownKeyOffer(600, undefined)).toBe("");
+    expect(ownKeyOffer(600, Number.NaN)).toBe("");
   });
 });

@@ -46,6 +46,7 @@ services:
       - -max-upload-bytes=${REA_MAX_UPLOAD_BYTES:-524288000}
       - -min-free-bytes=${REA_MIN_FREE_BYTES:-2147483648}
       - -worker-lanes=${REA_CONCURRENCY:-1}
+      - -byok-lanes=${REA_BYOK_CONCURRENCY:-1}
       - -metrics-addr=0.0.0.0:9090
       - -link-fetch=${REA_LINK_FETCH:-true}
     environment:

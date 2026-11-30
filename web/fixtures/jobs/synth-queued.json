@@ -32,6 +32,7 @@
   "id": "877967d2d608d4d2747120d7e12a9835",
   "key_source": "platform",
   "mine": true,
+  "own_key_wait_seconds": 0,
   "queue_position": 3,
   "redactions": 0,
   "spent_usd": 0,
