@@ -109,8 +109,13 @@ func (r *Remote) request(ctx context.Context, spec sandbox.Spec) (RunRequest, er
 	if err != nil {
 		return RunRequest{}, err
 	}
+	link := ""
+	if r.gateway.publicBase != "" && spec.Remote.Upload != "" {
+		link = SampleLink(r.gateway.publicBase, r.gateway.secret, spec.Remote.Upload, r.gateway.now().Add(SampleLinkLife))
+	}
 	return RunRequest{
-		Run: run, Job: spec.Remote.Job, Intent: spec.Remote.Intent,
+		SampleURL: link,
+		Run:       run, Job: spec.Remote.Job, Intent: spec.Remote.Intent,
 		SampleSHA256: spec.Remote.SHA256, SampleBytes: spec.Remote.Bytes, SampleToken: token,
 		Limits:         Resources{MemoryBytes: spec.MemoryBytes, CPUs: spec.CPUs, PIDs: spec.PIDs},
 		TimeoutSeconds: seconds,

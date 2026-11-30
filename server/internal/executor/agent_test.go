@@ -250,3 +250,39 @@ func TestScrubberCatchesTheKeyAcrossAnySplit(t *testing.T) {
 		}
 	}
 }
+
+func TestTheAgentFetchesFromThePublicLinkOnlyWhenItIsItsOwnSite(t *testing.T) {
+	a := &Agent{PublicBase: "https://rea.example", PublicClient: http.DefaultClient}
+	if _, ok := a.publicLink(RunRequest{SampleURL: "https://rea.example" + SampleLinkPath + "u1/1/ab"}); !ok {
+		t.Fatal("its own site's sample link was refused")
+	}
+	for _, link := range []string{"https://evil.example" + SampleLinkPath + "u1/1/ab", "https://rea.example.evil" + SampleLinkPath + "x", "https://rea.example/api/jobs/x", "http://169.254.169.254/latest"} {
+		if _, ok := a.publicLink(RunRequest{SampleURL: link}); ok {
+			t.Errorf("followed %q with the executor token", link)
+		}
+	}
+	if _, ok := (&Agent{}).publicLink(RunRequest{SampleURL: "https://rea.example" + SampleLinkPath + "u1/1/ab"}); ok {
+		t.Fatal("an executor without a public site must use the gateway")
+	}
+}
+
+func TestABrokenPublicLinkFallsBackToTheGateway(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	f.gateway.publicBase = "http://127.0.0.1:1"
+	engine := &fakeEngine{chunks: []string{"done\n"}}
+	a := f.agent(engine, nullRecorder{})
+	a.PublicBase, a.PublicClient = "http://127.0.0.1:1", http.DefaultClient
+	defer runAgent(t, a)()
+	spec := f.sampledSpec()
+	spec.Remote.Upload = "u1"
+	done, stop := f.start(spec, "")
+	defer stop()
+	if got := <-done; got.err != nil || got.exit.Code != 0 || got.stdout != "done\n" {
+		t.Fatalf("%+v", got)
+	}
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if len(engine.samples) != 1 || engine.samples[0] != "program bytes" {
+		t.Fatalf("%q", engine.samples)
+	}
+}

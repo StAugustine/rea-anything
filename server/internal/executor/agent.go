@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,6 +53,8 @@ type Agent struct {
 	Server        string
 	Token         string
 	Client        *http.Client
+	PublicBase    string
+	PublicClient  *http.Client
 	Engine        Engine
 	Image         string
 	Runtime       string
@@ -227,14 +230,35 @@ func (a *Agent) check(req RunRequest) (profile.Profile, error) {
 	return chosen, nil
 }
 
-func (a *Agent) fetchSample(ctx context.Context, req RunRequest) (string, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, a.Server+routeRuns+req.Run+"/"+partSample, nil)
+func (a *Agent) publicLink(req RunRequest) (string, bool) {
+	if a.PublicBase == "" || a.PublicClient == nil || req.SampleURL == "" {
+		return "", false
+	}
+	return req.SampleURL, strings.HasPrefix(req.SampleURL, a.PublicBase+SampleLinkPath)
+}
+
+func (a *Agent) fetchSample(ctx context.Context, req RunRequest) (string, string, error) {
+	if link, ok := a.publicLink(req); ok {
+		path, err := a.download(ctx, a.PublicClient, link, nil, req)
+		if err == nil {
+			return path, "public", nil
+		}
+		a.Log.Printf("run %s: public sample link failed, using the gateway: %v", req.Run, err)
+	}
+	path, err := a.download(ctx, a.Client, a.Server+routeRuns+req.Run+"/"+partSample, map[string]string{sampleToken: req.SampleToken}, req)
+	return path, "gateway", err
+}
+
+func (a *Agent) download(ctx context.Context, client *http.Client, link string, header map[string]string, req RunRequest) (string, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return "", err
 	}
 	httpReq.Header.Set("Authorization", "Bearer "+a.Token)
-	httpReq.Header.Set(sampleToken, req.SampleToken)
-	resp, err := a.Client.Do(httpReq)
+	for key, value := range header {
+		httpReq.Header.Set(key, value)
+	}
+	resp, err := client.Do(httpReq)
 	if err != nil {
 		return "", err
 	}
@@ -247,17 +271,17 @@ func (a *Agent) fetchSample(ctx context.Context, req RunRequest) (string, error)
 		return "", httpStatusError{code: resp.StatusCode}
 	}
 	path := filepath.Join(a.SampleDir, req.Run)
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, sampleFileMode)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, sampleFileMode)
 	if err != nil {
 		return "", err
 	}
 	hash := sha256.New()
 	written, copyErr := io.Copy(io.MultiWriter(file, hash), io.LimitReader(resp.Body, req.SampleBytes+1))
 	if err := errors.Join(copyErr, file.Chmod(sampleFileMode), file.Close()); err != nil {
-		return path, err
+		return "", errors.Join(err, os.Remove(path))
 	}
 	if written != req.SampleBytes || hex.EncodeToString(hash.Sum(nil)) != req.SampleSHA256 {
-		return path, errors.New("the sample does not match its size and digest")
+		return "", errors.Join(errors.New("the sample does not match its size and digest"), os.Remove(path))
 	}
 	return path, nil
 }
@@ -277,7 +301,7 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	defer stopBeat()
 	go out.heartbeat(beating)
 	began := time.Now()
-	path, err := a.fetchSample(runCtx, req)
+	path, route, err := a.fetchSample(runCtx, req)
 	discard := func() {
 		if path == "" {
 			return
@@ -315,8 +339,8 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 		MemoryBytes: req.Limits.MemoryBytes, CPUs: req.Limits.CPUs, PIDs: req.Limits.PIDs,
 		Labels: map[string]string{ExecutorLabel: a.Name, "job": req.Job, "run": req.Run},
 	}
-	a.Log.Printf("run %s: job %s (%s) started; sample took %s, pricing %s", req.Run, req.Job, req.Intent.Kind,
-		fetched.Sub(began).Round(time.Millisecond), time.Since(fetched).Round(time.Millisecond))
+	a.Log.Printf("run %s: job %s (%s) started; sample (%d bytes, %s) took %s, pricing %s", req.Run, req.Job, req.Intent.Kind,
+		req.SampleBytes, route, fetched.Sub(began).Round(time.Millisecond), time.Since(fetched).Round(time.Millisecond))
 	limits := a.Limits
 	limits.Timeout = time.Duration(req.TimeoutSeconds) * time.Second
 	exit, runErr := a.Engine.Run(runCtx, spec, func(stdout io.Reader) { out.relay(runCtx, stdout, recorder, limits) })

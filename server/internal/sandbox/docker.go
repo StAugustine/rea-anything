@@ -56,6 +56,7 @@ type Spec struct {
 
 type Remote struct {
 	Job         string
+	Upload      string
 	Intent      profile.Intent
 	LocalSample string
 	SHA256      string

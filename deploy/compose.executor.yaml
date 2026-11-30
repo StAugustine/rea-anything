@@ -24,6 +24,8 @@ services:
       - -host-samples=${REA_EXECUTOR_SAMPLES:?set REA_EXECUTOR_SAMPLES to an absolute host path}
       - -ledger=/data/executor-spend.jsonl
       - -lanes=${REA_EXECUTOR_LANES:-1}
+      - -public-base=${REA_EXECUTOR_PUBLIC_BASE:-}
+      - -public-proxy=${REA_EXECUTOR_PUBLIC_PROXY:-}
       - -memory-bytes=${REA_EXECUTOR_MEMORY_BYTES:-8589934592}
       - -cpus=${REA_EXECUTOR_CPUS:-2}
       - -pids=${REA_EXECUTOR_PIDS:-512}
@@ -34,7 +36,7 @@ services:
       REA_EXECUTOR_TOKEN: ${REA_EXECUTOR_TOKEN:?set REA_EXECUTOR_TOKEN}
     volumes:
       - "${REA_EXECUTOR_SAMPLES}:/samples"
-      - executor-data:/data
+      - "${REA_EXECUTOR_DATA:?set REA_EXECUTOR_DATA to an absolute host path}:/data"
     tmpfs: ["/tmp"]
     networks: [control, outbound]
     depends_on: [socket-proxy, egress-proxy]
@@ -71,6 +73,3 @@ networks:
     ipam:
       config:
         - subnet: ${REA_EXECUTOR_SANDBOX_SUBNET:-172.30.241.0/24}
-
-volumes:
-  executor-data: {}

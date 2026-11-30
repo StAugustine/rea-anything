@@ -238,6 +238,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 		TrustedIPHeader: *trustedIPHeader,
 		TrustedProxies:  proxies,
 		SecureCookies:   *secureCookies,
+		ExecutorToken:   strings.TrimSpace(os.Getenv(tokenVariable)),
 	}
 	if *linkFetch {
 		api.Links = remote.New(*maxUpload, *linkTimeout, *linkSlots)
@@ -271,7 +272,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 type workerOptions struct {
 	dbPath, uploadDir, socket, image, network, runtime string
 	dockerHost, runnerProxy, hostUploads               string
-	executorListen, runnerDigest                       string
+	executorListen, runnerDigest, executorPublicBase   string
 	ledger, userLedger, model, modelsURL               string
 	runLimit, dailyLimit, totalLimit, cpus, timeScale  float64
 	maxSteps, concurrency, userLanes, remoteLanes      int
@@ -312,6 +313,7 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 	flags.IntVar(&o.remoteLanes, "remote-lanes", 0, "lanes that run platform-key analyses on remote executors, open only while an executor is connected")
 	flags.StringVar(&o.executorListen, "executor-listen", "", "address the executor gateway listens on; empty keeps it closed")
 	flags.StringVar(&o.runnerDigest, "runner-digest", "", "rea.runner-digest label an executor's runner image must carry")
+	flags.StringVar(&o.executorPublicBase, "executor-public-base", "", "public site URL executors may fetch samples from through the api, besides the gateway")
 	if err := flags.Parse(args); err != nil {
 		return o, err
 	}
@@ -385,7 +387,7 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 	gatewayDone := finished()
 	if o.executorListen != "" {
 		gateway, done, err := startGateway(ctx, gatewayOptions{
-			listen: o.executorListen, runnerDigest: o.runnerDigest,
+			listen: o.executorListen, runnerDigest: o.runnerDigest, publicBase: o.executorPublicBase,
 			memoryBytes: o.memoryBytes, cpus: o.cpus, pids: o.pids,
 		}, logger)
 		if err != nil {

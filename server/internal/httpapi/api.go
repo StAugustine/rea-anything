@@ -44,6 +44,7 @@ type API struct {
 	WorkerLanes     estimate.Lanes
 	SecureCookies   bool
 	BodyPace        BodyPace
+	ExecutorToken   string
 
 	ranges rangeCache
 }
@@ -133,6 +134,7 @@ func (a *API) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/mine", a.listMine)
 	mux.HandleFunc("GET /api/queue", a.queueDepth)
 	mux.HandleFunc("GET /api/formats", a.listFormats)
+	mux.HandleFunc("GET /api/executor/samples/{upload}/{expires}/{signature}", a.executorSample)
 }
 
 func (a *API) respond(w http.ResponseWriter, status int, body any) {

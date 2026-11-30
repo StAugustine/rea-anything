@@ -54,6 +54,7 @@ type RunRequest struct {
 	SampleSHA256   string         `json:"sample_sha256"`
 	SampleBytes    int64          `json:"sample_bytes"`
 	SampleToken    string         `json:"sample_token"`
+	SampleURL      string         `json:"sample_url,omitempty"`
 	Limits         Resources      `json:"limits"`
 	TimeoutSeconds int64          `json:"timeout_seconds"`
 }

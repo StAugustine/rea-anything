@@ -47,6 +47,7 @@ func DefaultTimings() Timings {
 
 type Config struct {
 	Token         string
+	PublicBase    string
 	RunnerDigest  string
 	ProfileDigest string
 	Minimum       Resources
@@ -57,6 +58,8 @@ type Config struct {
 
 type Gateway struct {
 	token         [sha256.Size]byte
+	secret        string
+	publicBase    string
 	runnerDigest  string
 	profileDigest string
 	minimum       Resources
@@ -94,7 +97,7 @@ func NewGateway(c Config) (*Gateway, error) {
 		c.Timings = DefaultTimings()
 	}
 	return &Gateway{
-		token: sha256.Sum256([]byte(c.Token)), runnerDigest: c.RunnerDigest, profileDigest: c.ProfileDigest,
+		token: sha256.Sum256([]byte(c.Token)), secret: c.Token, publicBase: strings.TrimRight(c.PublicBase, "/"), runnerDigest: c.RunnerDigest, profileDigest: c.ProfileDigest,
 		minimum: c.Minimum, timings: c.Timings, now: c.Now, log: c.Log,
 		changed: make(chan struct{}), sessions: map[string]*session{}, byName: map[string]*session{}, runs: map[string]*run{},
 	}, nil

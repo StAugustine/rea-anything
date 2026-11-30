@@ -54,6 +54,7 @@ services:
       - -secure-cookies=${REA_SECURE_COOKIES:-false}
     environment:
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}
+      REA_EXECUTOR_TOKEN: ${REA_EXECUTOR_TOKEN:-}
     volumes: ["${REA_DATA_DIR:?set REA_DATA_DIR to an absolute host path}:/data"]
     tmpfs: ["/tmp"]
     networks: [front]
@@ -82,6 +83,7 @@ services:
       - -executor-listen=${REA_EXECUTOR_LISTEN:-}
       - -runner-digest=${REA_RUNNER_DIGEST:-}
       - -remote-lanes=${REA_REMOTE_LANES:-0}
+      - -executor-public-base=${REA_EXECUTOR_PUBLIC_BASE:-}
     environment:
       ZENMUX_API_KEY: ${ZENMUX_API_KEY:?set ZENMUX_API_KEY}
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}

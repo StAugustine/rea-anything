@@ -17,9 +17,9 @@ import (
 const tokenVariable = "REA_EXECUTOR_TOKEN"
 
 type gatewayOptions struct {
-	listen, runnerDigest string
-	memoryBytes, pids    int64
-	cpus                 float64
+	listen, runnerDigest, publicBase string
+	memoryBytes, pids                int64
+	cpus                             float64
 }
 
 func startGateway(ctx context.Context, o gatewayOptions, logger *log.Logger) (*executor.Gateway, <-chan error, error) {
@@ -32,7 +32,7 @@ func startGateway(ctx context.Context, o gatewayOptions, logger *log.Logger) (*e
 		return nil, nil, err
 	}
 	gateway, err := executor.NewGateway(executor.Config{
-		Token: strings.TrimSpace(os.Getenv(tokenVariable)), RunnerDigest: o.runnerDigest, ProfileDigest: digest,
+		Token: strings.TrimSpace(os.Getenv(tokenVariable)), PublicBase: o.publicBase, RunnerDigest: o.runnerDigest, ProfileDigest: digest,
 		Minimum: executor.Resources{MemoryBytes: max(peak, o.memoryBytes), CPUs: o.cpus, PIDs: o.pids},
 		Now:     time.Now, Log: logger,
 	})

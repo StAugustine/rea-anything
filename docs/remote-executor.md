@@ -89,4 +89,5 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 - contabo（`100.97.183.100`）与这台 Mac（`100.103.94.104`）在同一个 tailnet 里直连；已核对 Mac 上 Docker Desktop 的容器能直接连到 contabo 的 Tailscale 地址，executor 不需要 SSH 隧道。
 - 网关上的 HTTP 在 WireGuard 里传输；之上仍然用 Bearer 令牌：Tailscale 只解决「谁能到达」，不代替认证。
 - 发布在 Tailscale 地址上的端口要求 docker 起容器时 `tailscale0` 已经有这个地址；开机时 Tailscale 晚于 Docker 起来的话，worker 的端口绑定会失败，靠 `restart: unless-stopped` 重试，部署时核对一次重启后的情况。
+- **样本走公网 HTTPS，不走 tailnet**（2026-11-30 实测）：这台 Mac 在国内，到德国的 tailnet 是 UDP 直连，只有约 30KB/s（1.3MB 的样本要 38 秒）；经本机 Clash 代理走 HTTPS 约 230KB/s。所以 `RunRequest` 另带一个 `sample_url`：`https://rea.wqu.guru/api/executor/samples/{upload}/{过期时间}/{签名}`，签名是以 executor 令牌派生的密钥对「上传 ID + 过期时间」做的 HMAC，最长 15 分钟；请求还必须带 executor 令牌（Bearer）。api 只在配置了 `REA_EXECUTOR_TOKEN` 时开这条路由，任何不对都回 404。executor 只在链接以它**本地配置**的站点地址加这个固定路径开头时才去取（主机给不了别的地址，executor 的令牌不会发到别处），经 `-public-proxy`（这台 Mac 上是 Clash）下载，失败时退回 tailnet 上的一次性样本令牌。公网链接在 15 分钟内可以重复使用，这一点弱于 tailnet 那条（只能用一次）；持有链接还必须同时持有 executor 令牌。
 - 隧道或 tailnet 断开时 executor 的批次交不出去，15 秒后自己停容器；恢复后 executor 重新 `hello`。

@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -25,11 +26,13 @@ import (
 const (
 	runnerDigestLabel = "rea.runner-digest"
 	executorHTTPLimit = 2 * time.Minute
+	sampleFetchLimit  = 30 * time.Minute
 )
 
 type executorOptions struct {
 	name, connect, dockerHost, image, runtime, network          string
 	runnerProxy, samples, hostSamples, ledger, model, modelsURL string
+	publicBase, publicProxy                                     string
 	lanes, maxSteps                                             int
 	memoryBytes, pids, maxTokens                                int64
 	cpus, runLimit, dailyLimit                                  float64
@@ -51,6 +54,8 @@ func parseExecutorFlags(args []string, stderr io.Writer) (executorOptions, error
 	flags.StringVar(&o.ledger, "ledger", "/data/executor-spend.jsonl", "this executor's own spend ledger")
 	flags.StringVar(&o.model, "model", "deepseek/deepseek-v4.1-flash", "model id in the pricing catalog")
 	flags.StringVar(&o.modelsURL, "models-url", "https://zenmux.ai/api/v1/models", "pricing catalog URL")
+	flags.StringVar(&o.publicBase, "public-base", "", "public site URL the host signs sample links for; empty fetches samples through the gateway only")
+	flags.StringVar(&o.publicProxy, "public-proxy", "", "HTTP proxy for fetching samples from the public site")
 	flags.IntVar(&o.lanes, "lanes", 1, "analyses run at the same time")
 	flags.IntVar(&o.maxSteps, "max-steps", 60, "model step ceiling this executor enforces on its own")
 	flags.Int64Var(&o.maxTokens, "max-tokens", 5_000_000, "token ceiling this executor enforces on its own")
@@ -137,6 +142,19 @@ func cachedRates(fetch func(context.Context) (cost.Rates, error), fresh time.Dur
 	}
 }
 
+func proxiedClient(proxy string) (*http.Client, error) {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	if proxy != "" {
+		parsed, err := url.Parse(proxy)
+		if err != nil || parsed.Scheme != "http" || parsed.Host == "" {
+			return nil, fmt.Errorf("public-proxy must be an http:// proxy URL, got %q", proxy)
+		}
+		transport.Proxy = http.ProxyURL(parsed)
+	}
+	return &http.Client{Transport: transport, Timeout: sampleFetchLimit}, nil
+}
+
 func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
 	o, err := parseExecutorFlags(args, stderr)
 	if err != nil {
@@ -170,11 +188,16 @@ func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
 	if err := errors.Join(removeOwnLeftovers(startup, engine, o.name, logger), clearSamples(o.samples)); err != nil {
 		return err
 	}
+	publicClient, err := proxiedClient(o.publicProxy)
+	if err != nil {
+		return err
+	}
 	rates := cachedRates(liveRates(o.modelsURL, o.model), ratesFresh, time.Now)
 	ledger := cost.OpenLedger(o.ledger)
 	agent := &executor.Agent{
 		Name: o.name, Server: strings.TrimRight(o.connect, "/"), Token: token,
 		Client: &http.Client{Timeout: executorHTTPLimit}, Engine: engine,
+		PublicBase: strings.TrimRight(o.publicBase, "/"), PublicClient: publicClient,
 		Image: o.image, Runtime: o.runtime, Network: o.network, RunnerProxy: o.runnerProxy, Key: key,
 		RunnerDigest: runnerDigest, ProfileDigest: profileDigest, Arch: runtime.GOARCH, Lanes: o.lanes,
 		Ceiling:   executor.Resources{MemoryBytes: o.memoryBytes, CPUs: o.cpus, PIDs: o.pids},

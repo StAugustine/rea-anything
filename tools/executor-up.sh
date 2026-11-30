@@ -18,8 +18,11 @@ digest="$(tools/runner-digest.sh)"
 
 samples="$(sed -n 's/^REA_EXECUTOR_SAMPLES=//p' "$config")"
 [ -n "$samples" ] || fail "REA_EXECUTOR_SAMPLES is not set in $config"
-mkdir -p "$samples"
+data="$(sed -n 's/^REA_EXECUTOR_DATA=//p' "$config")"
+[ -n "$data" ] || fail "REA_EXECUTOR_DATA is not set in $config"
+mkdir -p "$samples" "$data"
 chmod 0755 "$samples"
+chmod 0700 "$data"
 
 step "runner $digest"
 current="$(docker image inspect "$runner" --format '{{index .Config.Labels "rea.runner-digest"}}' 2>/dev/null || true)"

@@ -263,7 +263,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) s
 	var outcome dshrun.Outcome
 	var streamErr error
 	spec := w.spec(job, chosen, path, creds.key, memory)
-	spec.Remote = &sandbox.Remote{Job: job.ID, Intent: intent, LocalSample: upload.Path, SHA256: upload.SHA256, Bytes: upload.Size, RunsOn: meter.RunsOn}
+	spec.Remote = &sandbox.Remote{Job: job.ID, Upload: upload.ID, Intent: intent, LocalSample: upload.Path, SHA256: upload.SHA256, Bytes: upload.Size, RunsOn: meter.RunsOn}
 	exit, runErr := analyzer.Run(runCtx, spec, func(stdout io.Reader) {
 		outcome, streamErr = dshrun.Consume(stdout, meter, limits, events.handle)
 	})
