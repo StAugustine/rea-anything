@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { countTrios, type Trio } from "@/lib/clusters";
 import { initialOf, platformOf } from "@/lib/format";
 import { layoutOrbit, orbitBounds } from "@/lib/orbit-layout";
+import { cardFonts } from "@/lib/og-fonts";
 import { loadJob } from "@/lib/server-api";
 
 export const size = { width: 1200, height: 630 };
@@ -21,6 +22,7 @@ const notable = "#F5B83D";
 const colors: Record<Trio, string> = { own: text, out: accent, perm: "#8E8C85" };
 const mostHeadlineRunes = 64;
 const mostNameRunes = 28;
+const fixedText = "rea 0123456789 自己的 连出去的 权限与签名 其中 处值得注意";
 
 function Legend({ color, label }: { color: string; label: string }) {
   return (
@@ -56,6 +58,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const drawnWidth = Math.round(view.width * scale);
   const drawnHeight = Math.round(view.height * scale);
   const corner = Math.round(26 * scale);
+  const shownHeadline = shortened(headline, mostHeadlineRunes);
+  const fonts = await cardFonts([fixedText, name, shownHeadline, eyebrow, initialOf(name)]);
 
   return new ImageResponse(
     (
@@ -68,7 +72,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             <span style={{ fontSize: 20, color: note }}>{eyebrow}</span>
             <span style={{ fontSize: nameSize(name), fontWeight: 700, lineHeight: 1.1 }}>{name}</span>
-            <span style={{ fontSize: 26, lineHeight: 1.45, color: soft }}>{shortened(headline, mostHeadlineRunes)}</span>
+            <span style={{ fontSize: 26, lineHeight: 1.45, color: soft }}>{shownHeadline}</span>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20, rowGap: 8, fontSize: 19, color: soft, minHeight: 28 }}>
             {findings.length > 0 ? <Legend color={colors.own} label={`${counts.own} 自己的`} /> : null}
@@ -125,6 +129,6 @@ export default async function Image({ params }: { params: Promise<{ id: string }
         </div>
       </div>
     ),
-    size,
+    { ...size, fonts },
   );
 }

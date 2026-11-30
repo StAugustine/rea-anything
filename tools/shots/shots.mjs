@@ -212,11 +212,14 @@ try {
 
 const shareCards = ["apk-level", "synth-findings-60", "macho-jq"];
 const shareSize = { width: 1200, height: 630 };
+const siteImages = [
+  { name: "site", path: "/opengraph-image", type: "image/png", size: shareSize },
+  { name: "apple-icon", path: "/apple-icon", type: "image/png", size: { width: 180, height: 180 } },
+  { name: "icon", path: "/icon.svg", type: "image/svg+xml" },
+];
 
-async function captureShareCard(name) {
-  const job = fixtures.find((fixture) => fixture.name === name)?.job;
-  const file = join("share", `${name}.png`);
-  const path = `/jobs/${job?.id}/report/opengraph-image`;
+async function captureImage({ name, path, type, size }) {
+  const file = join("share", `${name}.${type === "image/png" ? "png" : "svg"}`);
   const errors = [];
   let status = 0;
   try {
@@ -224,10 +227,12 @@ async function captureShareCard(name) {
     status = response.status;
     const bytes = Buffer.from(await response.arrayBuffer());
     const kind = response.headers.get("content-type") ?? "";
-    if (!kind.startsWith("image/png")) errors.push(`content type is ${kind}`);
-    const width = bytes.length > 24 ? bytes.readUInt32BE(16) : 0;
-    const height = bytes.length > 24 ? bytes.readUInt32BE(20) : 0;
-    if (width !== shareSize.width || height !== shareSize.height) errors.push(`image is ${width}x${height}`);
+    if (!kind.startsWith(type)) errors.push(`content type is ${kind}`);
+    if (size) {
+      const width = bytes.length > 24 ? bytes.readUInt32BE(16) : 0;
+      const height = bytes.length > 24 ? bytes.readUInt32BE(20) : 0;
+      if (width !== size.width || height !== size.height) errors.push(`image is ${width}x${height}`);
+    }
     writeFileSync(join(outDir, file), bytes);
   } catch (error) {
     errors.push(String(error));
@@ -235,9 +240,14 @@ async function captureShareCard(name) {
   results.push({ page: `share--${name}`, viewport: "card", path, status, file, ok: status === 200 && errors.length === 0, errors, assertions: {} });
 }
 
+function shareCardImage(name) {
+  const job = fixtures.find((fixture) => fixture.name === name)?.job;
+  return { name, path: `/jobs/${job?.id}/report/opengraph-image`, type: "image/png", size: shareSize };
+}
+
 mkdirSync(join(outDir, "share"), { recursive: true });
-for (const name of shareCards.filter((card) => !only || only.test(`share--${card}`))) {
-  await captureShareCard(name);
+for (const image of [...shareCards.map(shareCardImage), ...siteImages].filter((item) => !only || only.test(`share--${item.name}`))) {
+  await captureImage(image);
 }
 
 const assertionNames = ["scroll", "overlap", "keyboard", "contrast", "motion"];
