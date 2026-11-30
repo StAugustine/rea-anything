@@ -26,10 +26,11 @@ type LimitedError struct {
 func (e *LimitedError) Error() string { return e.Reason }
 
 type Limits struct {
-	MaxQueued   int
-	OwnerActive int
-	OwnerDaily  int
-	IPHourly    int
+	MaxQueued       int
+	OwnerActive     int
+	OwnerDaily      int
+	IPHourly        int
+	IPPlatformDaily int
 }
 
 type Limiter struct {
@@ -46,12 +47,17 @@ type Request struct {
 }
 
 func DefaultLimits() Limits {
-	return Limits{MaxQueued: 50, OwnerActive: 1, OwnerDaily: 3, IPHourly: 10}
+	return Limits{MaxQueued: 50, OwnerActive: 1, OwnerDaily: 3, IPHourly: 10, IPPlatformDaily: 5}
 }
 
 func ipSubject(ip string) string {
 	sum := sha256.Sum256([]byte(ip))
 	return "ip:" + hex.EncodeToString(sum[:])
+}
+
+func ipPlatformSubject(ip string) string {
+	sum := sha256.Sum256([]byte(ip))
+	return "ip-platform:" + hex.EncodeToString(sum[:])
 }
 
 func ownerSubject(owner string) string {
@@ -74,7 +80,17 @@ func (l *Limiter) Check(ctx context.Context, req Request) error {
 	if fromIP >= l.Limits.IPHourly {
 		return &LimitedError{Reason: "too many uploads from this network", RetryAfter: ipWindow}
 	}
-	if !req.PlatformKey || req.Owner == "" {
+	if !req.PlatformKey {
+		return nil
+	}
+	platformFromIP, err := l.Store.EventsSince(ctx, ipPlatformSubject(req.ClientIP), now.Add(-ownerWindow))
+	if err != nil {
+		return err
+	}
+	if platformFromIP >= l.Limits.IPPlatformDaily {
+		return &LimitedError{Reason: "daily limit for free analyses from this address reached", RetryAfter: ownerWindow}
+	}
+	if req.Owner == "" {
 		return nil
 	}
 	active, err := l.Store.ActiveJobs(ctx, req.Owner)
@@ -106,6 +122,9 @@ func (l *Limiter) Record(ctx context.Context, req Request) error {
 		}
 	}
 	if req.PlatformKey {
+		if err := l.Store.RecordEvent(ctx, ipPlatformSubject(req.ClientIP), now); err != nil {
+			return err
+		}
 		if err := l.Store.RecordEvent(ctx, ownerSubject(req.Owner), now); err != nil {
 			return err
 		}

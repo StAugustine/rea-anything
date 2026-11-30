@@ -64,7 +64,7 @@ func limited(err error) bool {
 }
 
 func TestOwnerMayHaveOneActivePlatformJob(t *testing.T) {
-	l, _ := newLimiter(t, Limits{MaxQueued: 50, OwnerActive: 1, OwnerDaily: 10, IPHourly: 100})
+	l, _ := newLimiter(t, Limits{MaxQueued: 50, OwnerActive: 1, OwnerDaily: 10, IPHourly: 100, IPPlatformDaily: 500})
 	ctx := context.Background()
 	req := Request{Owner: "alice", ClientIP: "203.0.113.5", PlatformKey: true}
 	if err := l.Check(ctx, req); err != nil {
@@ -87,7 +87,7 @@ func TestOwnerMayHaveOneActivePlatformJob(t *testing.T) {
 }
 
 func TestOwnerDailyQuotaResetsAfterWindow(t *testing.T) {
-	l, c := newLimiter(t, Limits{MaxQueued: 50, OwnerActive: 5, OwnerDaily: 2, IPHourly: 100})
+	l, c := newLimiter(t, Limits{MaxQueued: 50, OwnerActive: 5, OwnerDaily: 2, IPHourly: 100, IPPlatformDaily: 500})
 	ctx := context.Background()
 	req := Request{Owner: "alice", ClientIP: "203.0.113.5", PlatformKey: true}
 	for range 2 {
@@ -111,7 +111,7 @@ func TestOwnerDailyQuotaResetsAfterWindow(t *testing.T) {
 }
 
 func TestIPLimitAppliesToEveryUploadAcrossOwners(t *testing.T) {
-	l, c := newLimiter(t, Limits{MaxQueued: 50, OwnerActive: 5, OwnerDaily: 50, IPHourly: 3})
+	l, c := newLimiter(t, Limits{MaxQueued: 50, OwnerActive: 5, OwnerDaily: 50, IPHourly: 3, IPPlatformDaily: 500})
 	ctx := context.Background()
 	for i := range 3 {
 		req := Request{Owner: fmt.Sprintf("fresh-%d", i), ClientIP: "198.51.100.7", PlatformKey: i%2 == 0}
@@ -134,8 +134,37 @@ func TestIPLimitAppliesToEveryUploadAcrossOwners(t *testing.T) {
 	}
 }
 
+func TestAddressDailyQuotaCoversEveryOwner(t *testing.T) {
+	l, c := newLimiter(t, Limits{MaxQueued: 50, OwnerActive: 5, OwnerDaily: 50, IPHourly: 100, IPPlatformDaily: 2})
+	ctx := context.Background()
+	for i := range 2 {
+		req := Request{Owner: fmt.Sprintf("rotated-%d", i), ClientIP: "198.51.100.9", PlatformKey: true}
+		if err := l.Check(ctx, req); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.Record(ctx, req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, owner := range []string{"rotated-9", ""} {
+		if err := l.Check(ctx, Request{Owner: owner, ClientIP: "198.51.100.9", PlatformKey: true}); !limited(err) {
+			t.Fatalf("free analysis allowed for owner %q past the address quota: %v", owner, err)
+		}
+	}
+	if err := l.Check(ctx, Request{Owner: "rotated-9", ClientIP: "198.51.100.9"}); err != nil {
+		t.Fatalf("own-key job blocked by the address quota: %v", err)
+	}
+	if err := l.Check(ctx, Request{Owner: "rotated-9", ClientIP: "198.51.100.10", PlatformKey: true}); err != nil {
+		t.Fatalf("other address blocked: %v", err)
+	}
+	c.now = c.now.Add(25 * time.Hour)
+	if err := l.Check(ctx, Request{Owner: "rotated-9", ClientIP: "198.51.100.9", PlatformKey: true}); err != nil {
+		t.Fatalf("address quota did not reset: %v", err)
+	}
+}
+
 func TestQueueCap(t *testing.T) {
-	l, _ := newLimiter(t, Limits{MaxQueued: 2, OwnerActive: 5, OwnerDaily: 50, IPHourly: 100})
+	l, _ := newLimiter(t, Limits{MaxQueued: 2, OwnerActive: 5, OwnerDaily: 50, IPHourly: 100, IPPlatformDaily: 500})
 	ctx := context.Background()
 	addJob(t, l, "a")
 	addJob(t, l, "b")

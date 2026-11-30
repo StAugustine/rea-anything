@@ -51,7 +51,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	api := &API{
-		Limiter: &queue.Limiter{Store: db, Limits: queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 500}, Now: time.Now},
+		Limiter: &queue.Limiter{Store: db, Limits: queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 500, IPPlatformDaily: 500}, Now: time.Now},
 		Sealer:  sealer,
 		Store:   db,
 		Uploads: &upload.Service{Store: db, Dir: dir, MaxBytes: 64 << 10, Accept: filekind.NewSet(filekind.APK), TTL: time.Hour, Now: time.Now},
@@ -362,7 +362,7 @@ func TestInvalidOrUnsupportedUserKeyIsRejected(t *testing.T) {
 
 func TestPlatformKeyUploadsAreRateLimited(t *testing.T) {
 	f := newFixture(t)
-	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 1, OwnerDaily: 50, IPHourly: 500}
+	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 1, OwnerDaily: 50, IPHourly: 500, IPPlatformDaily: 500}
 	first := f.upload(t, "")
 	resp, data := f.post(t, first.OwnerToken, "file", "app.apk", apk(t))
 	if resp.StatusCode != http.StatusTooManyRequests || resp.RetryAfter == "" {
@@ -377,9 +377,27 @@ func TestPlatformKeyUploadsAreRateLimited(t *testing.T) {
 	}
 }
 
+func TestFreshOwnerTokensShareTheAddressDailyQuota(t *testing.T) {
+	f := newFixture(t)
+	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 500, IPPlatformDaily: 2}
+	f.upload(t, "")
+	f.upload(t, "")
+	resp, data := f.post(t, "", "file", "app.apk", apk(t))
+	if resp.StatusCode != http.StatusTooManyRequests || resp.RetryAfter == "" {
+		t.Fatalf("third free analysis from one address with a fresh owner: %d %q %s", resp.StatusCode, resp.RetryAfter, data)
+	}
+	if strings.Contains(string(data), "network") || strings.Contains(string(data), "already") {
+		t.Fatalf("reason would be shown as a different limit in the web app: %s", data)
+	}
+	f.headers = map[string]string{modelKeyHeader: userKey}
+	if resp, data := f.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("own-key upload limited by the free quota: %d %s", resp.StatusCode, data)
+	}
+}
+
 func TestAddressLimitAndFullQueue(t *testing.T) {
 	f := newFixture(t)
-	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 2}
+	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 2, IPPlatformDaily: 500}
 	f.upload(t, "")
 	f.upload(t, "")
 	if resp, _ := f.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusTooManyRequests {
@@ -397,7 +415,7 @@ func TestAddressLimitAndFullQueue(t *testing.T) {
 	}
 
 	full := newFixture(t)
-	full.api.Limiter.Limits = queue.Limits{MaxQueued: 1, OwnerActive: 50, OwnerDaily: 50, IPHourly: 500}
+	full.api.Limiter.Limits = queue.Limits{MaxQueued: 1, OwnerActive: 50, OwnerDaily: 50, IPHourly: 500, IPPlatformDaily: 500}
 	full.upload(t, "")
 	if resp, _ := full.post(t, "", "file", "app.apk", apk(t)); resp.StatusCode != http.StatusServiceUnavailable || resp.RetryAfter == "" {
 		t.Fatalf("full queue: %d", resp.StatusCode)

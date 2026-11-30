@@ -67,7 +67,7 @@ func TestParseTrustedProxies(t *testing.T) {
 
 func TestForwardedAddressesAreCountedSeparately(t *testing.T) {
 	f := newFixture(t)
-	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 1}
+	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 1, IPPlatformDaily: 500}
 	f.api.TrustedIPHeader = DefaultForwardedHeader
 	f.api.TrustedProxies = proxies(t, "127.0.0.1")
 	for _, client := range []string{"203.0.113.1", "203.0.113.2"} {
@@ -83,7 +83,7 @@ func TestForwardedAddressesAreCountedSeparately(t *testing.T) {
 
 func TestDirectRequestsCannotForgeTheirAddress(t *testing.T) {
 	f := newFixture(t)
-	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 1}
+	f.api.Limiter.Limits = queue.Limits{MaxQueued: 50, OwnerActive: 50, OwnerDaily: 50, IPHourly: 1, IPPlatformDaily: 500}
 	f.api.TrustedIPHeader = DefaultForwardedHeader
 	f.api.TrustedProxies = proxies(t, "10.0.0.5")
 	f.headers = map[string]string{DefaultForwardedHeader: "203.0.113.1"}
