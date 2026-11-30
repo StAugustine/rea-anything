@@ -396,8 +396,9 @@
 - [x] 清理：每次发布都留下一套按 commit 打 tag 的镜像（runner 3.2GB，层大多共用）。发布时只保留与 `/srv/rea/releases` 里那 5 个版本对应的镜像，其余 `docker image rm`，再清掉悬空的镜像与构建缓存里超过 7 天的部分；不动别的项目的镜像（这台机器只跑本项目，但仍按名字前缀删）
 - [ ] runsc 下原生程序（ELF）失败（原因已查清并修复，待部署后用 jq 验收）：`jq-linux-amd64` 在 `open_binary` 后约 10 分钟被 SIGKILL（137），没有 OOM 记录；单独用 runc 跑同一份 Ghidra 分析 867 秒、峰值 1.36GB 正常结束。查清是谁杀的、修掉，再用 `tools/e2e-live.sh samples/elf/jq-linux-amd64` 验收
 - [ ] 公开时可以只保留证据出处（2026-11-30 用户同意）：发布时选「只保留出处，不公开证据原文」，匿名视图去掉每条证据的 `detail`，属主照常看全文；默认仍是全文
-- [ ] 第一批公开数据（2026-11-30 用户同意）：六个开源 APK（NewPipe、KeePassDX、Termux、LocalSend、Bitwarden、Element X）按官方 GitHub release 链接私有分析；逐份过一遍脱敏与内容后，等「待确认」18 解决、条款等页面上线再公开。第二批（Syncthing、ripgrep、KeePassXC、Joplin 或 Mullvad）等 ELF 修好。闭源应用（如微信）不由循环上传，用户自行私有分析
+- [ ] 第一批公开数据（2026-11-30 用户同意；六个都已私有分析完成并逐份过目，等页面上线再公开）：六个开源 APK（NewPipe、KeePassDX、Termux、LocalSend、Bitwarden、Element X）按官方 GitHub release 链接私有分析；逐份过一遍脱敏与内容后，等「待确认」18 解决、条款等页面上线再公开。第二批（Syncthing、ripgrep、KeePassXC、Joplin 或 Mullvad）等 ELF 修好。闭源应用（如微信）不由循环上传，用户自行私有分析
 - [x] 排队状态对所有人可见（2026-11-30 用户要求：「排队状态，是不是所有用户都能看到，如果不能的话需要实现一下并验证」）：`GET /api/queue` 原来只给排队总数；加上正在跑的个数、两条通道各自「现在上传要等多久」，只给汇总，不给任何单个任务的类型、大小、属主；首页上传区每 30 秒刷新一次
+- [ ] 出网清单的误报（2026-11-30 第一批真实 APK 里看到）：Element X 的清单里有 `im.vector.app`（`<queries>` 里声明的旧版包名，`.app` 恰好是顶级域）与 `ios.live`（模型文字里的片段）。`server/internal/endpoint` 要认出包名语境（`package android:name=`、`<queries>`、「包名」、与 manifest 里的 `package` 相同的名字）与后面紧跟文字的点分词，不当作域名；用这份真实输出加测试
 - [ ] 公开广场开放前补齐：条款、隐私政策、举报流程页面（草案在 `docs/legal/`）；运营主体与联系邮箱见「待确认」，没有答复之前公开广场保持关闭、站点不允许收录
 - [x] 文档：`docs/deploy.md` 改成实际做法（单机、Caddy 直连、runsc 的 DNS 问题与固定地址、构建与回滚、备份与监控）
 - [x] 线上验收：经 `https://rea.wqu.guru` 走一遍上传 → 分析 → 公开 → 下架 → 删除（`tools/e2e.sh` 支持指向外部地址，或另写一个只走公网接口的脚本）；证书有效、HTTP 跳 HTTPS、`/metrics` 与 9090 从外网不可达、沙箱容器的 runtime 是 runsc
