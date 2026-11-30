@@ -1541,4 +1541,8 @@
   - api 的可信代理加了第二个地址 `REA_FRONT_PROXY_ADDRESS`（Caddy，172.30.250.20）：edge 会把 Caddy 的地址追加到 `X-Forwarded-For`，不信它的话所有人都会被算成 Caddy 这一个地址。本地不设时为空，等于原样
   - `tools/deploy.sh [commit]`：`git archive` 到 `/srv/rea/releases/<commit>`，构建、`up --wait`，`/srv/rea/current` 指过去；失败时把 `current` 指回上一个版本（容器不自动回滚，再跑一次上一个 commit 即可）。顺带装上 `rea-compose`（生产的 compose 入口）、`rea-backup` 与每小时的 systemd timer（保留 48 份，账本一起拷）
   - 生产项目名 `rea-prod`，与 `~/rea-anything` 里的验收脚本（项目名 `rea-anything`）共用 `rea-sandbox` 网络与网段，两者不能同时运行；上线后在这台机器上跑 e2e 要先 `rea-compose down`
+- 2026-11-30 M36：首次上线 `3010366`。`tools/deploy.sh` 全程约 5 分钟（构建 web、server 与 runner），七个容器都 healthy；Caddy 从 Let's Encrypt 拿到证书（YE2，到 2027-02-28）。脚本里的首次检查在证书签下来之前就跑了、得到 000，改为最多重试一分钟
+  - 外部核对：`/`、`/api/queue`、`/robots.txt` 200，robots 整站禁止收录；HTTP 308 跳 HTTPS；带 `alt-svc: h3`。宿主上对外监听的只有 22、80、443（`ss` 与 Docker 的 DNAT 规则核对；经本机 Clash 的 SOCKS 用 `nc -z` 探端口不可信，它对任何端口都报成功）
+  - ufw 删掉 Cloudflare 的 22 条，改为 80/tcp、443/tcp、443/udp 对所有人开放
+  - 手动触发一次 `rea-backup.service`，产出 `app-20261130T064748Z.db.enc`；timer 已启用，下一次在整点后几分钟
 

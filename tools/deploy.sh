@@ -46,6 +46,10 @@ REMOTE
 
 site="$(sed -n 's/^REA_SITE_URL=//p' deploy/prod.env)"
 step "check $site"
-code="$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$site/api/queue" || true)"
-printf 'GET /api/queue -> %s\n' "$code"
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  code="$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$site/api/queue" || true)"
+  [ "$code" = "200" ] && break
+  sleep 5
+done
+printf 'GET /api/queue -> %s after %s attempts\n' "$code" "$attempt"
 [ "$code" = "200" ]
