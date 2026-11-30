@@ -14,6 +14,8 @@ const (
 	methodToolsCall    = "tools/call"
 	codeInvalidRequest = -32600
 	codeInvalidParams  = -32602
+	providerTimeout    = `"code":"provider_timeout"`
+	stoppedMessage     = "the analysis engine already ran out of time importing this program in this sandbox; another call would start the whole import again and run out of time the same way. Use the remaining tools and report from what you already have"
 )
 
 type envelope struct {
@@ -43,6 +45,48 @@ type Gate struct {
 	pathRoots    []string
 	required     map[string]map[string]string
 	maxLimit     float64
+	stopping     map[string]struct{}
+	pendingCalls map[string]struct{}
+	timedOut     bool
+}
+
+func (g *Gate) StopAfterTimeout(tools ...string) error {
+	if len(tools) == 0 {
+		return fmt.Errorf("at least one tool to stop is required")
+	}
+	g.stopping = map[string]struct{}{}
+	for _, tool := range tools {
+		if !g.permits(tool) {
+			return fmt.Errorf("tool %q to stop after a timeout is not allowed", tool)
+		}
+		g.stopping[tool] = struct{}{}
+	}
+	return nil
+}
+
+func (g *Gate) stopped(tool string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, stops := g.stopping[tool]
+	return stops && g.timedOut
+}
+
+func reportsTimeout(result json.RawMessage) bool {
+	var outcome struct {
+		IsError bool `json:"isError"`
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if err := json.Unmarshal(result, &outcome); err != nil || !outcome.IsError {
+		return false
+	}
+	for _, part := range outcome.Content {
+		if strings.Contains(part.Text, providerTimeout) {
+			return true
+		}
+	}
+	return false
 }
 
 func (g *Gate) RequireArguments(rules ...string) error {
@@ -216,7 +260,7 @@ func NewGate(allowed []string) (*Gate, error) {
 		}
 		set[name] = struct{}{}
 	}
-	return &Gate{allowed: set, pendingLists: map[string]struct{}{}}, nil
+	return &Gate{allowed: set, pendingLists: map[string]struct{}{}, pendingCalls: map[string]struct{}{}}, nil
 }
 
 func (g *Gate) permits(name string) bool {
@@ -269,6 +313,14 @@ func (g *Gate) FromClient(line []byte) (forward, reply []byte) {
 		if err := g.argumentsFollowRules(params.Name, params.Arguments); err != nil {
 			return nil, reject(message.ID, codeInvalidParams, err.Error())
 		}
+		if g.stopped(params.Name) {
+			return nil, reject(message.ID, codeInvalidParams, stoppedMessage)
+		}
+		if len(g.stopping) > 0 && len(message.ID) > 0 {
+			g.mu.Lock()
+			g.pendingCalls[string(message.ID)] = struct{}{}
+			g.mu.Unlock()
+		}
 		return trimmed, nil
 	default:
 		return trimmed, nil
@@ -290,6 +342,11 @@ func (g *Gate) FromServer(line []byte) ([]byte, error) {
 	g.mu.Lock()
 	_, isList := g.pendingLists[string(message.ID)]
 	delete(g.pendingLists, string(message.ID))
+	_, isCall := g.pendingCalls[string(message.ID)]
+	delete(g.pendingCalls, string(message.ID))
+	if isCall && reportsTimeout(message.Result) {
+		g.timedOut = true
+	}
 	g.mu.Unlock()
 	if !isList || len(message.Result) == 0 {
 		return trimmed, nil

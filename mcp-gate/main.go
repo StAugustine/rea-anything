@@ -76,11 +76,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	pathRoot := flags.String("path-root", "", "comma-separated directories; every path argument of a tool call must stay inside one of them")
 	require := flags.String("require", "", "comma-separated tool.argument=value rules; a call to that tool is refused unless the argument has exactly that value")
 	maxLimit := flags.Int("max-limit", 0, "largest value any argument named limit may have; 0 leaves page sizes alone")
+	stopAfterTimeout := flags.String("stop-after-timeout", "", "comma-separated tools refused once any call reports provider_timeout")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() == 0 {
-		return errors.New("usage: mcp-gate -allow a,b [-path-root DIR] [-require tool.argument=value] [-max-limit N] -- server-command [args...]")
+		return errors.New("usage: mcp-gate -allow a,b [-path-root DIR] [-require tool.argument=value] [-max-limit N] [-stop-after-timeout a,b] -- server-command [args...]")
 	}
 	var names []string
 	if *allow != "" {
@@ -97,6 +98,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	}
 	if *require != "" {
 		if err := gate.RequireArguments(strings.Split(*require, ",")...); err != nil {
+			return err
+		}
+	}
+	if *stopAfterTimeout != "" {
+		if err := gate.StopAfterTimeout(strings.Split(*stopAfterTimeout, ",")...); err != nil {
 			return err
 		}
 	}

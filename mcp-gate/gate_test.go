@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -365,5 +366,71 @@ func TestRulesThatCannotBeEnforcedAreRefusedAtStartup(t *testing.T) {
 	}
 	if err := run([]string{"-allow", "inspect", "-max-limit", "-5", "--", "cat"}, strings.NewReader(""), &stdout, &stderr); err == nil {
 		t.Fatal("a negative cap was accepted")
+	}
+}
+
+func call(id int, tool string) []byte {
+	return []byte(`{"jsonrpc":"2.0","id":` + strconv.Itoa(id) + `,"method":"tools/call","params":{"name":"` + tool + `","arguments":{}}}`)
+}
+
+func answer(t *testing.T, gate *Gate, id int, isError bool, text string) {
+	t.Helper()
+	encoded, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"isError": isError, "content": []map[string]string{{"type": "text", "text": text}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gate.FromServer(encoded); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestToolsStopAfterTheEngineTimesOut(t *testing.T) {
+	gate, err := NewGate([]string{"overview", "classes", "headers"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gate.StopAfterTimeout("overview", "classes"); err != nil {
+		t.Fatal(err)
+	}
+	if forward, _ := gate.FromClient(call(1, "overview")); forward == nil {
+		t.Fatal("the first call was not forwarded")
+	}
+	answer(t, gate, 1, true, `Error: {"error":{"code":"provider_timeout","category":"timeout"}}`)
+	if forward, reply := gate.FromClient(call(2, "classes")); forward != nil || !strings.Contains(string(reply), "ran out of time") {
+		t.Fatalf("a stopped tool went through: forward=%s reply=%s", forward, reply)
+	}
+	if forward, _ := gate.FromClient(call(3, "headers")); forward == nil {
+		t.Fatal("a tool outside the stop list was refused")
+	}
+}
+
+func TestOnlyAnErrorReportingTheTimeoutStopsTools(t *testing.T) {
+	gate, err := NewGate([]string{"overview", "strings"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gate.StopAfterTimeout("overview"); err != nil {
+		t.Fatal(err)
+	}
+	gate.FromClient(call(1, "strings"))
+	answer(t, gate, 1, false, `found "code":"provider_timeout" inside the sample`)
+	gate.FromClient(call(2, "overview"))
+	answer(t, gate, 2, true, `Error: {"error":{"code":"invalid_request"}}`)
+	answer(t, gate, 9, true, `Error: {"error":{"code":"provider_timeout"}}`)
+	if forward, _ := gate.FromClient(call(3, "overview")); forward == nil {
+		t.Fatal("tools stopped without a timeout reported for one of our calls")
+	}
+}
+
+func TestStopListMustNameAllowedTools(t *testing.T) {
+	gate, err := NewGate([]string{"overview"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gate.StopAfterTimeout("capture_process"); err == nil {
+		t.Error("a stop list naming a tool outside the allowlist was accepted")
+	}
+	if err := gate.StopAfterTimeout(); err == nil {
+		t.Error("an empty stop list was accepted")
 	}
 }

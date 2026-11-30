@@ -8,6 +8,8 @@
         args:
           - -allow
           - inspect_native_initializers,inspect_elf_dependencies,inspect_elf_notes,open_binary,binary_overview,search_strings,search_procedures,procedure_pseudo_code,analyze_function,procedure_callers,procedure_callees,trace_feature,inspect_binary_hardening,inspect_byte_entropy,inspect_native_exports,inspect_go_binary,inspect_rust_binary
+          - -stop-after-timeout
+          - open_binary,binary_overview,search_strings,search_procedures,procedure_pseudo_code,analyze_function,procedure_callers,procedure_callees,trace_feature
           - -path-root
           - /in,/tmp/prepared
           - --
