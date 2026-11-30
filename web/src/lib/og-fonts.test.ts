@@ -13,9 +13,9 @@ describe("glyphsOf", () => {
 
 describe("cssUrl", () => {
   it("asks Google Fonts for only the given glyphs at one weight", () => {
-    const url = new URL(cssUrl(700, "地图"));
+    const url = new URL(cssUrl("Noto Sans SC", 500, "地图"));
     expect(url.origin).toBe("https://fonts.googleapis.com");
-    expect(url.searchParams.get("family")).toBe("Noto Sans SC:wght@700");
+    expect(url.searchParams.get("family")).toBe("Noto Sans SC:wght@500");
     expect(url.searchParams.get("text")).toBe("地图");
   });
 });
