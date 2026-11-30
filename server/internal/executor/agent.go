@@ -270,7 +270,14 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 		out.exit(ctx, Exit{Code: refusedExit, Diagnostics: "refused by the executor"})
 		return
 	}
-	path, err := a.fetchSample(ctx, req)
+	runCtx, cancel := context.WithTimeout(ctx, time.Duration(req.TimeoutSeconds)*time.Second)
+	defer cancel()
+	out.cancel = cancel
+	beating, stopBeat := context.WithCancel(runCtx)
+	defer stopBeat()
+	go out.heartbeat(beating)
+	began := time.Now()
+	path, err := a.fetchSample(runCtx, req)
 	discard := func() {
 		if path == "" {
 			return
@@ -282,18 +289,23 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	defer discard()
 	if err != nil {
 		a.Log.Printf("run %s: sample: %v", req.Run, err)
+		stopBeat()
 		out.exit(ctx, Exit{Code: refusedExit, Diagnostics: "the sample could not be fetched"})
 		return
 	}
-	recorder, err := a.Recorder(ctx, req.Job)
+	fetched := time.Now()
+	recorder, err := a.Recorder(runCtx, req.Job)
 	if err != nil {
 		a.Log.Printf("run %s: local budget: %v", req.Run, err)
+		stopBeat()
 		out.exit(ctx, Exit{Code: refusedExit, Diagnostics: "the executor's own budget refused the run"})
 		return
 	}
-	runCtx, cancel := context.WithTimeout(ctx, time.Duration(req.TimeoutSeconds)*time.Second)
-	defer cancel()
-	out.cancel = cancel
+	if runCtx.Err() != nil {
+		stopBeat()
+		out.exit(ctx, Exit{Code: refusedExit, Diagnostics: "stopped before the sandbox started"})
+		return
+	}
 	spec := sandbox.Spec{
 		Name: "rea-job-" + req.Job + "-" + req.Run[:12], Image: a.Image, Command: chosen.Command(),
 		Env:        sandbox.RunnerEnvironment(a.Key, a.RunnerProxy),
@@ -303,15 +315,14 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 		MemoryBytes: req.Limits.MemoryBytes, CPUs: req.Limits.CPUs, PIDs: req.Limits.PIDs,
 		Labels: map[string]string{ExecutorLabel: a.Name, "job": req.Job, "run": req.Run},
 	}
-	a.Log.Printf("run %s: job %s (%s) started", req.Run, req.Job, req.Intent.Kind)
-	beating, stopBeat := context.WithCancel(runCtx)
-	go out.heartbeat(beating)
+	a.Log.Printf("run %s: job %s (%s) started; sample took %s, pricing %s", req.Run, req.Job, req.Intent.Kind,
+		fetched.Sub(began).Round(time.Millisecond), time.Since(fetched).Round(time.Millisecond))
 	limits := a.Limits
 	limits.Timeout = time.Duration(req.TimeoutSeconds) * time.Second
 	exit, runErr := a.Engine.Run(runCtx, spec, func(stdout io.Reader) { out.relay(runCtx, stdout, recorder, limits) })
 	stopBeat()
 	discard()
 	out.flush(ctx)
-	a.Log.Printf("run %s: exit %d (oom %t), run error %v", req.Run, exit.Code, exit.OutOfMemory, runErr)
+	a.Log.Printf("run %s: exit %d (oom %t) after %s, run error %v", req.Run, exit.Code, exit.OutOfMemory, time.Since(began).Round(time.Second), runErr)
 	out.exit(ctx, Exit{Code: exit.Code, OutOfMemory: exit.OutOfMemory, Diagnostics: exit.Diagnostics})
 }

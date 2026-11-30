@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"rea-anything/server/internal/cost"
 )
 
 func TestExecutorNeedsItsConnectionSettings(t *testing.T) {
@@ -64,5 +68,26 @@ func TestEveryPublishedPortNamesItsAddress(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestRatesAreFetchedOnceWhileFresh(t *testing.T) {
+	calls := 0
+	clock := time.Unix(0, 0)
+	rates := cachedRates(func(context.Context) (cost.Rates, error) {
+		calls++
+		return cost.Rates{Model: "m"}, nil
+	}, time.Minute, func() time.Time { return clock })
+	for range 3 {
+		if _, err := rates(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clock = clock.Add(2 * time.Minute)
+	if _, err := rates(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("fetched %d times", calls)
 	}
 }

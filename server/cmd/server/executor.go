@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"rea-anything/server/internal/cost"
@@ -96,6 +97,7 @@ func removeOwnLeftovers(ctx context.Context, engine *sandbox.Docker, name string
 }
 
 const (
+	ratesFresh     = 10 * time.Minute
 	dockerAttempts = 30
 	dockerPause    = 2 * time.Second
 )
@@ -114,6 +116,25 @@ func patiently(ctx context.Context, read func() (string, error)) (string, error)
 		}
 	}
 	return "", err
+}
+
+func cachedRates(fetch func(context.Context) (cost.Rates, error), fresh time.Duration, now func() time.Time) func(context.Context) (cost.Rates, error) {
+	var mu sync.Mutex
+	var kept cost.Rates
+	var at time.Time
+	return func(ctx context.Context) (cost.Rates, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !at.IsZero() && now().Sub(at) < fresh {
+			return kept, nil
+		}
+		current, err := fetch(ctx)
+		if err != nil {
+			return cost.Rates{}, err
+		}
+		kept, at = current, now()
+		return kept, nil
+	}
 }
 
 func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
@@ -149,7 +170,7 @@ func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
 	if err := errors.Join(removeOwnLeftovers(startup, engine, o.name, logger), clearSamples(o.samples)); err != nil {
 		return err
 	}
-	rates := liveRates(o.modelsURL, o.model)
+	rates := cachedRates(liveRates(o.modelsURL, o.model), ratesFresh, time.Now)
 	ledger := cost.OpenLedger(o.ledger)
 	agent := &executor.Agent{
 		Name: o.name, Server: strings.TrimRight(o.connect, "/"), Token: token,
@@ -168,6 +189,9 @@ func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
 		Limits:  dshrun.Limits{MaxSteps: o.maxSteps, MaxTokens: o.maxTokens, Timeout: time.Hour},
 		Timings: executor.DefaultAgentTimings(),
 		Log:     logger,
+	}
+	if _, err := rates(startup); err != nil {
+		logger.Printf("pricing not reachable yet, will retry per run: %v", err)
 	}
 	logger.Printf("executor %s starting: runner %s, %d lanes", o.name, runnerDigest, o.lanes)
 	return agent.Run(ctx)
