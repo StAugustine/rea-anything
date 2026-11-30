@@ -227,6 +227,9 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 | 中途出错但有结果 | 提前收尾 | `failed` 且已有发现（`the analysis sandbox failed`、`the analysis stopped because of an internal error`、`the worker was stopped during the analysis`、`worker restarted while the job was running`） | 分析中途停了，已经找到的 N 个发现都保留了（同样不断言原因） | 看已有结果 · 再试一次 |
 | 中途出错没有结果 | 没有结果 | 同上几句，没有发现 | 分析中途停了，没有产生发现（说明里写：原因没有记下，可能是这一侧的故障、文件让工具出错、或自带的密钥不可用；可能已有少量花费） | 再试一次 |
 | 内存不够 | 内存不够 | `failed`，`the analysis ran out of memory`（Docker 报 `OOMKilled` 且这次运行本身失败了；解包阶段内存不够也是这句） | 分析时内存不够，停下了（有发现时写保留了几个）；说明：这个文件对沙箱的内存来说太大，再试多半也一样，可以只传主程序或换小一点的版本 | 有发现：看报告、回首页重新上传；没有发现：回首页重新上传、看支持的格式。不给「再试一次」 |
+| 密钥被拒 | 密钥被拒 / 平台出错 | `failed`，`the model key was rejected`（dsh 事件流里 `turn_end` 的错误码是 `AUTH`、`INVALID_CREDENTIAL`、`MISSING_CREDENTIAL`） | 自带密钥：你的密钥被模型服务拒绝了（可能填错、停用、没有这个模型的权限）；平台密钥：平台的模型密钥出了问题，不是你的文件的问题，worker 日志另记一行 `ALERT` | 自带密钥：用我的密钥重试、回首页；平台：再试一次、用我的密钥重试。有发现时多一个看报告 |
+| 余额不足 | 余额不足 / 平台出错 | `failed`，`the model key has no credit left`（`QUOTA`、`ACCOUNT_QUOTA`） | 自带密钥：余额不足或额度用完，充值后再试或换密钥；平台：平台的模型额度用完了 | 同上 |
+| 模型连不上 | 模型连不上 | `failed`，`the model service could not be reached`（`RATE_LIMIT`、`SERVER`、`TIMEOUT`、`TRANSPORT`；dsh 自己重试过之后才报） | 模型服务暂时连不上，过几分钟再试 | 再试一次；有发现时多一个看报告 |
 | 今天的平台额度用完 | 没有结果 | `budget_exceeded`，`error` 以 `today's platform budget is used up` 开头 | 今天的免费额度用完了，这次没有开始 | 用我的密钥 · 明天再试 |
 | 平台额度用尽 | 没有结果 | `budget_exceeded`，`error` 是 `the platform budget is exhausted` | 平台额度已经用尽，这次没有开始 | 用我的密钥 |
 | 无法确认价格 | 没有结果 | `failed`，`error` 以 `model pricing could not be confirmed` 或 `spend tracking is unavailable` 开头 | 没能确认模型的价格，为了不乱花钱没有开始 | 再试一次 |

@@ -23,6 +23,7 @@ type runEvent struct {
 	Status string          `json:"status"`
 	Phase  string          `json:"phase"`
 	Text   string          `json:"text"`
+	Reason *turnReason     `json:"reason"`
 
 	Identity json.RawMessage `json:"identity"`
 }
@@ -31,6 +32,25 @@ const (
 	identityEvent = "identity"
 	preparePrefix = "prepare-"
 )
+
+type turnReason struct {
+	Kind  string `json:"kind"`
+	Error struct {
+		Code string `json:"code"`
+	} `json:"error"`
+}
+
+const (
+	modelKeyRejected = "the model key was rejected"
+	modelKeyNoCredit = "the model key has no credit left"
+	modelUnreachable = "the model service could not be reached"
+)
+
+var modelFailures = map[string]string{
+	"AUTH": modelKeyRejected, "INVALID_CREDENTIAL": modelKeyRejected, "MISSING_CREDENTIAL": modelKeyRejected,
+	"QUOTA": modelKeyNoCredit, "ACCOUNT_QUOTA": modelKeyNoCredit,
+	"RATE_LIMIT": modelUnreachable, "SERVER": modelUnreachable, "TIMEOUT": modelUnreachable, "TRANSPORT": modelUnreachable,
+}
 
 type pendingCall struct {
 	tool  string
@@ -56,6 +76,7 @@ type collector struct {
 	progress func(steps int)
 	steps    int
 	report   string
+	modelErr string
 	accepted int
 	rejected int
 }
@@ -127,6 +148,9 @@ func (c *collector) handle(line []byte) error {
 		if event.Phase == "step_end" {
 			c.steps++
 			c.progress(c.steps)
+		}
+		if event.Phase == "turn_end" && event.Reason != nil && event.Reason.Kind == "error" {
+			c.modelErr = modelFailures[event.Reason.Error.Code]
 		}
 	case "final":
 		c.report = truncateRunes(event.Text, maxReportRunes)

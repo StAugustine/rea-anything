@@ -19,6 +19,9 @@ export type CardKey =
   | "stopped_partial"
   | "stopped_empty"
   | "out_of_memory"
+  | "key_rejected"
+  | "key_no_credit"
+  | "model_down"
   | "budget_daily"
   | "budget_platform"
   | "pricing"
@@ -80,6 +83,23 @@ function refusal(error: string): { key: CardKey; title: string; body: string; ac
   }
   if (error === "the archive could not be unpacked safely") return { key: "unsafe", title: "这个压缩包没法安全地解开。", body: "里面有指向包外的路径或链接。可以只上传里面的主程序。", actions: ["upload", "formats"] };
   if (error === "this file type cannot be analyzed yet" || /^the main program in the archive is an? .+ file, which cannot be analyzed yet$/.test(error)) return { key: "unsupported", title: "认出来了，但这种程序还分析不了。", body: "支持哪些格式、各自能看到什么，见格式说明。", actions: ["formats", "upload"] };
+  return undefined;
+}
+
+function modelFailure(error: string, ownKey: boolean): { key: CardKey; label: string; title: string; body: string; actions: CardAction[] } | undefined {
+  if (error === "the model key was rejected") {
+    return ownKey
+      ? { key: "key_rejected", label: "密钥被拒", title: "你的密钥被模型服务拒绝了，分析停下了；", body: "可能是填错了、已经停用，或者没有这个模型的权限。换一个密钥再试一次。", actions: ["retry_key", "upload"] }
+      : { key: "key_rejected", label: "平台出错", title: "平台的模型密钥出了问题，分析停下了；", body: "这不是你的文件的问题。过一会儿再试，或者改用自己的密钥。", actions: ["retry", "retry_key"] };
+  }
+  if (error === "the model key has no credit left") {
+    return ownKey
+      ? { key: "key_no_credit", label: "余额不足", title: "你的密钥余额不足或额度用完了，分析停下了；", body: "充值之后再试，或者换一个密钥。", actions: ["retry_key", "upload"] }
+      : { key: "key_no_credit", label: "平台出错", title: "平台的模型额度用完了，分析停下了；", body: "这不是你的文件的问题。过一会儿再试，或者改用自己的密钥。", actions: ["retry", "retry_key"] };
+  }
+  if (error === "the model service could not be reached") {
+    return { key: "model_down", label: "模型连不上", title: "模型服务暂时连不上，分析停下了；", body: "多半是暂时的，过几分钟再试一次。", actions: ["retry"] };
+  }
   return undefined;
 }
 
@@ -156,6 +176,12 @@ function ended(input: CardInput): StateCard {
   }
   const refused = refusal(error);
   if (refused) return { ...refused, tone: "none", label: "没有开始" };
+  const modelCard = modelFailure(error, input.keySource === "user");
+  if (modelCard) {
+    const title = some ? `${modelCard.title}${keptCount}。` : `${modelCard.title}没有产生发现。`;
+    const actions: CardAction[] = some ? ["report", ...modelCard.actions] : modelCard.actions;
+    return { key: modelCard.key, tone: some ? "early" : "none", label: modelCard.label, title, body: modelCard.body, actions };
+  }
   if (error === "the analysis ran out of memory") {
     const advice = "这个文件对分析沙箱的内存来说太大，再试多半也一样。可以只上传里面的主程序，或者换一个小一点的版本。";
     return some

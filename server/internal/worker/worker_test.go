@@ -1117,3 +1117,55 @@ func TestArchiveInspectionOutOfMemoryIsNamed(t *testing.T) {
 		}
 	}
 }
+
+func turnError(code string) string {
+	return `{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"error","error":{"message":"403: secret request id","code":"` + code + `"}}}`
+}
+
+func TestModelFailuresAreNamedByTheirCode(t *testing.T) {
+	cases := map[string]string{
+		"AUTH": modelKeyRejected, "INVALID_CREDENTIAL": modelKeyRejected,
+		"QUOTA": modelKeyNoCredit, "ACCOUNT_QUOTA": modelKeyNoCredit,
+		"TRANSPORT": modelUnreachable, "SERVER": modelUnreachable, "RATE_LIMIT": modelUnreachable, "TIMEOUT": modelUnreachable,
+		"CONTEXT_WINDOW_EXCEEDED": "the analysis sandbox failed", "<script>": "the analysis sandbox failed",
+	}
+	for code, want := range cases {
+		box := &fakeSandbox{lines: []string{stepEvent, turnError(code), `{"type":"final","text":""}`}, exit: sandbox.Exit{Code: 1, Diagnostics: "dsh: " + code + ": 403"}}
+		h := newHarness(t, box)
+		job := h.runOne(t, "j1")
+		if job.Status != store.StatusFailed || job.Error != want {
+			t.Errorf("%s: %+v", code, job)
+		}
+		if strings.Contains(job.Error, "secret") {
+			t.Errorf("%s: provider text reached the job: %q", code, job.Error)
+		}
+	}
+}
+
+func TestPlatformKeyRejectionIsLoggedLoudly(t *testing.T) {
+	box := &fakeSandbox{lines: []string{stepEvent, turnError("AUTH")}, exit: sandbox.Exit{Code: 1}}
+	h := newHarness(t, box)
+	h.runOne(t, "j1")
+	if !strings.Contains(h.logs.String(), "ALERT job j1: the platform model key is not usable") {
+		t.Fatalf("log: %s", h.logs.String())
+	}
+	box = &fakeSandbox{lines: []string{stepEvent, turnError("TRANSPORT")}, exit: sandbox.Exit{Code: 1}}
+	h = newHarness(t, box)
+	h.runOne(t, "j2")
+	if strings.Contains(h.logs.String(), "ALERT") {
+		t.Fatalf("an unreachable service is not a key problem: %s", h.logs.String())
+	}
+}
+
+func TestLimitsStillWinOverAModelError(t *testing.T) {
+	lines := []string{}
+	for range 50 {
+		lines = append(lines, stepEvent)
+	}
+	box := &fakeSandbox{lines: append(lines, turnError("TRANSPORT")), exit: sandbox.Exit{Code: 1}}
+	h := newHarness(t, box)
+	job := h.runOne(t, "j1")
+	if job.Status == store.StatusFailed {
+		t.Fatalf("a run that reached its step limit keeps that status: %+v", job)
+	}
+}

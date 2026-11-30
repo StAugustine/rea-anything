@@ -269,6 +269,12 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	case exit.OutOfMemory && (outcome.Status == dshrun.StatusFailed || outcome.Status == "" && (runErr != nil || streamErr != nil || exit.Code != 0)):
 		w.Log.Printf("job %s: sandbox ran out of memory at %d bytes: exit %d, run %v, stream %v", job.ID, memory, exit.Code, runErr, streamErr)
 		result.Status, result.Error = store.StatusFailed, outOfMemory
+	case events.modelErr != "" && (outcome.Status == "" || outcome.Status == dshrun.StatusFailed):
+		w.Log.Printf("job %s: model request failed on the %s key: %s", job.ID, job.KeySource, events.modelErr)
+		if job.KeySource != store.KeyUser && events.modelErr != modelUnreachable {
+			w.Log.Printf("ALERT job %s: the platform model key is not usable: %s", job.ID, events.modelErr)
+		}
+		result.Status, result.Error = store.StatusFailed, events.modelErr
 	case outcome.Status == dshrun.StatusFailed:
 		w.Log.Printf("job %s: run failed: %s", job.ID, outcome.Detail)
 		result.Status, result.Error = store.StatusFailed, "the analysis stopped because of an internal error"
