@@ -54,7 +54,7 @@
 ├── AGENTS.md
 ├── web/              # Next.js 前端：上传、任务状态、结果浏览、公开广场
 ├── server/           # Go 后端
-│   ├── cmd/server/   # 单二进制：`api`（HTTP API）与 `worker`（队列消费者，调度沙箱任务）子命令；运维命令 `takedown` / `restore`（下架与撤销）、`jobs` / `stats`（查看任务与汇总）、`origins`（给旧的证据补上出处，`-all` 重算全部）、`backup` / `recover`（加密备份与恢复）
+│   ├── cmd/server/   # 单二进制：`api`（HTTP API）与 `worker`（队列消费者，调度沙箱任务）子命令，以及在远程沙箱机器上运行的 `executor`；运维命令 `takedown` / `restore`（下架与撤销）、`jobs` / `stats`（查看任务与汇总）、`origins`（给旧的证据补上出处，`-all` 重算全部）、`backup` / `recover`（加密备份与恢复）
 │   ├── cmd/fixtureorigins/  # 开发期：用后端的归一函数给 `web/fixtures/jobs/` 里的证据补上或重算出处，并按同一套规则重算导出夹具的 `endpoints`（`synth-*` 由 `synthesize.ts` 生成，跳过）
 │   ├── cmd/meter/    # 开发期：带费用熔断地包住一次 dsh 运行
 │   └── internal/
@@ -70,6 +70,7 @@
 │       ├── endpoint/ # 出网地址：从发现的文字（标题、摘要、证据）里按形状抽出 URL、域名、IPv4/IPv6 与端口，合并成每个主机一条，带协议、端口、最高置信度与引用它的发现；Java 包名、文件名、版本号、示例域名等按规则排除；内网地址照原样列出并标「内网」；纯函数，只读已脱敏入库的文字，api 在任务详情的 `endpoints` 里算出，不入库
 │       ├── estimate/ # 耗时区间与排队估计：按「类型 + 大小档位」从历史取中位数与 P90（样本不足用初值），排队等待按前面各任务自己的类型分配到通道；纯函数，规则在 `docs/design.md`「等待体验」
 │       ├── appid/    # 应用身份：把准备步骤报来的身份当不可信数据校验，算出应用键；只有标识相同且签名密钥验证通过才是同一个应用，其余各自成键、不合并（规矩见 `docs/reports/m22-app-identity.md`）
+│       ├── executor/ # 远程沙箱：worker 里的网关（令牌、会话、一次性样本令牌、按序号收输出、取消与失联）与 `RemoteSandbox`，以及远程机器上的 Agent（取样本核对、本地起容器、回传前擦掉自己的密钥、本地花费上限）；设计见 `docs/remote-executor.md`
 │       ├── finding/  # finding 校验（与 mcp-findings 同一套规则，服务端边界再校验一次）
 │       ├── httpapi/  # HTTP 接口与匿名属主令牌
 │       ├── redact/   # 结果脱敏
@@ -95,6 +96,8 @@
 ├── tools/export-fixture.sh  # 导出夹具：在数据库快照上起一个真实的 api，把指定任务的属主视角详情写到 `web/fixtures/jobs/`；原库不动
 ├── tools/shots.sh        # 界面验收：起夹具服务与 web，用固定版本的 Playwright（只装 Chromium 无头外壳，装在 `.tools/playwright`）按「页面 × 夹具 × 1440 与 390」截图到被忽略的 `.shots/current/`，另渲染几张分享卡到 `share/` 并核对尺寸；同时逐页断言：无横向滚动、地图节点不重叠不压中心、Tab 能走到每个节点、文字对比度、减少动效时静止；结果在 `report.json`。不并入 `tools/check.sh`
 ├── tools/shots/          # 上面脚本的 Playwright 驱动与断言；依赖单独锁版本，不进 web 的依赖。地图组件靠 `data-map`、`data-map-center`、`data-map-node` 三个属性被断言认出，换地图实现时要保留
+├── tools/runner-digest.sh  # runner 镜像的来源摘要（`runner/`、`mcp-gate/`、`mcp-findings/`、`unpack/` 的 git 树），构建时写进标签 `rea.runner-digest`，远程沙箱注册时两边必须一致
+├── tools/executor-up.sh    # 在远程沙箱机器（这台 Mac）上构建带摘要的 runner 并用 `deploy/compose.executor.yaml` 起 executor；配置在 `~/.config/rea/executor.env`（0600）
 ├── tools/backup.sh      # 备份：在 api 镜像里跑 `server backup`，对数据库做在线快照并加密，写到 `$REA_DATA_DIR/backups/`；密钥来自 `REA_BACKUP_KEY`
 ├── tools/restore.sh     # 恢复：要求整套服务已停，把现有的库挪到一边，解密、做完整性检查后放到位；失败时把原库放回
 ├── tools/audit-history.sh  # 历史审计：密钥、样本、大文件，推送前自动运行

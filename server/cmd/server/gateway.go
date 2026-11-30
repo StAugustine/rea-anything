@@ -14,17 +14,15 @@ import (
 	"rea-anything/server/internal/profile"
 )
 
+const tokenVariable = "REA_EXECUTOR_TOKEN"
+
 type gatewayOptions struct {
-	listen, tokenFile, runnerDigest string
-	memoryBytes, pids               int64
-	cpus                            float64
+	listen, runnerDigest string
+	memoryBytes, pids    int64
+	cpus                 float64
 }
 
 func startGateway(ctx context.Context, o gatewayOptions, logger *log.Logger) (*executor.Gateway, <-chan error, error) {
-	token, err := os.ReadFile(o.tokenFile)
-	if err != nil {
-		return nil, nil, fmt.Errorf("read executor token: %w", err)
-	}
 	digest, err := profile.Digest()
 	if err != nil {
 		return nil, nil, err
@@ -34,7 +32,7 @@ func startGateway(ctx context.Context, o gatewayOptions, logger *log.Logger) (*e
 		return nil, nil, err
 	}
 	gateway, err := executor.NewGateway(executor.Config{
-		Token: strings.TrimSpace(string(token)), RunnerDigest: o.runnerDigest, ProfileDigest: digest,
+		Token: strings.TrimSpace(os.Getenv(tokenVariable)), RunnerDigest: o.runnerDigest, ProfileDigest: digest,
 		Minimum: executor.Resources{MemoryBytes: max(peak, o.memoryBytes), CPUs: o.cpus, PIDs: o.pids},
 		Now:     time.Now, Log: logger,
 	})

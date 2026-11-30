@@ -271,7 +271,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 type workerOptions struct {
 	dbPath, uploadDir, socket, image, network, runtime string
 	dockerHost, runnerProxy, hostUploads               string
-	executorListen, executorTokenFile, runnerDigest    string
+	executorListen, runnerDigest                       string
 	ledger, userLedger, model, modelsURL               string
 	runLimit, dailyLimit, totalLimit, cpus, timeScale  float64
 	maxSteps, concurrency, userLanes, remoteLanes      int
@@ -311,7 +311,6 @@ func parseWorkerFlags(args []string, stderr io.Writer) (workerOptions, error) {
 	flags.IntVar(&o.userLanes, "byok-concurrency", 0, "extra lanes that only run jobs with the owner's own key; 0 leaves those jobs to idle platform lanes")
 	flags.IntVar(&o.remoteLanes, "remote-lanes", 0, "lanes that run platform-key analyses on remote executors, open only while an executor is connected")
 	flags.StringVar(&o.executorListen, "executor-listen", "", "address the executor gateway listens on; empty keeps it closed")
-	flags.StringVar(&o.executorTokenFile, "executor-token-file", "", "file holding the bearer token executors must present")
 	flags.StringVar(&o.runnerDigest, "runner-digest", "", "rea.runner-digest label an executor's runner image must carry")
 	if err := flags.Parse(args); err != nil {
 		return o, err
@@ -386,7 +385,7 @@ func runWorker(ctx context.Context, args []string, stderr io.Writer) error {
 	gatewayDone := finished()
 	if o.executorListen != "" {
 		gateway, done, err := startGateway(ctx, gatewayOptions{
-			listen: o.executorListen, tokenFile: o.executorTokenFile, runnerDigest: o.runnerDigest,
+			listen: o.executorListen, runnerDigest: o.runnerDigest,
 			memoryBytes: o.memoryBytes, cpus: o.cpus, pids: o.pids,
 		}, logger)
 		if err != nil {

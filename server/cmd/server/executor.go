@@ -27,11 +27,11 @@ const (
 )
 
 type executorOptions struct {
-	name, connect, tokenFile, dockerHost, image, runtime, network string
-	runnerProxy, samples, hostSamples, ledger, model, modelsURL   string
-	lanes, maxSteps                                               int
-	memoryBytes, pids, maxTokens                                  int64
-	cpus, runLimit, dailyLimit                                    float64
+	name, connect, dockerHost, image, runtime, network          string
+	runnerProxy, samples, hostSamples, ledger, model, modelsURL string
+	lanes, maxSteps                                             int
+	memoryBytes, pids, maxTokens                                int64
+	cpus, runLimit, dailyLimit                                  float64
 }
 
 func parseExecutorFlags(args []string, stderr io.Writer) (executorOptions, error) {
@@ -40,7 +40,6 @@ func parseExecutorFlags(args []string, stderr io.Writer) (executorOptions, error
 	flags.SetOutput(stderr)
 	flags.StringVar(&o.name, "name", "", "name this executor reports to the host")
 	flags.StringVar(&o.connect, "connect", "", "executor gateway URL on the host, for example http://100.97.183.100:8470")
-	flags.StringVar(&o.tokenFile, "token-file", "", "file holding the gateway bearer token")
 	flags.StringVar(&o.dockerHost, "docker-host", "unix:///var/run/docker.sock", "Docker Engine address (unix:// or tcp://)")
 	flags.StringVar(&o.image, "image", "rea-runner", "local runner image")
 	flags.StringVar(&o.runtime, "runtime", "", "container runtime, for example runsc")
@@ -62,8 +61,8 @@ func parseExecutorFlags(args []string, stderr io.Writer) (executorOptions, error
 	if err := flags.Parse(args); err != nil {
 		return o, err
 	}
-	if o.name == "" || o.connect == "" || o.tokenFile == "" || o.network == "" || o.hostSamples == "" {
-		return o, errors.New("executor needs -name, -connect, -token-file, -network and -host-samples")
+	if o.name == "" || o.connect == "" || o.network == "" || o.hostSamples == "" {
+		return o, errors.New("executor needs -name, -connect, -network and -host-samples")
 	}
 	return o, nil
 }
@@ -102,9 +101,9 @@ func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
 		return err
 	}
 	logger := log.New(stderr, "", log.LstdFlags)
-	token, err := os.ReadFile(o.tokenFile)
-	if err != nil {
-		return fmt.Errorf("read executor token: %w", err)
+	token := strings.TrimSpace(os.Getenv(tokenVariable))
+	if token == "" {
+		return fmt.Errorf("executor needs %s", tokenVariable)
 	}
 	key := os.Getenv(keyVariable)
 	if key == "" {
@@ -132,7 +131,7 @@ func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
 	rates := liveRates(o.modelsURL, o.model)
 	ledger := cost.OpenLedger(o.ledger)
 	agent := &executor.Agent{
-		Name: o.name, Server: strings.TrimRight(o.connect, "/"), Token: strings.TrimSpace(string(token)),
+		Name: o.name, Server: strings.TrimRight(o.connect, "/"), Token: token,
 		Client: &http.Client{Timeout: executorHTTPLimit}, Engine: engine,
 		Image: o.image, Runtime: o.runtime, Network: o.network, RunnerProxy: o.runnerProxy, Key: key,
 		RunnerDigest: runnerDigest, ProfileDigest: profileDigest, Arch: runtime.GOARCH, Lanes: o.lanes,

@@ -30,6 +30,7 @@ services:
 
   worker:
     image: rea-server:${REA_RELEASE}
+    ports: ["${REA_EXECUTOR_BIND:?set REA_EXECUTOR_BIND to the tailnet address}:${REA_EXECUTOR_PORT:-8470}:8470"]
 
   egress-proxy:
     image: rea-egress-proxy:${REA_RELEASE}

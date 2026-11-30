@@ -79,9 +79,13 @@ services:
       - -total-limit=${REA_TOTAL_LIMIT_USD:-5.00}
       - -concurrency=${REA_CONCURRENCY:-1}
       - -byok-concurrency=${REA_BYOK_CONCURRENCY:-1}
+      - -executor-listen=${REA_EXECUTOR_LISTEN:-}
+      - -runner-digest=${REA_RUNNER_DIGEST:-}
+      - -remote-lanes=${REA_REMOTE_LANES:-0}
     environment:
       ZENMUX_API_KEY: ${ZENMUX_API_KEY:?set ZENMUX_API_KEY}
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}
+      REA_EXECUTOR_TOKEN: ${REA_EXECUTOR_TOKEN:-}
     volumes: ["${REA_DATA_DIR}:/data"]
     tmpfs: ["/tmp"]
     networks: [control, egress]
