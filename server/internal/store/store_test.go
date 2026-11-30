@@ -670,3 +670,37 @@ func TestQueueAroundListsRunningThenQueuedAndRunTimesStayInTheirBucket(t *testin
 		}
 	}
 }
+
+func TestQueueNowListsRunningThenQueuedAndEveryoneIsAheadOfANewUpload(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "small", base.Add(time.Hour))
+	seedJob(t, s, "done", "small", base)
+	seedJob(t, s, "running", "small", base.Add(time.Second))
+	seedJob(t, s, "waiting", "small", base.Add(2*time.Second))
+	if all, err := s.QueueNow(ctx); err != nil || len(all) != 3 {
+		t.Fatalf("three queued jobs: %+v %v", all, err)
+	}
+	if _, err := s.ClaimNextJob(ctx, base.Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishJob(ctx, "done", Result{Status: StatusCompleted, Report: "r"}, base.Add(8*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	started := base.Add(10 * time.Second)
+	if _, err := s.ClaimNextJob(ctx, started); err != nil {
+		t.Fatal(err)
+	}
+	queue, err := s.QueueNow(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queue) != 2 || !queue[0].Running || !queue[0].StartedAt.Equal(started) || queue[1].Running {
+		t.Fatalf("running first, then queued, finished ones left out: %+v", queue)
+	}
+	for _, item := range queue {
+		if !item.Earlier || item.Kind != "apk" {
+			t.Fatalf("every listed job is ahead of a new upload: %+v", item)
+		}
+	}
+}

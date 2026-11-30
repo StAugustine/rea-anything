@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"rea-anything/server/internal/estimate"
 	"rea-anything/server/internal/filekind"
 	"rea-anything/server/internal/profile"
 	"rea-anything/server/internal/store"
@@ -255,10 +256,13 @@ func (a *API) setVisibility(w http.ResponseWriter, r *http.Request) {
 }
 
 type intakeView struct {
-	Queued         int      `json:"queued"`
-	Accepted       []string `json:"accepted"`
-	MaxUploadBytes int64    `json:"max_upload_bytes"`
-	Links          bool     `json:"links"`
+	Queued            int      `json:"queued"`
+	Running           int      `json:"running"`
+	WaitSeconds       int      `json:"wait_seconds"`
+	OwnKeyWaitSeconds int      `json:"own_key_wait_seconds"`
+	Accepted          []string `json:"accepted"`
+	MaxUploadBytes    int64    `json:"max_upload_bytes"`
+	Links             bool     `json:"links"`
 }
 
 func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
@@ -268,7 +272,29 @@ func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusInternalServerError, "queue could not be read")
 		return
 	}
-	a.respond(w, http.StatusOK, intakeView{Queued: queued, Accepted: a.Uploads.Accept.Names(), MaxUploadBytes: a.Uploads.MaxBytes, Links: a.Links != nil})
+	now, err := a.Store.QueueNow(r.Context())
+	if err != nil {
+		a.Log.Printf("queue now: %v", err)
+		a.fail(w, http.StatusInternalServerError, "queue could not be read")
+		return
+	}
+	waiting := queuedTasks(now, a.Now())
+	running := 0
+	for _, item := range now {
+		if item.Running {
+			running++
+		}
+	}
+	lookup := a.rangeLookup(r.Context())
+	a.respond(w, http.StatusOK, intakeView{
+		Queued:            queued,
+		Running:           running,
+		WaitSeconds:       estimate.ForLane(waiting, false, a.WorkerLanes, lookup).Wait,
+		OwnKeyWaitSeconds: estimate.ForLane(waiting, true, a.WorkerLanes, lookup).Wait,
+		Accepted:          a.Uploads.Accept.Names(),
+		MaxUploadBytes:    a.Uploads.MaxBytes,
+		Links:             a.Links != nil,
+	})
 }
 
 type formatView struct {

@@ -291,15 +291,33 @@ export async function fetchMine(): Promise<Listing[]> {
 
 export interface Intake {
   queued: number;
+  running: number | undefined;
+  waitSeconds: number | undefined;
+  ownKeyWaitSeconds: number | undefined;
   accepted: string[];
   maxUploadBytes: number;
   links: boolean;
 }
 
+function count(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 export async function fetchIntake(): Promise<Intake> {
-  const body = await parse<{ queued?: unknown; accepted?: unknown; max_upload_bytes?: unknown; links?: unknown }>(await fetch("/api/queue", { cache: "no-store" }));
+  const body = await parse<{
+    queued?: unknown;
+    running?: unknown;
+    wait_seconds?: unknown;
+    own_key_wait_seconds?: unknown;
+    accepted?: unknown;
+    max_upload_bytes?: unknown;
+    links?: unknown;
+  }>(await fetch("/api/queue", { cache: "no-store" }));
   return {
     queued: typeof body.queued === "number" ? body.queued : 0,
+    running: count(body.running),
+    waitSeconds: count(body.wait_seconds),
+    ownKeyWaitSeconds: count(body.own_key_wait_seconds),
     accepted: Array.isArray(body.accepted) ? body.accepted.filter((item): item is string => typeof item === "string") : [],
     maxUploadBytes: typeof body.max_upload_bytes === "number" && body.max_upload_bytes > 0 ? body.max_upload_bytes : defaultMaxUploadBytes,
     links: body.links === true,

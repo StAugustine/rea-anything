@@ -5,17 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { defaultMaxUploadBytes, earlierText, fetchIntake, isFormatRefusal, isReleaseLink, linkErrorText, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
 import { acceptedText, formatBytes } from "@/lib/format";
+import { publicQueueText } from "@/lib/queue-view";
 import styles from "@/app/home.module.css";
 import { siteStyles } from "./Site";
 
 type Mode = "platform" | "own";
 
-
-function queueText(depth: number | undefined): string {
-  if (depth === undefined) return "";
-  if (depth === 0) return "当前无需排队。";
-  return `前方还有 ${depth} 个任务。`;
-}
+const intakeRefreshMs = 30_000;
 
 export function Uploader() {
   const router = useRouter();
@@ -33,20 +29,24 @@ export function Uploader() {
   const [refused, setRefused] = useState(false);
   const [earlier, setEarlier] = useState<{ jobId: string; shared: boolean; again: () => void } | undefined>(undefined);
   const [intake, setIntake] = useState<Intake>();
-  const depth = intake?.queued;
   const maxBytes = intake?.maxUploadBytes ?? defaultMaxUploadBytes;
 
   useEffect(() => {
     let cancelled = false;
-    fetchIntake()
-      .then((value) => {
-        if (!cancelled) setIntake(value);
-      })
-      .catch(() => {
-        if (!cancelled) setIntake(undefined);
-      });
+    const refresh = () => {
+      fetchIntake()
+        .then((value) => {
+          if (!cancelled) setIntake(value);
+        })
+        .catch(() => {
+          if (!cancelled) setIntake(undefined);
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, intakeRefreshMs);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -204,7 +204,7 @@ export function Uploader() {
         </form>
       ) : null}
 
-      <span className={styles.keyNote}>{mode === "own" ? "不消耗平台额度；密钥仅用于本次分析，用完即焚。" : `免费使用，按序排队。${queueText(depth)}`}</span>
+      <span className={styles.keyNote}>{mode === "own" ? `不消耗平台额度；密钥仅用于本次分析，用完即焚。${publicQueueText(intake, true)}` : `免费使用，按序排队。${publicQueueText(intake, false)}`}</span>
 
       {error ? (
         <p className={styles.error} role="alert">

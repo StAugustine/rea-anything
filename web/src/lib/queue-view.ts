@@ -133,3 +133,25 @@ export function ownKeyOffer(waitSeconds: number, ownKeyWaitSeconds: number | und
   if (switched > current) return `需排在平台额度任务之后，${waitText(switched)}。`;
   return "预计等待时间不变。";
 }
+
+export interface PublicQueue {
+  queued: number;
+  running: number | undefined;
+  waitSeconds: number | undefined;
+  ownKeyWaitSeconds: number | undefined;
+}
+
+function startText(seconds: number): string {
+  return seconds > 0 ? `${waitText(seconds)}后开始` : "马上就能开始";
+}
+
+export function publicQueueText(queue: PublicQueue | undefined, ownKey: boolean): string {
+  if (queue === undefined) return "";
+  if (queue.running === undefined || queue.waitSeconds === undefined) {
+    return queue.queued === 0 ? "当前无需排队。" : `前方还有 ${queue.queued} 个任务。`;
+  }
+  if (queue.running === 0 && queue.queued === 0) return "当前空闲，上传后马上开始。";
+  const wait = ownKey ? queue.ownKeyWaitSeconds ?? queue.waitSeconds : queue.waitSeconds;
+  return `正在分析 ${queue.running} 个、排队 ${queue.queued} 个，现在上传${startText(wait)}。`;
+}
+

@@ -540,6 +540,29 @@ func (s *Store) QueueAround(ctx context.Context, id string) (around []Waiting, e
 	return around, rows.Err()
 }
 
+func (s *Store) QueueNow(ctx context.Context) (queue []Waiting, err error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT u.kind, u.size, q.status = ?, q.key_source = ?, COALESCE(q.started_at, 0)
+		 FROM jobs q JOIN uploads u ON u.id = q.upload_id
+		 WHERE q.status IN (?, ?)
+		 ORDER BY q.status = ? DESC, q.created_at, q.id`,
+		StatusRunning, KeyUser, StatusQueued, StatusRunning, StatusRunning)
+	if err != nil {
+		return nil, fmt.Errorf("queue now: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		item := Waiting{Earlier: true}
+		var started int64
+		if err := rows.Scan(&item.Kind, &item.Size, &item.Running, &item.OwnKey, &started); err != nil {
+			return nil, fmt.Errorf("read queue now: %w", err)
+		}
+		item.StartedAt = time.UnixMilli(started).UTC()
+		queue = append(queue, item)
+	}
+	return queue, rows.Err()
+}
+
 func (s *Store) RunningJobs(ctx context.Context) (int, error) {
 	var running int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM jobs WHERE status = ?`, StatusRunning).Scan(&running); err != nil {

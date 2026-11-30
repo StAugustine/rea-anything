@@ -256,15 +256,7 @@ func (a *API) outlookOf(ctx context.Context, job store.Job, kind string, size in
 		a.Log.Printf("queue around %s: %v", job.ID, err)
 		return view
 	}
-	now := a.Now()
-	others := make([]estimate.Queued, 0, len(around))
-	for _, item := range around {
-		task := estimate.Task{Kind: item.Kind, Size: item.Size, Running: item.Running}
-		if item.Running {
-			task.Elapsed = max(int(now.Sub(item.StartedAt).Seconds()), 0)
-		}
-		others = append(others, estimate.Queued{Task: task, OwnKey: item.OwnKey, EarlyOf: item.Earlier})
-	}
+	others := queuedTasks(around, a.Now())
 	lane := estimate.ForLane(others, job.KeySource == store.KeyUser, a.WorkerLanes, lookup)
 	queued := 0
 	for _, task := range lane.Ahead {
@@ -280,4 +272,16 @@ func (a *API) outlookOf(ctx context.Context, job store.Job, kind string, size in
 	}
 	view.Ahead = estimate.Listed(lane.Ahead, lookup)
 	return view
+}
+
+func queuedTasks(items []store.Waiting, now time.Time) []estimate.Queued {
+	tasks := make([]estimate.Queued, 0, len(items))
+	for _, item := range items {
+		task := estimate.Task{Kind: item.Kind, Size: item.Size, Running: item.Running}
+		if item.Running {
+			task.Elapsed = max(int(now.Sub(item.StartedAt).Seconds()), 0)
+		}
+		tasks = append(tasks, estimate.Queued{Task: task, OwnKey: item.OwnKey, EarlyOf: item.Earlier})
+	}
+	return tasks
 }

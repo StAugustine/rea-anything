@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aheadRows, dotSize, rangeText, typicalText, deletionText, flowSteps, keySourceText, orbitTurns, ownKeyOffer, queueStep, queueWords, shortHash, waitedText } from "./queue-view";
+import { aheadRows, dotSize, rangeText, typicalText, deletionText, flowSteps, keySourceText, orbitTurns, ownKeyOffer, publicQueueText, queueStep, queueWords, shortHash, waitedText } from "./queue-view";
 
 describe("queue page wording", () => {
   it("says where you stand and how long, without inventing a number", () => {
@@ -103,3 +103,23 @@ describe("ownKeyOffer", () => {
     expect(ownKeyOffer(600, Number.NaN)).toBe("");
   });
 });
+
+describe("publicQueueText", () => {
+  const busy = { queued: 2, running: 1, waitSeconds: 420, ownKeyWaitSeconds: 0 };
+
+  it("tells anyone how loaded the sandbox is and when a new upload would start", () => {
+    expect(publicQueueText(busy, false)).toBe("正在分析 1 个、排队 2 个，现在上传预计约 7 分钟后开始。");
+    expect(publicQueueText(busy, true)).toBe("正在分析 1 个、排队 2 个，现在上传马上就能开始。");
+  });
+
+  it("says plainly when nothing is running", () => {
+    expect(publicQueueText({ queued: 0, running: 0, waitSeconds: 0, ownKeyWaitSeconds: 0 }, false)).toBe("当前空闲，上传后马上开始。");
+  });
+
+  it("falls back to the bare count when an older server gives no estimate", () => {
+    expect(publicQueueText({ queued: 3, running: undefined, waitSeconds: undefined, ownKeyWaitSeconds: undefined }, false)).toBe("前方还有 3 个任务。");
+    expect(publicQueueText({ queued: 0, running: undefined, waitSeconds: undefined, ownKeyWaitSeconds: undefined }, false)).toBe("当前无需排队。");
+    expect(publicQueueText(undefined, false)).toBe("");
+  });
+});
+

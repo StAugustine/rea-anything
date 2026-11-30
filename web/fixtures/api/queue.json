@@ -29,5 +29,8 @@
   ],
   "links": true,
   "max_upload_bytes": 524288000,
-  "queued": 0
+  "queued": 2,
+  "running": 1,
+  "wait_seconds": 420,
+  "own_key_wait_seconds": 0
 }
