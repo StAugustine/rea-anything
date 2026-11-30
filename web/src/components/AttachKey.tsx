@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { attachErrorText, attachKey } from "@/lib/api";
 import { ownKeyOffer } from "@/lib/queue-view";
+import { KeySignup } from "./KeySignup";
 import styles from "./queue.module.css";
 
 export function AttachKey({ jobId, waitSeconds, ownKeyWaitSeconds }: { jobId: string; waitSeconds: number; ownKeyWaitSeconds: number | undefined }) {
@@ -44,6 +45,7 @@ export function AttachKey({ jobId, waitSeconds, ownKeyWaitSeconds }: { jobId: st
       <div className={styles.keyField}>
         <label htmlFor={fieldId}>ZenMux 密钥</label>
         <input id={fieldId} type="password" autoComplete="off" spellCheck={false} value={modelKey} onChange={(event) => setModelKey(event.target.value)} />
+        <KeySignup />
       </div>
       <div className={styles.actions}>
         <button type="button" className={styles.outline} disabled={busy || modelKey.trim() === ""} onClick={() => void submit()}>

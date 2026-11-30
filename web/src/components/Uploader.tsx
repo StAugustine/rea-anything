@@ -7,6 +7,7 @@ import { defaultMaxUploadBytes, earlierText, fetchIntake, isFormatRefusal, isRel
 import { acceptedText, formatBytes } from "@/lib/format";
 import { publicQueueText } from "@/lib/queue-view";
 import styles from "@/app/home.module.css";
+import { KeySignup } from "./KeySignup";
 import { siteStyles } from "./Site";
 
 type Mode = "platform" | "own";
@@ -151,6 +152,7 @@ export function Uploader() {
         <div className={styles.keyField}>
           <label htmlFor={keyId}>ZenMux 密钥</label>
           <input id={keyId} type="password" autoComplete="off" spellCheck={false} value={modelKey} onChange={(event) => setModelKey(event.target.value)} placeholder="sk-…" />
+          <KeySignup />
         </div>
       ) : null}
 
