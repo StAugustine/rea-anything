@@ -202,7 +202,7 @@ func (w *Worker) sample(ctx context.Context, job store.Job) (path string, upload
 	return path, upload, err
 }
 
-func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
+func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) store.Result {
 	path, upload, err := w.sample(ctx, job)
 	if err != nil {
 		w.Log.Printf("job %s: sample unavailable: %v", job.ID, err)
@@ -265,7 +265,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	}
 	var outcome dshrun.Outcome
 	var streamErr error
-	exit, runErr := w.Sandbox.Run(runCtx, w.spec(job, chosen, path, creds.key, memory), func(stdout io.Reader) {
+	exit, runErr := analyzer.Run(runCtx, w.spec(job, chosen, path, creds.key, memory), func(stdout io.Reader) {
 		outcome, streamErr = dshrun.Consume(stdout, meter, limits, events.handle)
 	})
 	result := store.Result{Report: scrub.clean(events.report), SpentUSD: meter.Spent(), Steps: outcome.Steps}
@@ -299,8 +299,8 @@ func (w *Worker) analyze(ctx context.Context, job store.Job) store.Result {
 	return result
 }
 
-func (w *Worker) process(ctx context.Context, job store.Job) {
-	result := w.analyze(ctx, job)
+func (w *Worker) process(ctx context.Context, job store.Job, analyzer Sandbox) {
+	result := w.analyze(ctx, job, analyzer)
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
 	if err := w.Store.FinishJob(finishCtx, job.ID, result, w.Now()); err != nil {
@@ -324,7 +324,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	var running sync.WaitGroup
 	start := func(lane store.Lane, count int) {
 		for range count {
-			running.Go(func() { w.drain(ctx, lane) })
+			running.Go(func() { w.drain(ctx, lane, w.Sandbox) })
 		}
 	}
 	start(store.LanePlatform, max(w.Concurrency, 1))
@@ -333,12 +333,12 @@ func (w *Worker) Run(ctx context.Context) error {
 	return nil
 }
 
-func (w *Worker) drain(ctx context.Context, lane store.Lane) {
+func (w *Worker) drain(ctx context.Context, lane store.Lane, analyzer Sandbox) {
 	for {
 		job, err := w.Store.ClaimNextJobIn(ctx, lane, w.Now())
 		switch {
 		case err == nil:
-			w.process(ctx, job)
+			w.process(ctx, job, analyzer)
 			continue
 		case ctx.Err() != nil:
 			return

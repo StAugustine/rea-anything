@@ -143,7 +143,7 @@ func (h *harness) runOne(t *testing.T, id string) store.Job {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.worker.process(ctx, job)
+	h.worker.process(ctx, job, h.worker.Sandbox)
 	done, err := h.worker.Store.GetJob(ctx, id)
 	if err != nil {
 		t.Fatal(err)
@@ -248,7 +248,7 @@ func TestMissingSampleAndPricingFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.worker.process(ctx, job)
+	h.worker.process(ctx, job, h.worker.Sandbox)
 	done, _ := h.worker.Store.GetJob(ctx, "j1")
 	if done.Status != store.StatusFailed || len(h.box.specs) != 0 {
 		t.Fatalf("%+v", done)
@@ -365,7 +365,7 @@ func (h *harness) enqueueWithKey(t *testing.T, id string, sealed []byte) store.J
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.worker.process(ctx, job)
+	h.worker.process(ctx, job, h.worker.Sandbox)
 	done, err := h.worker.Store.GetJob(ctx, id)
 	if err != nil {
 		t.Fatal(err)
@@ -525,7 +525,7 @@ func TestKindWithoutAProfileFailsBeforeSpendingAnything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.worker.process(ctx, job)
+	h.worker.process(ctx, job, h.worker.Sandbox)
 	done, err := h.worker.Store.GetJob(ctx, "j-dmg")
 	if err != nil || done.Status != store.StatusFailed || done.Error != "this file type cannot be analyzed yet" || done.SpentUSD != 0 {
 		t.Fatalf("%+v %v", done, err)
@@ -577,7 +577,7 @@ func TestSampleSizeChoosesTheSandboxBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.worker.process(ctx, job)
+	h.worker.process(ctx, job, h.worker.Sandbox)
 	if len(box.specs) != 1 || box.specs[0].MemoryBytes != 6<<30 {
 		t.Fatalf("a 20 MB native program should get the second tier's memory: %+v", box.specs)
 	}
@@ -599,6 +599,11 @@ func TestTimeoutKeepsWhatWasFoundAndSaysWhy(t *testing.T) {
 
 func (h *harness) runKind(t *testing.T, id, kind string, size int64) store.Job {
 	t.Helper()
+	return h.runKindOn(t, id, kind, size, h.worker.Sandbox)
+}
+
+func (h *harness) runKindOn(t *testing.T, id, kind string, size int64, analyzer Sandbox) store.Job {
+	t.Helper()
 	ctx := context.Background()
 	now := time.Now()
 	upload := store.Upload{ID: "u-" + id, Owner: "o", SHA256: "s-" + id, Filename: "bundle", Kind: kind, Size: size, Path: h.sample, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
@@ -612,7 +617,7 @@ func (h *harness) runKind(t *testing.T, id, kind string, size int64) store.Job {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.worker.process(ctx, job)
+	h.worker.process(ctx, job, analyzer)
 	done, err := h.worker.Store.GetJob(ctx, id)
 	if err != nil {
 		t.Fatal(err)
@@ -649,6 +654,22 @@ func TestArchiveIsInspectedWithoutTheModelThenAnalyzedAsWhatItHolds(t *testing.T
 	}
 	if inspect.Name == analyze.Name {
 		t.Fatal("both stages used one container name")
+	}
+}
+
+func TestTheLaneSandboxRunsOnlyTheAnalysisAndInspectionStaysLocal(t *testing.T) {
+	local := &fakeSandbox{lines: []string{chosenELF}}
+	lane := &fakeSandbox{lines: []string{call("a", goodInput), result("a", "completed"), stepEvent, finalEvent}}
+	h := newHarness(t, local)
+	job := h.runKindOn(t, "j-lane", "zip", 4<<20, lane)
+	if job.Status != store.StatusCompleted {
+		t.Fatalf("%+v", job)
+	}
+	if len(local.specs) != 1 || local.specs[0].Network != "none" {
+		t.Fatalf("the archive inspection must run on the local sandbox: %+v", local.specs)
+	}
+	if len(lane.specs) != 1 || !strings.Contains(strings.Join(lane.specs[0].Command, " "), "-expect elf") {
+		t.Fatalf("the analysis must run on the lane's sandbox: %+v", lane.specs)
 	}
 }
 
