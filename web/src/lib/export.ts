@@ -1,5 +1,6 @@
 import { categoryName, confidenceText, formatBytes, kindName, limitationName, reportLimitations } from "./format";
-import { categories, type Finding, type Job, type Lens } from "./types";
+import { endpointAddress, endpointVia } from "./endpoints";
+import { categories, type Endpoint, type Finding, type Job, type Lens } from "./types";
 
 export const exportDisclaimer = "由 rea anything 静态分析自动生成，可能有遗漏或错误，仅供学习与安全研究参考。";
 
@@ -15,6 +16,7 @@ export interface ExportedJob {
   upload: { sha256: string; kind: string; size: number; filename?: string };
   overview?: Job["overview"];
   findings: Finding[];
+  endpoints?: Endpoint[];
   report?: string;
 }
 
@@ -33,6 +35,7 @@ export function toExport(job: Job): ExportedJob {
   if (job.finished_at) exported.finished_at = job.finished_at;
   if (job.mine && job.upload.filename) exported.upload.filename = job.upload.filename;
   if (job.overview) exported.overview = job.overview;
+  if (job.endpoints) exported.endpoints = job.endpoints;
   if (job.report) exported.report = job.report;
   return exported;
 }
@@ -48,6 +51,11 @@ function code(text: string): string {
 function lens(heading: string, value: Lens | undefined): string[] {
   if (!value || (value.title === "" && value.body === "")) return [];
   return [`### ${heading}：${inline(value.title)}`, "", inline(value.body), ""];
+}
+
+function endpointLine(endpoint: Endpoint): string {
+  const notes = [endpointVia(endpoint), endpoint.private ? "内网" : "", endpoint.confidence === "observed" ? "看到请求" : "只在字符串里", `见发现 ${endpoint.findings.map((seq) => `#${seq}`).join("、")}`];
+  return `- ${code(endpointAddress(endpoint))}（${notes.filter((note) => note !== "").join("；")}）`;
 }
 
 function findingLines(finding: Finding): string[] {
@@ -79,6 +87,9 @@ export function toMarkdown(job: Job): string {
   }
   if (job.overview) {
     lines.push("## 概览", "", ...lens("结构", job.overview.structure), ...lens("连接", job.overview.connections), ...lens("权限", job.overview.permissions), ...lens("值得学的", job.overview.lessons));
+  }
+  if (job.endpoints && job.endpoints.length > 0) {
+    lines.push("## 连向的地址", "", ...job.endpoints.map(endpointLine), "", "取自发现原文；静态分析看不到域名实际解析到的 IP。", "");
   }
   lines.push("## 发现", "");
   for (const category of categories) {

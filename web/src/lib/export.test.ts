@@ -96,6 +96,18 @@ describe("toMarkdown", () => {
 });
 
 describe("exportFilename", () => {
+  it("lists where the app connects, including internal addresses, before the findings", () => {
+    const endpoints: Job["endpoints"] = [
+      { host: "api.vendor.com", kind: "domain", schemes: ["https"], ports: [8443], confidence: "observed", findings: [1, 2] },
+      { host: "10.0.0.5", kind: "ip", private: true, confidence: "inferred", findings: [2] },
+    ];
+    const markdown = toMarkdown({ ...job, endpoints });
+    expect(markdown).toContain("## 连向的地址\n\n- `api.vendor.com`（https · 端口 8443；看到请求；见发现 #1、#2）\n- `10.0.0.5`（内网；只在字符串里；见发现 #2）");
+    expect(markdown.indexOf("## 连向的地址")).toBeLessThan(markdown.indexOf("## 发现"));
+    expect(toExport({ ...job, endpoints }).endpoints).toEqual(endpoints);
+    expect(toMarkdown(job)).not.toContain("连向的地址");
+  });
+
   it("is short, safe and carries the right extension", () => {
     expect(exportFilename(job, "md")).toBe("rea-0123456789ab.md");
     expect(exportFilename({ ...job, id: "../../etc/passwd" }, "json")).toBe("rea-etcpasswd.json");

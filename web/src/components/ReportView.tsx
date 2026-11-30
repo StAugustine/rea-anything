@@ -12,6 +12,7 @@ import { buildLenses, lensCount, mutedInLens, type LensId } from "@/lib/lenses";
 import type { Job, Visibility } from "@/lib/types";
 import type { MapSelection } from "./EvidenceMap";
 import { DeleteJob } from "./DeleteJob";
+import { EndpointList } from "./EndpointList";
 import { FindingDetail } from "./FindingDetail";
 import { FindingsView } from "./FindingsView";
 import { OriginDetail } from "./OriginDetail";
@@ -301,6 +302,17 @@ export function ReportView({ initial, reportHref }: { initial: Job; reportHref?:
           </div>
         </div>
       </section>
+
+      {job.endpoints ? (
+        <EndpointList
+          endpoints={job.endpoints}
+          findings={job.findings}
+          onPick={(seq) => {
+            setLensId("all");
+            selectFinding(seq);
+          }}
+        />
+      ) : null}
 
       <section className={styles.tail}>
         <div className={`${styles.tailCard} ${styles.gapsCard}`} id="gaps">

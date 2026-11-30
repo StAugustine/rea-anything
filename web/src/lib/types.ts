@@ -78,6 +78,16 @@ export interface Overview {
   limitations?: Limitation[];
 }
 
+export interface Endpoint {
+  host: string;
+  kind: "domain" | "ip";
+  private?: boolean;
+  schemes?: string[];
+  ports?: number[];
+  confidence: Confidence;
+  findings: number[];
+}
+
 export interface JobUpload {
   sha256: string;
   filename?: string;
@@ -110,6 +120,7 @@ export interface Job {
   redactions: number;
   overview?: Overview;
   findings: Finding[];
+  endpoints?: Endpoint[];
 }
 
 export interface Listing {
