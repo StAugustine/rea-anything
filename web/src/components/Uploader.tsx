@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { defaultMaxUploadBytes, earlierText, fetchIntake, isFormatRefusal, linkErrorText, linkProblem, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
 import { acceptedText, formatBytes } from "@/lib/format";
+import { linkView } from "@/lib/link-view";
 import { publicQueueText } from "@/lib/queue-view";
 import { addSample, uploadView, type RateSample, type UploadView } from "@/lib/upload-rate";
 import styles from "@/app/home.module.css";
 import { Consent } from "./Consent";
 import { KeySignup } from "./KeySignup";
 import { siteStyles } from "./Site";
+import { FetchMeter } from "./FetchMeter";
 import { UploadMeter } from "./UploadMeter";
 
 type Mode = "platform" | "own";
@@ -34,7 +36,7 @@ export function Uploader() {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<UploadView | undefined>(undefined);
-  const [sending, setSending] = useState<{ name: string; file: File | undefined } | undefined>(undefined);
+  const [sending, setSending] = useState<{ name: string; host: string; file: File | undefined } | undefined>(undefined);
   const samples = useRef<RateSample[]>([]);
   const paintedAt = useRef(0);
   const [error, setError] = useState("");
@@ -92,7 +94,7 @@ export function Uploader() {
       return;
     }
     resetProgress();
-    setSending({ name: file.name, file });
+    setSending({ name: file.name, host: "", file });
     setBusy(true);
     setError("");
     setRefused(false);
@@ -132,7 +134,7 @@ export function Uploader() {
       setError("请先填写 ZenMux 密钥，再拉取文件。");
       return;
     }
-    setSending({ name: linkName(link), file: undefined });
+    setSending({ ...linkView(link), file: undefined });
     setBusy(true);
     setFetching(true);
     setError("");
@@ -219,7 +221,11 @@ export function Uploader() {
         onDrop={onDrop}
       >
         {busy && sending ? (
-          <UploadMeter name={sending.name} file={fetching ? undefined : sending.file} progress={fetching ? undefined : progress} />
+          fetching || !sending.file ? (
+            <FetchMeter name={sending.name} host={sending.host} />
+          ) : (
+            <UploadMeter name={sending.name} file={sending.file} progress={progress} />
+          )
         ) : (
           <>
             <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -297,18 +303,4 @@ export function Uploader() {
       ) : null}
     </>
   );
-}
-
-function linkName(value: string): string {
-  let last = "";
-  try {
-    last = new URL(value.trim()).pathname.split("/").pop() ?? "";
-  } catch {
-    return "下载链接";
-  }
-  try {
-    return decodeURIComponent(last) || "下载链接";
-  } catch {
-    return last || "下载链接";
-  }
 }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Noto_Sans_SC } from "next/font/google";
 import type { ReactNode } from "react";
+import { ActiveDock } from "@/components/ActiveDock";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="zh-CN" className={`${inter.variable} ${mono.variable} ${noto.variable}`} suppressHydrationWarning>
       <body>
         {children}
+        <ActiveDock />
       </body>
     </html>
   );
