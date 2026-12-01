@@ -24,6 +24,7 @@ import { QueuedJob } from "./QueuedJob";
 import { Header, SiteNav, WorkspaceMenu } from "./Site";
 import { NotifyToggle, useArmed, useNotices } from "./NotifyToggle";
 import { RetryHero } from "./RetryHero";
+import { ScanStage } from "./ScanStage";
 import { StateCard } from "./StateCard";
 import styles from "./workbench.module.css";
 import { isPublished } from "@/lib/publication";
@@ -211,7 +212,10 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const barTone = finished ? card.tone : tone;
   const barReading = finished && card.label === "未启动" ? "本次分析未启动" : reading;
   if (card.key === "indexing" && quietAt !== total) setQuietAt(total);
-  const showIndexing = card.key === "indexing" || (card.key === "reading" && quietAt === total);
+  const scanning = live.status === "running" && total === 0 && view === "map";
+  const showIndexing = !scanning && (card.key === "indexing" || (card.key === "reading" && quietAt === total));
+  const transferShare = preparing && live.prep && live.prep.phase !== "unpack" && live.prep.phase !== "sandbox" && live.prep.total > 0 ? live.prep.done / live.prep.total : undefined;
+  const scanFacts = [elapsed ? `已用 ${elapsed}` : "", live.activity && live.activity.calls > 0 ? `工具调用 ${live.activity.calls} 次` : "", left && left.text !== "" ? left.text : ""].filter((fact) => fact !== "");
 
   async function copyLink() {
     try {
@@ -347,7 +351,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
         </nav>
 
         <main className={styles.main} ref={stage} tabIndex={-1}>
-          {preparing ? <PrepScene prep={live.prep} samples={live.prepSamples} sawUnpack={live.sawUnpack} sha256={job.upload.sha256} elapsed={elapsed} /> : null}
+          {preparing && !scanning ? <PrepScene prep={live.prep} samples={live.prepSamples} sawUnpack={live.sawUnpack} sha256={job.upload.sha256} elapsed={elapsed} /> : null}
           {showIndexing ? (
             <section className={styles.indexing} aria-label="正在索引">
               <span className={styles.eyebrowMono}>正在索引</span>
@@ -376,7 +380,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
               <p className={styles.indexingNote}>若触达时间上限，分析将提前结束并保留已有发现。{total > 0 ? "已有发现如下。" : ""}</p>
             </section>
           ) : null}
-          <div className={styles.mainHead}>
+          <div className={`${styles.mainHead} ${scanning ? styles.mainHeadOff : ""}`}>
             <div className={styles.narrate}>
               <span className={styles.eyebrowMono}>{finished ? (lens && lens.shows !== undefined ? lens.eyebrow : `全貌 · ${total} 个发现`) : eyebrowText(live.status, total, live.findings.at(-1))}</span>
               {finished || !elapsed ? null : (
@@ -407,20 +411,33 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
             </div>
           </div>
           <div className={styles.stage}>
-            <FindingsView
-              findings={live.findings}
-              initial={initialOf(name)}
-              name={fileLabel}
-              phase={live.status === "running" ? "running" : "idle"}
-              ahead={0}
-              settled={finished}
-              label={`证据图，已出现 ${total} 条发现`}
-              muted={muted}
-              view={view}
-              legend={false}
-              selection={selection}
-              onSelect={select}
-            />
+            {scanning ? (
+              <ScanStage
+                initial={initialOf(name)}
+                name={fileLabel}
+                activity={live.activity}
+                headline={preparing ? "沙箱就位后，发现会逐条落在这张图上" : card.title}
+                detail={preparing ? "自有代码与数据、网络与第三方、权限与签名，各占一个方向；每个光点是引擎刚做的一次真实读取。" : reading}
+                progress={transferShare ?? (left && left.text !== "" ? left.share : undefined)}
+                facts={scanFacts}
+                aside={preparing ? <PrepScene prep={live.prep} samples={live.prepSamples} sawUnpack={live.sawUnpack} sha256={job.upload.sha256} elapsed={elapsed} /> : undefined}
+              />
+            ) : (
+              <FindingsView
+                findings={live.findings}
+                initial={initialOf(name)}
+                name={fileLabel}
+                phase={live.status === "running" ? "running" : "idle"}
+                ahead={0}
+                settled={finished}
+                label={`证据图，已出现 ${total} 条发现`}
+                muted={muted}
+                view={view}
+                legend={false}
+                selection={selection}
+                onSelect={select}
+              />
+            )}
           </div>
         </main>
 

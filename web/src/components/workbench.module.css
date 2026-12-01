@@ -1192,3 +1192,7 @@
     border-radius: 18px;
   }
 }
+
+.mainHeadOff {
+  display: none;
+}
