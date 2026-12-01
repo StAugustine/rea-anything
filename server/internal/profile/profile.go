@@ -27,9 +27,9 @@ var nativeTiers = []Tier{
 }
 
 var androidTiers = []Tier{
-	{UpToBytes: 4 * megabyte, Timeout: 10 * time.Minute},
-	{UpToBytes: 40 * megabyte, Timeout: 20 * time.Minute},
-	{UpToBytes: 1 << 62, Timeout: 30 * time.Minute},
+	{UpToBytes: 4 * megabyte, Timeout: 10 * time.Minute, MemoryBytes: 6 * gigabyte},
+	{UpToBytes: 40 * megabyte, Timeout: 20 * time.Minute, MemoryBytes: 6 * gigabyte},
+	{UpToBytes: 1 << 62, Timeout: 30 * time.Minute, MemoryBytes: 6 * gigabyte},
 }
 
 const (

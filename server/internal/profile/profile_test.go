@@ -188,7 +188,7 @@ func TestNativeProgramsGetMoreTimeAndMemoryAsTheyGrow(t *testing.T) {
 	}
 	apk, _ := For("apk")
 	for size, want := range map[int64]time.Duration{1 << 20: 10 * time.Minute, 4 << 20: 10 * time.Minute, 17 << 20: 20 * time.Minute, 90 << 20: 30 * time.Minute} {
-		if timeout, memory := apk.Budget(size); timeout != want || memory != 0 {
+		if timeout, memory := apk.Budget(size); timeout != want || memory != 6<<30 {
 			t.Errorf("apk of %d bytes: %s and %d bytes of memory", size, timeout, memory)
 		}
 	}
@@ -391,6 +391,27 @@ func TestReadmeNamesEveryFormatWhereItsSupportPutsIt(t *testing.T) {
 		}
 		if !supported && !strings.Contains(declined, word) {
 			t.Errorf("%s is only recognised but the README does not say so", kind)
+		}
+	}
+}
+
+func TestTheAndroidDecompilerHeapLeavesRoomInEveryAPKContainer(t *testing.T) {
+	heapLine := regexp.MustCompile(`(?m)^\s*REA_JADX_HEAP_MIB: "(\d+)"$`)
+	patch, err := os.ReadFile(filepath.Join(runnerProfiles(t), "apk", toolPatch))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := heapLine.FindSubmatch(patch)
+	if found == nil {
+		t.Fatal("the APK profile leaves the JADX heap to the JVM's default quarter of the container")
+	}
+	heapMiB, _ := strconv.Atoi(string(found[1]))
+	const headroom = 2 * gigabyte
+	p, _ := For("apk")
+	for _, size := range []int64{1, 10 * megabyte, 1 << 40} {
+		_, memory := p.Budget(size)
+		if int64(heapMiB)*megabyte+headroom > memory || int64(heapMiB)*megabyte < memory/2 {
+			t.Errorf("a %d byte APK runs in %d bytes with a %d MiB heap: the heap must take at least half and leave 2GB", size, memory, heapMiB)
 		}
 	}
 }

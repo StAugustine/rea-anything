@@ -137,7 +137,7 @@
 | `REA_BACKUP_KEY` | 只在跑备份的地方，不放进服务的环境 | 64 位十六进制（32 字节）。只从环境变量读。**丢了备份就打不开**，要在机器之外另存一份 |
 | Cloudflare API token | api（清缓存用） | 权限只给单个 zone 的 Cache Purge |
 
-- 原生程序的时长与内存按上传文件大小分三档（`server/internal/profile`）：8MB 以内 25 分钟 / 4GB，40MB 以内 45 分钟 / 6GB，再大 60 分钟 / 6GB。APK 只分时长：4MB 以内 10 分钟，40MB 以内 20 分钟，再大 30 分钟。
+- 原生程序的时长与内存按上传文件大小分三档（`server/internal/profile`）：8MB 以内 25 分钟 / 4GB，40MB 以内 45 分钟 / 6GB，再大 60 分钟 / 6GB。APK 的时长分三档：4MB 以内 10 分钟，40MB 以内 20 分钟，再大 30 分钟；内存一律 6GB，其中 JADX 的堆固定 4GB（`runner/profiles/apk/tools.patch.yml` 的 `REA_JADX_HEAP_MIB`）。不设时 JVM 只取容器的四分之一，4GB 的容器只给 1GB，几十个 dex 的大应用在读清单那一步就会堆溢出；4GB 堆之外留 2GB 给 JVM 的堆外开销、rea 与 dsh（实测 95MB、1.7 万类的 APK 整个容器峰值 1.5GB）。几十万个类的超大应用（例如 40 个 dex、29 万类）4GB 仍然不够。
 - 并发分两种通道。平台通道数由 `REA_CONCURRENCY` 定（worker 的 `-concurrency`、api 的 `-worker-lanes`），默认 1；自带密钥通道数由 `REA_BYOK_CONCURRENCY` 定（worker 的 `-byok-concurrency`、api 的 `-byok-lanes`），compose 里默认 1。api 那两个只用来估排队时间，要与 worker 的取值一致。自带密钥通道只跑用户自己密钥的任务，所以平台的花费与平台并发不因它变多；平台通道没有平台任务可做时也会领自带密钥的任务。同一个属主同时只有一个自带密钥任务在跑。沙箱机器的内存按最高一档（6GB）乘以两种通道数之和来留。
 - 接受哪些格式由 `REA_ACCEPT` 定，api 启动时拒绝没有分析配置的类型。`/formats` 页面与 `GET /api/formats` 按这个设置如实显示支持程度。
 - 生产的费用上限：单次 `$0.50` 不变；worker 的 `-daily-limit`（默认 `$5.00`）按 UTC 自然日重置，只统计平台密钥的账本，当天用完后新任务以 `budget_exceeded` 结束并提示明天再试。`-total-limit` 是整本账的累计上限，默认 0（关闭），生产不设；compose 里默认仍是开发期的 `$5.00`（`REA_TOTAL_LIMIT_USD`），上线时设成 0 并用 `REA_DAILY_LIMIT_USD` 定每日额度。账本只追加，不随日期清空。

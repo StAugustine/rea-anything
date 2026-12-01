@@ -502,7 +502,7 @@ func TestProfileChoosesTheRunnerCommand(t *testing.T) {
 	if got := strings.Join(box.specs[0].Command, " "); got != want {
 		t.Fatalf("%q", got)
 	}
-	if box.specs[0].MemoryBytes != h.worker.MemoryBytes {
+	if box.specs[0].MemoryBytes != 6<<30 {
 		t.Fatalf("memory %d", box.specs[0].MemoryBytes)
 	}
 	if box.specs[0].Scratch != "" {

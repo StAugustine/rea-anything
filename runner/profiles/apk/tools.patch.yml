@@ -16,6 +16,7 @@
         env:
           REA_MCP_TOOL_FAMILIES: android
           REA_JADX_MCP_JAR: !!js process.env.REA_JADX_MCP_JAR
+          REA_JADX_HEAP_MIB: "4096"
           JAVA_HOME: !!js process.env.JAVA_HOME
           GHIDRA_INSTALL_DIR: !!js process.env.GHIDRA_INSTALL_DIR
           PATH: !!js process.env.PATH
