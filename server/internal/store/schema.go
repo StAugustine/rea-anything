@@ -106,6 +106,14 @@ CREATE TABLE IF NOT EXISTS job_activity (
 	updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS job_prep (
+	job_id TEXT PRIMARY KEY,
+	phase TEXT NOT NULL,
+	done INTEGER NOT NULL,
+	total INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS job_apps (
 	job_id TEXT PRIMARY KEY REFERENCES jobs (id),
 	app_id TEXT NOT NULL,

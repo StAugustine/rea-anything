@@ -6,7 +6,7 @@ function finding(seq: number, category: Finding["category"]): Finding {
   return { seq, category, label: `f${seq}`, summary: "s", evidence: [{ source: "x" }], confidence: "observed", time: "2026-11-28T00:00:00Z" };
 }
 
-const queued: LiveState = { status: "queued", expected: undefined, ahead: [], stage: 0, startedAt: undefined, queuePosition: 2, waitSeconds: 240, steps: 0, spentUsd: 0, activity: undefined, findings: [] };
+const queued: LiveState = { status: "queued", expected: undefined, ahead: [], stage: 0, startedAt: undefined, queuePosition: 2, waitSeconds: 240, steps: 0, spentUsd: 0, activity: undefined, prep: undefined, sawUnpack: false, prepSamples: [], findings: [] };
 
 describe("applyLive", () => {
   it("tracks queue position, status and steps", () => {
@@ -76,7 +76,7 @@ describe("expected time and the queue ahead", () => {
 
 describe("start time", () => {
   it("is taken from the first running status when the page opened while the job was queued", () => {
-    const queued: LiveState = { status: "queued", expected: undefined, ahead: [], stage: 0, startedAt: undefined, queuePosition: 1, waitSeconds: 0, steps: 0, spentUsd: 0, activity: undefined, findings: [] };
+    const queued: LiveState = { status: "queued", expected: undefined, ahead: [], stage: 0, startedAt: undefined, queuePosition: 1, waitSeconds: 0, steps: 0, spentUsd: 0, activity: undefined, prep: undefined, sawUnpack: false, prepSamples: [], findings: [] };
     const status = (name: "queued" | "running") => ({ kind: "status" as const, data: { status: name, queue_position: 0, steps: 0, spent_usd: 0 } });
     expect(applyLive(queued, status("queued"), 1000).startedAt).toBeUndefined();
     const running = applyLive(queued, status("running"), Date.parse("2026-01-01T00:00:05Z"));

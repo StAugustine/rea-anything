@@ -44,7 +44,7 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 | `POST /executor/v1/hello` | 注册：`{protocol, executor, arch, runner_digest, profile_digest, lanes}`，返回会话号。`protocol` 不等于主机的 `executor.Protocol`（现在是 2）或两个摘要与主机期望值不一致就 409：旧的 executor 不会发「沙箱即将启动」标记，混用会让主机把起过沙箱的运行当成没起过而重跑。同名 executor 新的 `hello` 作废旧会话，旧会话的运行判失联 |
 | `POST /executor/v1/next` | 带会话号，长轮询（最长 25 秒）领一个 `RunRequest`，没有就 204。每条通道各自轮询，占满时也有空着的轮询在跑，它兼作心跳：60 秒没轮询的会话作废。未知会话 409，executor 收到就重新 `hello`（主机重启后会这样） |
 | `GET /executor/v1/runs/{run}/sample` | 取样本：另需 `RunRequest` 里的一次性 `sample_token`，只能用一次，运行结束或 10 分钟后失效。支持 `Range`，公网那条断在半路时从已有的字节接着取 |
-| `POST /executor/v1/runs/{run}/output` | 一批标准输出：`{seq, data(base64), sandbox}`，`seq` 从 0 连续递增，重复的幂等忽略，跳号 409。回复 `{cancel: bool}`。没有新输出时至少每 2 秒发一次空批。`sandbox: true` 表示 executor 即将或已经起容器；起容器前 executor 先发一批带它的空批并等到确认，交不出去就不起容器 |
+| `POST /executor/v1/runs/{run}/output` | 一批标准输出：`{seq, data(base64), sandbox}`，`seq` 从 0 连续递增，重复的幂等忽略，跳号 409。回复 `{cancel: bool}`。没有新输出时至少每 2 秒发一次空批。`sandbox: true` 表示 executor 即将或已经起容器；起容器前 executor 先发一批带它的空批并等到确认，交不出去就不起容器。`fetched`（可省）是样本已经落到 executor 本地的字节数：下载期间每秒有变化就发一批空批报一次，下载完成后置为整个样本的大小；主机把它截在 `sample_bytes` 以内、只增不减，作为任务的「准备」进度（见下） |
 | `POST /executor/v1/runs/{run}/exit` | 结束：`{code, out_of_memory, diagnostics}`，`diagnostics` 截到 4KB |
 
 `RunRequest`：
@@ -58,6 +58,10 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 - 资源：`hello` 里带 executor 的资源天花板（内存、CPU、进程数）；低于主机任何一个 profile 可能要求的最高值就 409、不注册。这样派出去的请求一定装得下，executor 不会拒领，也不偷偷调小——调小会把本地能过的任务变成内存不够。executor 仍校验请求不超过自己的天花板，超过就以失败结束这次运行。
 - 时长：`timeout_seconds` 是主机这次运行剩下的时间，下载样本也算在里面（经 tailnet 下载通常几秒）；主机自己的期限照常生效。
 - 容器名带 `run`（`rea-job-<job>-<run>`），容器带标签 `executor=<名字>`。
+
+### 准备进度
+
+模型开始之前的那段时间（压缩包在 contabo 上的第一阶段、派给 executor、下载样本、核对指纹、起容器）以前在页面上只有一句「正在初始化沙箱」，大文件要等好几分钟。现在 worker 把这段的进度写进 `job_prep`（`unpack` / `transfer` 带已收与总字节数 / `sandbox`），与 `job_activity` 同生命周期，api 的事件流按变化推 `prep` 事件，页面据此显示步骤、按实际到达的字节点亮的块图、速度与剩余时间（速度与剩余时间由浏览器按最近几秒的进度算，不是服务端估的）。只是字节数与阶段，不含样本内容与地址。`fetched` 是新增的可省字段，`Protocol` 不变：旧的 executor 不发它，页面会停在「送入沙箱 0%」直到容器起来，不影响分析。
 
 ### 版本一致
 

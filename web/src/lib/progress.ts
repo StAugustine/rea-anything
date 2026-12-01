@@ -1,5 +1,6 @@
 import { clusterOf, countTrios, isCategory, isNotable, trioNames, trioOf, trios, type Trio } from "./clusters";
 import { checkName } from "./origin-names";
+import { prepReading, type PrepEvent } from "./prep";
 import type { ActivityEvent, Finding, JobStatus } from "./types";
 
 export type ViewFilter = "all" | Trio | "notable";
@@ -46,7 +47,7 @@ export function spendText(usd: number): string {
 
 const quietTools: ReadonlySet<string> = new Set(["emit_finding", "other"]);
 
-export function readingText(status: JobStatus, activity: ActivityEvent | undefined, latest: Finding | undefined): string {
+export function readingText(status: JobStatus, activity: ActivityEvent | undefined, latest: Finding | undefined, prep?: PrepEvent): string {
   if (status !== "running") return "已结束，沙箱已销毁";
   if (activity && !quietTools.has(activity.tool)) {
     const what = checkName(activity.tool);
@@ -54,7 +55,7 @@ export function readingText(status: JobStatus, activity: ActivityEvent | undefin
     return activity.symbol ? `${verb}：${what} · ${activity.symbol}` : `${verb}：${what}`;
   }
   if (latest) return `最新发现：${latest.label}`;
-  return "正在初始化沙箱";
+  return prep ? prepReading(prep) : "正在初始化沙箱";
 }
 
 const statusNames: Record<JobStatus, string> = {

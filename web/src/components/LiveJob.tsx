@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { fetchJob } from "@/lib/api";
 import { formatBytes, initialOf, platformOf } from "@/lib/format";
-import { applyLive, initialLive, parseEvent, type LiveEvent, type LiveState } from "@/lib/live";
+import { applyLive, initialLive, parseEvent, type LiveEvent, type LiveKind, type LiveState } from "@/lib/live";
 import { otherOriginId } from "@/lib/evidence-layout";
 import { originId } from "@/lib/origin-names";
 import { clockText, eyebrowText, filterOptions, headlineOf, matchesView, readingText, spendText, statusName, toneOf, type ViewFilter } from "@/lib/progress";
@@ -11,6 +11,7 @@ import { rangeText } from "@/lib/queue-view";
 import { elapsedSeconds, isFirstLoad, quietText, remaining, stages, tabTitle } from "@/lib/stage";
 import { shortHash } from "@/lib/queue-view";
 import { stateCard } from "@/lib/state-card";
+import { PrepScene } from "./PrepScene";
 import { buildLenses } from "@/lib/lenses";
 import { isTerminal, type Finding, type Job } from "@/lib/types";
 import { DossierHead, DossierTail } from "./Dossier";
@@ -53,7 +54,7 @@ function useLiveJob(initial: Job) {
   useEffect(() => {
     if (!active) return;
     const source = new EventSource(`/api/jobs/${encodeURIComponent(initial.id)}/events`);
-    const listen = (kind: "status" | "finding" | "activity") => (event: MessageEvent<string>) => {
+    const listen = (kind: LiveKind) => (event: MessageEvent<string>) => {
       const parsed = parseEvent(kind, event.data);
       if (parsed) dispatch(parsed);
     };
@@ -71,6 +72,7 @@ function useLiveJob(initial: Job) {
     source.addEventListener("status", onStatus);
     source.addEventListener("finding", listen("finding"));
     source.addEventListener("activity", listen("activity"));
+    source.addEventListener("prep", listen("prep"));
     source.addEventListener("done", onDone);
     return () => source.close();
   }, [active, initial.id]);
@@ -80,7 +82,7 @@ function useLiveJob(initial: Job) {
 
 function narrationOf(live: LiveState): string {
   const latest = live.findings.at(-1);
-  return latest ? headlineOf(latest) : "正在初始化专属分析沙箱。";
+  return latest ? headlineOf(latest) : live.prep ? "样本核对无误、沙箱就位之后，才会开始读代码。" : "正在初始化专属分析沙箱。";
 }
 
 function citingMap(findings: readonly Finding[]): Map<string, number[]> {
@@ -183,7 +185,8 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
   const until = finished ? Date.parse(job.finished_at ?? "") : now;
   const elapsed = until === undefined || Number.isNaN(until) ? "" : clockText(live.startedAt ?? job.started_at, until);
   const originCount = citing.size;
-  const reading = readingText(live.status, live.activity, live.findings.at(-1));
+  const reading = readingText(live.status, live.activity, live.findings.at(-1), live.prep);
+  const preparing = live.status === "running" && live.stage === 0 && total === 0 && (live.activity === undefined || live.activity.calls === 0) && live.activity?.in_flight !== true;
   const lastAt = Date.parse(live.findings.at(-1)?.time ?? live.startedAt ?? job.started_at ?? "");
   const quietSeconds = now === undefined || Number.isNaN(lastAt) ? 0 : Math.max(0, Math.floor((now - lastAt) / 1000));
   const stageNow = live.status === "running" ? live.stage : -1;
@@ -196,6 +199,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     limitations: job.overview?.limitations,
     takenDown: job.taken_down,
     activity: live.activity,
+    prep: live.prep,
     quietSeconds,
     mine: job.mine,
     spentUsd: live.spentUsd,
@@ -339,6 +343,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
         </nav>
 
         <main className={styles.main} ref={stage} tabIndex={-1}>
+          {preparing ? <PrepScene prep={live.prep} samples={live.prepSamples} sawUnpack={live.sawUnpack} sha256={job.upload.sha256} elapsed={elapsed} /> : null}
           {showIndexing ? (
             <section className={styles.indexing} aria-label="正在索引">
               <span className={styles.eyebrowMono}>正在索引</span>

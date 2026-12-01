@@ -104,6 +104,7 @@ func (a *API) pump(ctx context.Context, stream *eventStream, job store.Job, last
 	jobID := job.ID
 	var previous statusEvent
 	var shown store.Activity
+	var shownPrep store.Prep
 	sentStatus := false
 	lastWrite := a.Now()
 	ticker := time.NewTicker(a.Events.Poll)
@@ -141,6 +142,16 @@ func (a *API) pump(ctx context.Context, stream *eventStream, job store.Job, last
 				return err
 			}
 			shown, lastWrite = doing, a.Now()
+		}
+		preparing, known, err := a.Store.CurrentPrep(ctx, jobID)
+		if err != nil {
+			return err
+		}
+		if known && preparing != shownPrep {
+			if err := stream.send("prep", "", preparing); err != nil {
+				return err
+			}
+			shownPrep, lastWrite = preparing, a.Now()
 		}
 		if a.Now().Sub(lastWrite) >= a.Events.Heartbeat {
 			if err := stream.heartbeat(); err != nil {

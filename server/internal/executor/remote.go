@@ -158,6 +158,9 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 	if spec.Remote.RunsOn != nil {
 		spec.Remote.RunsOn(reserved.session.name)
 	}
+	if spec.Remote.Progress != nil {
+		spec.Remote.Progress(0, false)
+	}
 	g.log.Printf("job %s: run %s handed to executor %s", req.Job, req.Run, reserved.session.name)
 	handled := make(chan struct{})
 	go func() {
@@ -168,7 +171,7 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 			return
 		}
 	}()
-	exit, err := r.await(ctx, work)
+	exit, err := r.await(ctx, work, spec.Remote.Progress)
 	if !work.sandboxAnnounced() {
 		err = notStarted(err)
 	}
@@ -184,15 +187,23 @@ func notStarted(err error) error {
 	return fmt.Errorf("%w: %w", sandbox.ErrNotStarted, err)
 }
 
-func (r *Remote) await(ctx context.Context, work *run) (sandbox.Exit, error) {
+func (r *Remote) await(ctx context.Context, work *run, report func(fetched int64, started bool)) (sandbox.Exit, error) {
 	g := r.gateway
 	ticker := time.NewTicker(g.timings.Tick)
 	defer ticker.Stop()
+	var reported Progress
+	tell := func() {
+		if now := work.progress(); report != nil && now != reported {
+			reported = now
+			report(now.Fetched, now.Started)
+		}
+	}
 	var stopping <-chan time.Time
 	done := ctx.Done()
 	for {
 		select {
 		case e := <-work.exited:
+			tell()
 			return sandbox.Exit{Code: e.Code, OutOfMemory: e.OutOfMemory, Diagnostics: e.Diagnostics}, nil
 		case <-done:
 			work.cancelled.Store(true)
@@ -208,6 +219,7 @@ func (r *Remote) await(ctx context.Context, work *run) (sandbox.Exit, error) {
 				g.log.Printf("job %s: executor %s lost the run %s", work.request.Job, work.session.name, work.request.Run)
 				return sandbox.Exit{}, ErrExecutorLost
 			}
+			tell()
 		}
 	}
 }

@@ -137,6 +137,7 @@ function isTerminal(job: Json): boolean {
 
 interface Script {
   activity?: Json;
+  prep?: (sinceMs: number, bytes: number) => Json;
   startedSecondsAgo?: number;
   createdSecondsAgo?: number;
 }
@@ -144,10 +145,22 @@ interface Script {
 const scripted: Record<string, Script> = {
   "synth-queued": { createdSecondsAgo: 200 },
   "synth-queued-next": { createdSecondsAgo: 500 },
-  "synth-running-empty": { startedSecondsAgo: 8 },
+  "synth-running-empty": { startedSecondsAgo: 8, prep: transferTimeline },
   "synth-running": { activity: { tool: "procedure_pseudo_code", symbol: "getRequiredSensors", in_flight: true, calls: 7 }, startedSecondsAgo: 70 },
   "synth-indexing": { activity: { tool: "open_binary", in_flight: true, calls: 0 }, startedSecondsAgo: 250 },
 };
+
+const transferMs = 24_000;
+const verifyMs = 3_000;
+
+function transferTimeline(sinceMs: number, sampleBytes: number): Json {
+  if (sinceMs < transferMs) {
+    const share = Math.min(1, 0.18 + (0.82 * sinceMs) / transferMs);
+    return { phase: "transfer", done: Math.floor(sampleBytes * share), total: sampleBytes };
+  }
+  if (sinceMs < transferMs + verifyMs) return { phase: "transfer", done: sampleBytes, total: sampleBytes };
+  return { phase: "sandbox", done: sampleBytes, total: sampleBytes };
+}
 
 function liveActivity(job: Json): Json | undefined {
   if (job["status"] !== "running") return undefined;
@@ -382,6 +395,8 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
     let lastSeq = Number.isFinite(resumed) && resumed > 0 ? resumed : 0;
     let previous = "";
     let doing = "";
+    let preparing = "";
+    const connectedAt = Date.now();
     const live = key === liveName || key === liveId;
     if (live && liveStartedAt === undefined) liveStartedAt = Date.now();
 
@@ -399,6 +414,12 @@ export function createFixtureServer(options: FixtureOptions = {}): Server {
       if (encodedActivity !== "" && encodedActivity !== doing) {
         writeEvent(response, "activity", "", activity);
         doing = encodedActivity;
+      }
+      const prep = job["status"] === "running" ? scriptOf.get(key)?.prep?.(Date.now() - connectedAt, Number((job["upload"] as Json)["size"])) : undefined;
+      const encodedPrep = prep === undefined ? "" : JSON.stringify(prep);
+      if (encodedPrep !== "" && encodedPrep !== preparing) {
+        writeEvent(response, "prep", "", prep);
+        preparing = encodedPrep;
       }
       for (const finding of findingsOf(job)) {
         const seq = Number(finding["seq"]);

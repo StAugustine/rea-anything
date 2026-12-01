@@ -64,6 +64,7 @@ type Remote struct {
 	SHA256      string
 	Bytes       int64
 	RunsOn      func(executor string)
+	Progress    func(fetched int64, started bool)
 }
 
 type Docker struct {

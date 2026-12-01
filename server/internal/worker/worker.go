@@ -181,6 +181,22 @@ func (w *Worker) storeOverview(ctx context.Context, jobID string, scrub *scrubbe
 
 const outOfMemory = "the analysis ran out of memory"
 
+func transferPrep(fetched, total int64, started bool) store.Prep {
+	if started {
+		return store.Prep{Phase: store.PrepSandbox, Done: total, Total: total}
+	}
+	return store.Prep{Phase: store.PrepTransfer, Done: min(max(fetched, 0), total), Total: total}
+}
+
+func (w *Worker) prepRecorder(ctx context.Context, jobID string) func(store.Prep) {
+	detached := context.WithoutCancel(ctx)
+	return func(p store.Prep) {
+		if err := w.Store.SetPrep(detached, jobID, p, w.Now()); err != nil {
+			w.Log.Printf("job %s: prep not recorded: %v", jobID, err)
+		}
+	}
+}
+
 func failed(detail string) store.Result {
 	return store.Result{Status: store.StatusFailed, Error: detail}
 }
@@ -205,6 +221,10 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	if err != nil {
 		w.Log.Printf("job %s: sample unavailable: %v", job.ID, err)
 		return failed("the uploaded file is no longer available"), false
+	}
+	prep := w.prepRecorder(ctx, job.ID)
+	if profile.IsArchive(upload.Kind) {
+		prep(store.Prep{Phase: store.PrepUnpack, Total: upload.Size})
 	}
 	intent, chosen, programBytes, refusal := w.plan(ctx, job, path, upload)
 	if refusal != "" {
@@ -264,7 +284,11 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	var outcome dshrun.Outcome
 	var streamErr error
 	spec := w.spec(job, chosen, path, creds.key, memory)
-	spec.Remote = &sandbox.Remote{Job: job.ID, Upload: upload.ID, Intent: intent, LocalSample: upload.Path, SHA256: upload.SHA256, Bytes: upload.Size, RunsOn: meter.RunsOn}
+	spec.Remote = &sandbox.Remote{
+		Job: job.ID, Upload: upload.ID, Intent: intent, LocalSample: upload.Path, SHA256: upload.SHA256, Bytes: upload.Size, RunsOn: meter.RunsOn,
+		Progress: func(fetched int64, started bool) { prep(transferPrep(fetched, upload.Size, started)) },
+	}
+	prep(store.Prep{Phase: store.PrepSandbox, Done: upload.Size, Total: upload.Size})
 	exit, runErr := analyzer.Run(runCtx, spec, func(stdout io.Reader) {
 		outcome, streamErr = dshrun.Consume(stdout, meter, limits, events.handle)
 	})

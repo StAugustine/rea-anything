@@ -513,3 +513,70 @@ func TestReserveWaitsForAFreeLane(t *testing.T) {
 		}
 	}
 }
+
+type progressLog struct {
+	mu   sync.Mutex
+	seen []Progress
+}
+
+func (p *progressLog) record(fetched int64, started bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.seen = append(p.seen, Progress{Fetched: fetched, Started: started})
+}
+
+func (p *progressLog) waitFor(t *testing.T, want Progress) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		p.mu.Lock()
+		last := Progress{Fetched: -1}
+		if len(p.seen) > 0 {
+			last = p.seen[len(p.seen)-1]
+		}
+		p.mu.Unlock()
+		if last == want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("progress never reached %+v: %+v", want, p.seen)
+}
+
+func TestTheHostHearsHowMuchOfTheSampleArrivedAndWhenTheSandboxStarts(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	sessionID := f.hello(1)
+	heard := &progressLog{}
+	spec := f.spec()
+	spec.Remote.Progress = heard.record
+	done, stop := f.start(spec, "")
+	defer stop()
+	code, req := f.next(sessionID)
+	if code != http.StatusOK {
+		t.Fatal(code)
+	}
+	heard.waitFor(t, Progress{})
+	post := func(b Batch) {
+		t.Helper()
+		b.Session = sessionID
+		if code, _ := f.call(http.MethodPost, routeRuns+req.Run+"/"+partOutput, testToken, b, nil); code != http.StatusOK {
+			t.Fatal(code)
+		}
+	}
+	post(Batch{Seq: 0, Fetched: 7})
+	heard.waitFor(t, Progress{Fetched: 7})
+	post(Batch{Seq: 1, Fetched: 4})
+	post(Batch{Seq: 2, Fetched: 1 << 40})
+	heard.waitFor(t, Progress{Fetched: 13})
+	post(Batch{Seq: 3, Fetched: 13, Sandbox: true})
+	heard.waitFor(t, Progress{Fetched: 13, Started: true})
+	if code, _ := f.call(http.MethodPost, routeRuns+req.Run+"/"+partExit, testToken, Exit{Session: sessionID}, nil); code != http.StatusNoContent {
+		t.Fatal(code)
+	}
+	<-done
+	for _, p := range heard.seen {
+		if p.Fetched == 4 && !p.Started {
+			t.Fatalf("progress must never go backwards: %+v", heard.seen)
+		}
+	}
+}

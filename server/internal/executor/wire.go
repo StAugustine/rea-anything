@@ -66,6 +66,7 @@ type Batch struct {
 	Seq     int64  `json:"seq"`
 	Data    []byte `json:"data"`
 	Sandbox bool   `json:"sandbox"`
+	Fetched int64  `json:"fetched,omitempty"`
 }
 
 type BatchReply struct {

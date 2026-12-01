@@ -461,6 +461,9 @@ func (s *Store) ReturnToQueue(ctx context.Context, id string, most int, now time
 	if _, err := tx.ExecContext(ctx, `DELETE FROM job_activity WHERE job_id = ?`, id); err != nil {
 		return fmt.Errorf("return job: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM job_prep WHERE job_id = ?`, id); err != nil {
+		return fmt.Errorf("return job: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("return job: %w", err)
 	}
@@ -505,6 +508,9 @@ func (s *Store) FailRunningJobs(ctx context.Context, reason string, now time.Tim
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM job_activity`); err != nil {
 		return 0, fmt.Errorf("clear activity: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM job_prep`); err != nil {
+		return 0, fmt.Errorf("clear prep: %w", err)
 	}
 	return result.RowsAffected()
 }
@@ -913,6 +919,7 @@ func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) 
 		`DELETE FROM findings WHERE job_id = ?`,
 		`DELETE FROM job_keys WHERE job_id = ?`,
 		`DELETE FROM job_activity WHERE job_id = ?`,
+		`DELETE FROM job_prep WHERE job_id = ?`,
 		`DELETE FROM job_apps WHERE job_id = ?`,
 		`DELETE FROM reports WHERE job_id = ?`,
 		`DELETE FROM job_returns WHERE job_id = ?`,

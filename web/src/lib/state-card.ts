@@ -1,6 +1,7 @@
 import { limitationName, waitText } from "./format";
 import { isFirstLoad, isIndexing } from "./stage";
 import { checkName } from "./origin-names";
+import { currentStep, prepTitle, type PrepEvent } from "./prep";
 import type { Tone } from "./progress";
 import type { ActivityEvent, JobStatus, Limitation } from "./types";
 
@@ -58,6 +59,7 @@ export interface CardInput {
   queuePosition?: number | undefined;
   waitSeconds?: number | undefined;
   activity?: ActivityEvent | undefined;
+  prep?: PrepEvent | undefined;
   quietSeconds?: number | undefined;
   limited?: boolean | undefined;
   mine?: boolean | undefined;
@@ -111,7 +113,9 @@ function running(input: CardInput): StateCard {
     return { key: "wrapping", tone: "run", label: "整理中", title: "正在生成报告，并隐去密钥与隐私信息。", body: "脱敏在服务端入库前完成。", actions: [] };
   }
   if (input.findings === 0 && (activity === undefined || activity.calls === 0) && activity?.in_flight !== true) {
-    return { key: "starting", tone: "run", label: "启动沙箱", title: "正在初始化专属分析沙箱。", body: "默认断网（仅放行模型接口），分析结束即销毁。", actions: ["copy"] };
+    const step = currentStep(input.prep);
+    const label = step === "unpack" ? "拆包识别" : step === "transfer" || step === "verify" ? "送入沙箱" : "启动沙箱";
+    return { key: "starting", tone: "run", label, title: `${prepTitle(input.prep)}。`, body: "默认断网（仅放行模型接口），分析结束即销毁。", actions: ["copy"] };
   }
   const quiet = input.quietSeconds ?? 0;
   if (isIndexing(activity, quiet)) {

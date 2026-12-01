@@ -234,3 +234,34 @@ func TestStreamReportsWhatARunningJobIsDoingAndNothingAfterItEnds(t *testing.T) 
 		t.Fatalf("activity is not part of the stored result: %s", data)
 	}
 }
+
+func TestStreamReportsTheSampleTransferBeforeTheModelStarts(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	ctx := context.Background()
+	if _, err := f.api.Store.ClaimNextJob(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	moving := store.Prep{Phase: store.PrepTransfer, Done: 400, Total: 1000}
+	if err := f.api.Store.SetPrep(ctx, created.JobID, moving, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	withStream(t, f, created.JobID, created.OwnerToken, "", func(events <-chan sse, _ int) {
+		if first := next(t, events, "prep"); first.data != `{"phase":"transfer","done":400,"total":1000}` {
+			t.Fatalf("%s", first.data)
+		}
+		if err := f.api.Store.SetPrep(ctx, created.JobID, store.Prep{Phase: store.PrepSandbox, Done: 1000, Total: 1000}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if second := next(t, events, "prep"); second.data != `{"phase":"sandbox","done":1000,"total":1000}` {
+			t.Fatalf("%s", second.data)
+		}
+		if err := f.api.Store.FinishJob(ctx, created.JobID, store.Result{Status: store.StatusCompleted, Report: "r"}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		next(t, events, "done")
+	})
+	if _, known, err := f.api.Store.CurrentPrep(ctx, created.JobID); err != nil || known {
+		t.Fatalf("prep must not outlive the run: %v %v", known, err)
+	}
+}

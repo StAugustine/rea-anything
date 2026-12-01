@@ -36,6 +36,12 @@ type run struct {
 	closed        bool
 	finished      bool
 	sandbox       bool
+	fetched       int64
+}
+
+type Progress struct {
+	Fetched int64
+	Started bool
 }
 
 func (r *run) markTaken(now time.Time) {
@@ -65,6 +71,7 @@ func (r *run) accept(b Batch, now time.Time) batchOutcome {
 		return batchClosed
 	}
 	r.sandbox = r.sandbox || b.Sandbox
+	r.fetched = max(r.fetched, min(b.Fetched, r.request.SampleBytes))
 	switch {
 	case b.Seq < r.nextSeq:
 		r.lastSeen = now
@@ -105,6 +112,12 @@ func (r *run) close(err error) {
 	}
 	r.closed = true
 	r.writer.CloseWithError(err)
+}
+
+func (r *run) progress() Progress {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return Progress{Fetched: r.fetched, Started: r.sandbox}
 }
 
 func (r *run) sandboxAnnounced() bool {

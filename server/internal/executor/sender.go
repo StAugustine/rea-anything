@@ -23,6 +23,7 @@ type sender struct {
 	sent    time.Time
 	gone    bool
 	sandbox bool
+	fetched int64
 }
 
 func (s *sender) stop() {
@@ -37,7 +38,7 @@ func (s *sender) send(ctx context.Context, data []byte) {
 	if s.gone {
 		return
 	}
-	batch := Batch{Session: s.session, Seq: s.seq, Data: data, Sandbox: s.sandbox}
+	batch := Batch{Session: s.session, Seq: s.seq, Data: data, Sandbox: s.sandbox, Fetched: s.fetched}
 	for {
 		var reply BatchReply
 		_, err := s.agent.post(context.WithoutCancel(ctx), routeRuns+s.run+"/"+partOutput, batch, &reply)
@@ -74,6 +75,31 @@ func (s *sender) announce(ctx context.Context) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return !s.gone
+}
+
+func (s *sender) reportFetch(ctx context.Context, path string, total int64) {
+	ticker := time.NewTicker(s.agent.Timings.Beat / 2)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if s.noteFetched(min(sizeOf(path), total)) {
+				s.send(ctx, nil)
+			}
+		}
+	}
+}
+
+func (s *sender) noteFetched(have int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if have <= s.fetched {
+		return false
+	}
+	s.fetched = have
+	return true
 }
 
 func (s *sender) idle() bool {

@@ -45,5 +45,8 @@ func (s *Store) ClearActivity(ctx context.Context, jobID string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM job_activity WHERE job_id = ?`, jobID); err != nil {
 		return fmt.Errorf("clear activity: %w", err)
 	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM job_prep WHERE job_id = ?`, jobID); err != nil {
+		return fmt.Errorf("clear prep: %w", err)
+	}
 	return nil
 }

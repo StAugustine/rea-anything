@@ -1,3 +1,4 @@
+import { nextSamples, prepOf, type PrepEvent, type PrepSample } from "./prep";
 import { laterStage } from "./stage";
 import type { ActivityEvent, AheadTask, ExpectedRange, Finding, Job, JobStatus, StatusEvent } from "./types";
 
@@ -12,13 +13,17 @@ export interface LiveState {
   steps: number;
   spentUsd: number;
   activity: ActivityEvent | undefined;
+  prep: PrepEvent | undefined;
+  sawUnpack: boolean;
+  prepSamples: PrepSample[];
   findings: Finding[];
 }
 
 export type LiveEvent =
   | { kind: "status"; data: StatusEvent }
   | { kind: "finding"; data: Finding }
-  | { kind: "activity"; data: ActivityEvent };
+  | { kind: "activity"; data: ActivityEvent }
+  | { kind: "prep"; data: PrepEvent };
 
 export function initialLive(job: Job): LiveState {
   return {
@@ -32,6 +37,9 @@ export function initialLive(job: Job): LiveState {
     steps: job.steps,
     spentUsd: job.spent_usd,
     activity: undefined,
+    prep: undefined,
+    sawUnpack: false,
+    prepSamples: [],
     findings: job.findings,
   };
 }
@@ -78,7 +86,13 @@ export function applyLive(state: LiveState, event: LiveEvent, now: number = Date
       steps: event.data.steps,
       spentUsd: event.data.spent_usd,
       activity: running ? state.activity : undefined,
+      prep: running ? state.prep : undefined,
+      prepSamples: running ? state.prepSamples : [],
     };
+  }
+  if (event.kind === "prep") {
+    if (state.status !== "running") return state;
+    return { ...state, prep: event.data, sawUnpack: state.sawUnpack || event.data.phase === "unpack", prepSamples: nextSamples(state.prepSamples, event.data, now) };
   }
   if (event.kind === "activity") return state.status === "running" ? { ...state, activity: event.data, stage: laterStage(state.stage, event.data) } : state;
   if (state.findings.some((item) => item.seq === event.data.seq)) return state;
@@ -89,10 +103,16 @@ export function applyLive(state: LiveState, event: LiveEvent, now: number = Date
 const toolName = /^[a-z][a-z0-9_]{0,63}$/;
 const symbolName = /^[A-Za-z0-9_$.:]{1,120}$/;
 
-export function parseEvent(kind: "status" | "finding" | "activity", raw: string): LiveEvent | undefined {
+export type LiveKind = "status" | "finding" | "activity" | "prep";
+
+export function parseEvent(kind: LiveKind, raw: string): LiveEvent | undefined {
   try {
     const data: unknown = JSON.parse(raw);
     if (typeof data !== "object" || data === null) return undefined;
+    if (kind === "prep") {
+      const prep = prepOf(data);
+      return prep ? { kind, data: prep } : undefined;
+    }
     if (kind === "activity") {
       const candidate = data as Partial<ActivityEvent>;
       if (typeof candidate.tool !== "string" || !toolName.test(candidate.tool)) return undefined;

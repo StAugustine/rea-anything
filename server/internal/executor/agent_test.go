@@ -352,3 +352,23 @@ func TestASandboxErrorIsNeverReportedAsASuccessfulExit(t *testing.T) {
 		t.Fatalf("a run whose sandbox failed must not look like a finished analysis: %+v", got)
 	}
 }
+
+func TestTheExecutorTellsTheHostTheWholeSampleArrivedBeforeTheSandbox(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	engine := &fakeEngine{chunks: []string{"line\n"}}
+	a := f.agent(engine, nullRecorder{})
+	defer runAgent(t, a)()
+	heard := &progressLog{}
+	spec := f.sampledSpec()
+	spec.Remote.Progress = heard.record
+	done, stop := f.start(spec, "")
+	defer stop()
+	if got := <-done; got.err != nil {
+		t.Fatalf("%+v", got)
+	}
+	heard.mu.Lock()
+	defer heard.mu.Unlock()
+	if len(heard.seen) == 0 || heard.seen[len(heard.seen)-1] != (Progress{Fetched: 13, Started: true}) {
+		t.Fatalf("%+v", heard.seen)
+	}
+}

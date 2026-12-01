@@ -266,7 +266,10 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	go out.heartbeat(beating)
 	began := time.Now()
 	path := filepath.Join(a.SampleDir, req.Run)
+	reporting, stopReport := context.WithCancel(runCtx)
+	go out.reportFetch(reporting, path, req.SampleBytes)
 	route, err := a.fetchSample(runCtx, req, path)
+	stopReport()
 	discard := func() {
 		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 			a.Log.Printf("run %s: remove sample: %v", req.Run, removeErr)
@@ -280,6 +283,7 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 		return
 	}
 	fetched := time.Now()
+	out.noteFetched(req.SampleBytes)
 	recorder, err := a.Recorder(runCtx, req.Job)
 	if err != nil {
 		a.Log.Printf("run %s: local budget: %v", req.Run, err)
