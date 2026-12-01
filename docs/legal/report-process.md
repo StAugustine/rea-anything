@@ -44,6 +44,7 @@
 ```
 server takedown -db <app.db> -job <id>     # 下架：该样本（按 sha256）的所有报告不再公开，排队中的结束，之后不再接受上传
 server restore  -db <app.db> -job <id>     # 撤销下架：解除该样本的全部限制，已完成的报告重新公开
+server purge    -db <app.db> -job <id>     # 下架之后彻底删除：该样本所有任务与结果连上传者也看不到，不可恢复；文件仍被拒收
 ```
 
 举报入口在 GitHub：issue 模板在 `.github/ISSUE_TEMPLATE/report.yml`，报告页的链接由 web 的 `REPORT_URL` 决定（没配就不显示入口）。站内不收举报，也没有举报表。

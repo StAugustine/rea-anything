@@ -58,6 +58,7 @@ func commands() map[string]command {
 	return map[string]command{"api": runAPI, "worker": runWorker, "executor": runExecutor,
 		"takedown": moderate("takedown", "sample %s is taken down: its jobs are hidden, its queued jobs are stopped, and the file can no longer be submitted", takedown),
 		"restore":  moderate("restore", "sample %s is no longer taken down: its completed jobs are public again and the file can be submitted again", restore),
+		"purge":    moderate("purge", "sample %s is purged: every job and result of it is deleted for good, and the file stays blocked", purge),
 		"jobs":     listJobs,
 		"stats":    showStats,
 		"origins":  fillOrigins,
@@ -121,6 +122,17 @@ func moderate(name, usage string, act func(context.Context, *store.Store, string
 
 func takedown(ctx context.Context, db *store.Store, jobID string) (string, error) {
 	return db.Takedown(ctx, jobID, time.Now())
+}
+
+func purge(ctx context.Context, db *store.Store, jobID string) (string, error) {
+	purged, err := db.Purge(ctx, jobID, time.Now())
+	if errors.Is(err, store.ErrNotTakenDown) {
+		return "", fmt.Errorf("purge: take the sample down first with server takedown -job %s", jobID)
+	}
+	if errors.Is(err, store.ErrJobRunning) {
+		return "", errors.New("purge: an analysis of this sample is still running; wait until it ends")
+	}
+	return fmt.Sprintf("%s (%d jobs)", purged.SHA256, purged.Jobs), err
 }
 
 func restore(ctx context.Context, db *store.Store, jobID string) (string, error) {
@@ -459,11 +471,11 @@ func sweepExpired(ctx context.Context, uploads *upload.Service, logger *log.Logg
 
 func dispatch(ctx context.Context, args []string, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: server <api|worker|takedown|restore|jobs|stats|backup|recover> [flags]")
+		return errors.New("usage: server <api|worker|takedown|restore|purge|jobs|stats|backup|recover> [flags]")
 	}
 	run, ok := commands()[args[0]]
 	if !ok {
-		return fmt.Errorf("unknown command %q, want api, worker, takedown, restore, jobs, stats, backup or recover", args[0])
+		return fmt.Errorf("unknown command %q, want api, worker, takedown, restore, purge, jobs, stats, backup or recover", args[0])
 	}
 	return run(ctx, args[1:], stderr)
 }

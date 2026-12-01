@@ -714,3 +714,57 @@ func TestACompletedAnalysisReleasesItsSampleButAFailedOneKeepsItForRetry(t *test
 		t.Fatalf("%+v %v", expired, err)
 	}
 }
+
+func TestPurgeDeletesEveryJobOfATakenDownSampleAndKeepsItBlocked(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedSample(t, s, "first", "bad sample", base.Add(time.Hour))
+	seedSample(t, s, "again", "bad sample", base.Add(time.Hour))
+	seedSample(t, s, "clean", "good sample", base.Add(time.Hour))
+	seedJob(t, s, "j-first", "first", base)
+	seedJob(t, s, "j-again", "again", base.Add(time.Second))
+	seedJob(t, s, "j-clean", "clean", base.Add(2*time.Second))
+	complete(t, s, base.Add(time.Minute))
+	if _, err := s.Purge(ctx, "j-first", base); !errors.Is(err, ErrNotTakenDown) {
+		t.Fatalf("a sample that is not taken down was purged: %v", err)
+	}
+	if _, err := s.ClaimNextJob(ctx, base.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Takedown(ctx, "j-first", base.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Purge(ctx, "j-first", base); !errors.Is(err, ErrJobRunning) {
+		t.Fatalf("a sample with a running analysis was purged: %v", err)
+	}
+	if err := s.FinishJob(ctx, "j-again", Result{Status: StatusFailed, Error: "x"}, base.Add(3*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	purged, err := s.Purge(ctx, "j-first", base.Add(4*time.Minute))
+	if err != nil || purged.SHA256 != "bad sample" || purged.Jobs != 2 {
+		t.Fatalf("%+v %v", purged, err)
+	}
+	for _, id := range []string{"j-first", "j-again"} {
+		if _, err := s.GetJob(ctx, id); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("%s is still stored: %v", id, err)
+		}
+	}
+	for _, table := range jobRecordTables {
+		var left int
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table+` WHERE job_id IN ('j-first', 'j-again')`).Scan(&left); err != nil || left != 0 {
+			t.Fatalf("%s keeps %d rows: %v", table, left, err)
+		}
+	}
+	if upload, err := s.GetUpload(ctx, "first"); err != nil || upload.ExpiresAt.After(base.Add(4*time.Minute)) {
+		t.Fatalf("the sample file is not due for deletion: %+v %v", upload, err)
+	}
+	if taken, err := s.SampleTakenDown(ctx, "bad sample"); err != nil || !taken {
+		t.Fatalf("a purged sample is no longer blocked: %v %v", taken, err)
+	}
+	if clean, err := s.GetJob(ctx, "j-clean"); err != nil || clean.Status != StatusQueued {
+		t.Fatalf("another sample was touched: %+v %v", clean, err)
+	}
+	if _, err := s.Purge(ctx, "j-first", base.Add(5*time.Minute)); err != nil {
+		t.Fatalf("purging twice: %v", err)
+	}
+}

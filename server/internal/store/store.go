@@ -924,18 +924,8 @@ func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) 
 	case StatusCompleted:
 		return nil, fmt.Errorf("delete job: %w", ErrJobPublished)
 	}
-	for _, statement := range []string{
-		`DELETE FROM findings WHERE job_id = ?`,
-		`DELETE FROM job_keys WHERE job_id = ?`,
-		`DELETE FROM job_activity WHERE job_id = ?`,
-		`DELETE FROM job_prep WHERE job_id = ?`,
-		`DELETE FROM job_apps WHERE job_id = ?`,
-		`DELETE FROM reports WHERE job_id = ?`,
-		`DELETE FROM job_returns WHERE job_id = ?`,
-	} {
-		if _, err := tx.ExecContext(ctx, statement, id); err != nil {
-			return nil, fmt.Errorf("delete job: %w", err)
-		}
+	if err := dropJobRecords(ctx, tx, id); err != nil {
+		return nil, fmt.Errorf("delete job: %w", err)
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE id = ? AND owner = ? AND status NOT IN (?, ?)`, id, owner, StatusRunning, StatusCompleted)
 	if err := expectOneRow(result, err, "delete job", ErrJobRunning); err != nil {
@@ -955,6 +945,73 @@ func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) 
 		return nil, fmt.Errorf("delete job: %w", err)
 	}
 	return orphan, nil
+}
+
+var jobRecordTables = []string{"findings", "job_keys", "job_activity", "job_prep", "job_apps", "reports", "job_returns"}
+
+func dropJobRecords(ctx context.Context, tx *sql.Tx, id string) error {
+	for _, table := range jobRecordTables {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE job_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var ErrNotTakenDown = errors.New("sample is not taken down")
+
+type Purged struct {
+	SHA256 string
+	Jobs   int
+}
+
+func (s *Store) Purge(ctx context.Context, id string, now time.Time) (Purged, error) {
+	var purged Purged
+	err := s.inTx(ctx, "purge sample", func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx,
+			`SELECT sha256 FROM takedowns WHERE job_id = ? OR sha256 = (SELECT u.sha256 FROM jobs j JOIN uploads u ON u.id = j.upload_id WHERE j.id = ?)`,
+			id, id).Scan(&purged.SHA256)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotTakenDown
+		}
+		if err != nil {
+			return err
+		}
+		var running bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status = ? AND `+sameSampleJobs+`)`, StatusRunning, purged.SHA256).Scan(&running); err != nil {
+			return err
+		}
+		if running {
+			return ErrJobRunning
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM jobs WHERE `+sameSampleJobs, purged.SHA256)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for rows.Next() {
+			var jobID string
+			if err := rows.Scan(&jobID); err != nil {
+				return errors.Join(err, rows.Close())
+			}
+			ids = append(ids, jobID)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
+		for _, jobID := range ids {
+			if err := dropJobRecords(ctx, tx, jobID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE `+sameSampleJobs, purged.SHA256); err != nil {
+			return err
+		}
+		purged.Jobs = len(ids)
+		_, err = tx.ExecContext(ctx, `UPDATE uploads SET expires_at = MIN(expires_at, ?) WHERE sha256 = ?`, millis(now), purged.SHA256)
+		return err
+	})
+	return purged, err
 }
 
 func (s *Store) DeleteUpload(ctx context.Context, id string) error {
