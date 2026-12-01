@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, attachErrorText, attachKey, earlierText, retryErrorText, retryJob, uploadErrorText, uploadFile } from "./api";
+import { ApiError, attachErrorText, attachKey, earlierText, linkErrorText, retryErrorText, retryJob, uploadErrorText, uploadFile } from "./api";
 import { kindName, unsupportedText } from "./format";
 
 afterEach(() => {
@@ -38,6 +38,14 @@ describe("unsupportedText", () => {
     expect(retryErrorText(new ApiError(410, "the original file has been deleted; upload it again"))).toContain("请重新上传");
     expect(retryErrorText(new ApiError(429, "daily limit reached"))).toContain("免费额度已用完");
     expect(retryErrorText(new TypeError("offline"))).toContain("检查网络");
+  });
+
+  it("tells whoever submits a taken-down file why it is refused and where to appeal", () => {
+    const refusal = new ApiError(451, "this file was taken down after a report and cannot be analyzed again; appeals go to hello@wqu.guru");
+    for (const text of [uploadErrorText(refusal), linkErrorText(refusal), retryErrorText(refusal)]) {
+      expect(text).toContain("已被下架");
+      expect(text).toContain("hello@wqu.guru");
+    }
   });
 
   it("words the prompt for a public map differently from one's own earlier result", () => {

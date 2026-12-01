@@ -56,8 +56,8 @@ type command func(ctx context.Context, args []string, stderr io.Writer) error
 
 func commands() map[string]command {
 	return map[string]command{"api": runAPI, "worker": runWorker, "executor": runExecutor,
-		"takedown": moderate("takedown", "every job for sample %s is now private and cannot be published", takedown),
-		"restore":  moderate("restore", "sample %s may be published again; its jobs stay private until their owners publish them", restore),
+		"takedown": moderate("takedown", "sample %s is taken down: its jobs are hidden, its queued jobs are stopped, and the file can no longer be submitted", takedown),
+		"restore":  moderate("restore", "sample %s is no longer taken down: its completed jobs are public again and the file can be submitted again", restore),
 		"jobs":     listJobs,
 		"stats":    showStats,
 		"origins":  fillOrigins,

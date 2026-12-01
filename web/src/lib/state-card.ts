@@ -203,7 +203,7 @@ function ended(input: CardInput): StateCard {
 
 export function stateCard(input: CardInput): StateCard {
   if (input.takenDown === true) {
-    return { key: "taken_down", tone: "none", label: "已下架", title: "该报告因举报已被下架，无法再公开。", body: "仅本人仍可查看，下架与申诉规则见使用条款。", actions: ["takedown"] };
+    return { key: "taken_down", tone: "none", label: "已下架", title: "该报告因举报已被下架，无法再公开。", body: "仅本人仍可查看；同一文件也不再接受新的分析。申诉请发邮件至 hello@wqu.guru。", actions: ["takedown"] };
   }
   if (input.status === "queued") {
     const place = Math.max(1, input.queuePosition ?? 1);

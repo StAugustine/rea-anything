@@ -313,6 +313,8 @@ export function attachErrorText(error: unknown): string {
 export function retryErrorText(error: unknown): string {
   if (!(error instanceof ApiError)) return "重试失败，请检查网络后重试。";
   switch (error.status) {
+    case 451:
+      return takenDownText;
     case 410:
       return "原始文件已过期销毁，请重新上传。";
     case 409:
@@ -385,9 +387,13 @@ export function isFormatRefusal(error: unknown): boolean {
   return error instanceof ApiError && error.status === 415;
 }
 
+export const takenDownText = "该文件此前因举报已被下架，不再接受分析。如有异议请发邮件至 hello@wqu.guru。";
+
 export function uploadErrorText(error: unknown): string {
   if (!(error instanceof ApiError)) return "上传失败，请检查网络后重试。";
   switch (error.status) {
+    case 451:
+      return takenDownText;
     case 413:
       return "文件过大，超出大小上限。";
     case 415:

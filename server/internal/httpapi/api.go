@@ -369,7 +369,38 @@ func (a *API) offerPublic(w http.ResponseWriter, r *http.Request, saved store.Up
 	return true
 }
 
+const takenDownMessage = "this file was taken down after a report and cannot be analyzed again; appeals go to " + appealAddress
+
+const appealAddress = "hello@wqu.guru"
+
+func (a *API) refuseTakenDown(w http.ResponseWriter) {
+	a.fail(w, http.StatusUnavailableForLegalReasons, takenDownMessage)
+}
+
+func (a *API) blockedSample(w http.ResponseWriter, r *http.Request, saved store.Upload) bool {
+	taken, err := a.Store.SampleTakenDown(r.Context(), saved.SHA256)
+	if err != nil {
+		a.Log.Printf("check takedown: %v", err)
+		return false
+	}
+	if !taken {
+		return false
+	}
+	a.discardBlocked(r, saved)
+	a.refuseTakenDown(w)
+	return true
+}
+
+func (a *API) discardBlocked(r *http.Request, saved store.Upload) {
+	if err := a.Uploads.Discard(r.Context(), saved); err != nil {
+		a.Log.Printf("discard taken-down upload: %v", err)
+	}
+}
+
 func (a *API) enqueue(w http.ResponseWriter, r *http.Request, saved store.Upload, owner, userKey, issued string, record *queue.Request) {
+	if a.blockedSample(w, r, saved) {
+		return
+	}
 	if a.reuse(w, r, saved, owner, userKey, issued) {
 		return
 	}
@@ -384,6 +415,11 @@ func (a *API) enqueue(w http.ResponseWriter, r *http.Request, saved store.Upload
 		return
 	}
 	if err := a.Store.CreateJob(r.Context(), store.Job{ID: jobID, UploadID: saved.ID, Owner: owner, CreatedAt: a.Now()}, sealed); err != nil {
+		if errors.Is(err, store.ErrTakenDown) {
+			a.discardBlocked(r, saved)
+			a.refuseTakenDown(w)
+			return
+		}
 		a.Log.Printf("enqueue job: %v", err)
 		a.fail(w, http.StatusInternalServerError, "analysis could not be queued")
 		return
@@ -568,6 +604,10 @@ func (a *API) retryJob(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusInternalServerError, "job could not be loaded")
 		return
 	}
+	if job.TakenDown {
+		a.refuseTakenDown(w)
+		return
+	}
 	if !terminal(job.Status) || job.Status == store.StatusCompleted {
 		a.fail(w, http.StatusConflict, "only an analysis that ended without completing can be retried")
 		return
@@ -599,6 +639,10 @@ func (a *API) retryJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.Store.CreateJob(r.Context(), store.Job{ID: jobID, UploadID: saved.ID, Owner: owner, CreatedAt: a.Now()}, sealed); err != nil {
+		if errors.Is(err, store.ErrTakenDown) {
+			a.refuseTakenDown(w)
+			return
+		}
 		a.Log.Printf("enqueue job: %v", err)
 		a.fail(w, http.StatusInternalServerError, "analysis could not be queued")
 		return

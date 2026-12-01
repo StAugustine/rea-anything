@@ -431,3 +431,56 @@ func TestOwnKeyJobWaitsOnlyForItsOwnLane(t *testing.T) {
 		t.Fatalf("without its own lane it waits for the platform queue: %+v", view)
 	}
 }
+
+func TestTakenDownFileCannotBeAnalyzedAgain(t *testing.T) {
+	f := newFixture(t)
+	if f.headers == nil {
+		f.headers = map[string]string{}
+	}
+	published := f.upload(t, "")
+	f.finish(t, published.JobID)
+	queued := f.upload(t, published.OwnerToken)
+	if _, err := f.api.Store.Takedown(context.Background(), published.JobID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	stored := f.stored(t)
+
+	_, data := f.do(t, http.MethodGet, "/api/jobs/"+queued.JobID, published.OwnerToken, "", nil)
+	var stopped jobView
+	if err := json.Unmarshal(data, &stopped); err != nil || stopped.Status != store.StatusFailed || !stopped.TakenDown {
+		t.Fatalf("a queued job of the sample is not stopped: %s %v", data, err)
+	}
+	if resp, _ := f.do(t, http.MethodPost, "/api/jobs/"+queued.JobID+"/retry", published.OwnerToken, "", nil); resp.StatusCode != http.StatusUnavailableForLegalReasons {
+		t.Fatalf("the stopped job can be retried: %d", resp.StatusCode)
+	}
+
+	for name, token := range map[string]string{"the owner": published.OwnerToken, "a newcomer": ""} {
+		for _, path := range []string{"/api/uploads", "/api/uploads?rerun=1"} {
+			resp, data := f.postTo(t, path, token, "file", "again.apk", apk(t))
+			if resp.StatusCode != http.StatusUnavailableForLegalReasons || !strings.Contains(string(data), appealAddress) {
+				t.Errorf("%s uploading to %s: %d %s", name, path, resp.StatusCode, data)
+			}
+		}
+	}
+
+	file := apk(t)
+	resp, begun := f.begin(t, "", "again.apk", len(file))
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+	if resp, _ := f.part(t, begun.OwnerToken, begun.UploadID, 0, file); resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+	if resp, _ := f.do(t, http.MethodPost, "/api/uploads/sessions/"+begun.UploadID+"/complete", begun.OwnerToken, "", nil); resp.StatusCode != http.StatusUnavailableForLegalReasons {
+		t.Fatalf("an upload in parts is not refused: %d", resp.StatusCode)
+	}
+	if got := f.stored(t); got != stored {
+		t.Fatalf("refused uploads are kept on disk: %d files, had %d", got, stored)
+	}
+	if _, err := f.api.Store.Restore(context.Background(), published.JobID); err != nil {
+		t.Fatal(err)
+	}
+	if resp, data := f.postTo(t, "/api/uploads?rerun=1", "", "file", "again.apk", apk(t)); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("a restored file is still refused: %d %s", resp.StatusCode, data)
+	}
+}

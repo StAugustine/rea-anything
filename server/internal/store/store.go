@@ -33,6 +33,7 @@ var (
 	ErrInvalidTransition = errors.New("invalid state transition")
 	ErrJobRunning        = errors.New("job is running")
 	ErrJobPublished      = errors.New("job is published")
+	ErrTakenDown         = errors.New("sample was taken down")
 )
 
 type Upload struct {
@@ -285,11 +286,19 @@ func (s *Store) CreateJob(ctx context.Context, j Job, sealedKey []byte) (err err
 			err = errors.Join(err, tx.Rollback())
 		}
 	}()
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO jobs (id, upload_id, owner, status, key_source, created_at, taken_down) VALUES (?, ?, ?, ?, ?, ?,
-		 EXISTS (SELECT 1 FROM takedowns t JOIN uploads u ON u.sha256 = t.sha256 WHERE u.id = ?))`,
-		j.ID, j.UploadID, j.Owner, StatusQueued, source, millis(j.CreatedAt), j.UploadID); err != nil {
+	inserted, err := tx.ExecContext(ctx,
+		`INSERT INTO jobs (id, upload_id, owner, status, key_source, created_at)
+		 SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM takedowns t JOIN uploads u ON u.sha256 = t.sha256 WHERE u.id = ?)`,
+		j.ID, j.UploadID, j.Owner, StatusQueued, source, millis(j.CreatedAt), j.UploadID)
+	if err != nil {
 		return fmt.Errorf("create job: %w", err)
+	}
+	rows, err := inserted.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("create job: %w", err)
+	}
+	if rows == 0 {
+		return fmt.Errorf("create job: %w", ErrTakenDown)
 	}
 	if sealedKey != nil {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO job_keys (job_id, sealed, created_at) VALUES (?, ?, ?)`, j.ID, sealedKey, millis(j.CreatedAt)); err != nil {
@@ -982,10 +991,24 @@ func (s *Store) Takedown(ctx context.Context, id string, now time.Time) (sha256 
 		if _, err := tx.ExecContext(ctx, `INSERT INTO takedowns (sha256, job_id, created_at) VALUES (?, ?, ?) ON CONFLICT (sha256) DO NOTHING`, sha256, id, millis(now)); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE jobs SET taken_down = 1 WHERE `+sameSampleJobs, sha256)
+		if _, err := tx.ExecContext(ctx, `UPDATE jobs SET taken_down = 1 WHERE `+sameSampleJobs, sha256); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE jobs SET status = ?, error = ?, finished_at = ? WHERE status = ? AND `+sameSampleJobs,
+			StatusFailed, takenDownReason, millis(now), StatusQueued, sha256)
 		return err
 	})
 	return sha256, err
+}
+
+const takenDownReason = "the sample was taken down before the analysis started"
+
+func (s *Store) SampleTakenDown(ctx context.Context, sha256 string) (bool, error) {
+	var taken bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM takedowns WHERE sha256 = ?)`, sha256).Scan(&taken); err != nil {
+		return false, fmt.Errorf("check takedown: %w", err)
+	}
+	return taken, nil
 }
 
 func (s *Store) Restore(ctx context.Context, id string) (sha256 string, err error) {

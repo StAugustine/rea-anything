@@ -529,10 +529,17 @@ func TestTakedownFollowsTheSampleAndCanBeRestored(t *testing.T) {
 	}
 
 	seedSample(t, s, "later", "bad sample", base.Add(time.Hour))
-	seedJob(t, s, "j-later", "later", base.Add(time.Hour))
-	complete(t, s, base.Add(2*time.Hour))
-	if job, err := s.GetJob(ctx, "j-later"); err != nil || !job.TakenDown {
-		t.Fatalf("a later upload of the sample is not blocked: %+v %v", job, err)
+	if err := s.CreateJob(ctx, Job{ID: "j-later", UploadID: "later", Owner: "owner-b", CreatedAt: base.Add(time.Hour)}, nil); !errors.Is(err, ErrTakenDown) {
+		t.Fatalf("a later upload of the sample is analyzed again: %v", err)
+	}
+	if _, err := s.GetJob(ctx, "j-later"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a refused job was stored: %v", err)
+	}
+	if taken, err := s.SampleTakenDown(ctx, "bad sample"); err != nil || !taken {
+		t.Fatalf("%v %v", taken, err)
+	}
+	if taken, err := s.SampleTakenDown(ctx, "good sample"); err != nil || taken {
+		t.Fatalf("%v %v", taken, err)
 	}
 
 	if _, err := s.Restore(ctx, "j-clean"); !errors.Is(err, ErrNotFound) {
@@ -545,11 +552,41 @@ func TestTakedownFollowsTheSampleAndCanBeRestored(t *testing.T) {
 	if err != nil || job.TakenDown {
 		t.Fatalf("%+v %v", job, err)
 	}
-	if public, err := s.ListPublic(ctx, PublicFilter{}, 10); err != nil || len(public) != 4 {
+	if public, err := s.ListPublic(ctx, PublicFilter{}, 10); err != nil || len(public) != 3 {
 		t.Fatalf("restored jobs are listed again: %+v %v", public, err)
 	}
+	if taken, err := s.SampleTakenDown(ctx, "bad sample"); err != nil || taken {
+		t.Fatalf("restore lifts the block: %v %v", taken, err)
+	}
+	seedJob(t, s, "j-later", "later", base.Add(2*time.Hour))
 	if _, err := s.Restore(ctx, "j-again"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second restore: %v", err)
+	}
+}
+
+func TestTakedownStopsQueuedJobsOfTheSample(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedSample(t, s, "first", "bad sample", base.Add(time.Hour))
+	seedSample(t, s, "again", "bad sample", base.Add(time.Hour))
+	seedSample(t, s, "clean", "good sample", base.Add(time.Hour))
+	seedJob(t, s, "j-first", "first", base)
+	seedJob(t, s, "j-again", "again", base.Add(time.Second))
+	seedJob(t, s, "j-clean", "clean", base.Add(2*time.Second))
+	complete(t, s, base.Add(time.Minute))
+	if _, err := s.Takedown(ctx, "j-first", base.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := s.GetJob(ctx, "j-again")
+	if err != nil || stopped.Status != StatusFailed || !stopped.TakenDown || stopped.FinishedAt == nil || stopped.Error == "" {
+		t.Fatalf("a queued job of the sample still waits to run: %+v %v", stopped, err)
+	}
+	claimed, err := s.ClaimNextJob(ctx, base.Add(3*time.Minute))
+	if err != nil || claimed.ID != "j-clean" {
+		t.Fatalf("%+v %v", claimed, err)
+	}
+	if first, err := s.GetJob(ctx, "j-first"); err != nil || first.Status != StatusCompleted {
+		t.Fatalf("a finished job keeps its status: %+v %v", first, err)
 	}
 }
 
