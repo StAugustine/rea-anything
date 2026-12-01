@@ -21,7 +21,7 @@ samples="$(sed -n 's/^REA_EXECUTOR_SAMPLES=//p' "$config")"
 data="$(sed -n 's/^REA_EXECUTOR_DATA=//p' "$config")"
 [ -n "$data" ] || fail "REA_EXECUTOR_DATA is not set in $config"
 mkdir -p "$samples" "$data"
-chmod 0755 "$samples"
+chmod 0711 "$samples"
 chmod 0700 "$data"
 
 step "runner $digest"

@@ -39,12 +39,12 @@ type API struct {
 	Sealer  *keys.Sealer
 	Links   *remote.Fetcher
 
-	TrustedIPHeader string
-	TrustedProxies  []netip.Prefix
-	WorkerLanes     estimate.Lanes
-	SecureCookies   bool
-	BodyPace        BodyPace
-	ExecutorToken   string
+	TrustedIPHeader   string
+	TrustedProxies    []netip.Prefix
+	WorkerLanes       estimate.Lanes
+	SecureCookies     bool
+	BodyPace          BodyPace
+	ExecutorSampleKey string
 
 	ranges rangeCache
 }

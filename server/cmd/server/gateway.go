@@ -56,3 +56,13 @@ func finished() <-chan error {
 }
 
 var errRemoteWithoutGateway = errors.New("remote-lanes needs -executor-listen")
+
+const sampleKeyVariable = "REA_EXECUTOR_SAMPLE_KEY"
+
+func sampleKeyFromEnv() (string, error) {
+	key := strings.TrimSpace(os.Getenv(sampleKeyVariable))
+	if key != "" && !executor.ValidSampleKey(key) {
+		return "", fmt.Errorf("%s must be 64 lowercase hex characters", sampleKeyVariable)
+	}
+	return key, nil
+}

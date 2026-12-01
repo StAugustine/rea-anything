@@ -200,6 +200,10 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	if missing := profile.Covers(accepted); len(missing) > 0 {
 		return fmt.Errorf("no analysis profile for accepted kinds %s; available: %s", strings.Join(missing, ", "), strings.Join(profile.Kinds(), ", "))
 	}
+	sampleKey, err := sampleKeyFromEnv()
+	if err != nil {
+		return err
+	}
 	sealer, err := sealerFromEnv()
 	if err != nil {
 		return err
@@ -235,10 +239,10 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 		Sealer:      sealer,
 		WorkerLanes: estimate.Lanes{Platform: *workerLanes, User: *userLanes},
 
-		TrustedIPHeader: *trustedIPHeader,
-		TrustedProxies:  proxies,
-		SecureCookies:   *secureCookies,
-		ExecutorToken:   strings.TrimSpace(os.Getenv(tokenVariable)),
+		TrustedIPHeader:   *trustedIPHeader,
+		TrustedProxies:    proxies,
+		SecureCookies:     *secureCookies,
+		ExecutorSampleKey: sampleKey,
 	}
 	if *linkFetch {
 		api.Links = remote.New(*maxUpload, *linkTimeout, *linkSlots)

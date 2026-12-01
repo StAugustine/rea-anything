@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -284,5 +285,56 @@ func TestABrokenPublicLinkFallsBackToTheGateway(t *testing.T) {
 	defer engine.mu.Unlock()
 	if len(engine.samples) != 1 || engine.samples[0] != "program bytes" {
 		t.Fatalf("%q", engine.samples)
+	}
+}
+
+func TestThePublicSiteSeesTheSampleKeyNeverTheGatewayToken(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	var mu sync.Mutex
+	var presented []string
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		presented = append(presented, r.Header.Get("Authorization"))
+		mu.Unlock()
+		if _, err := io.WriteString(w, "program bytes"); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer site.Close()
+	f.gateway.publicBase = site.URL
+	engine := &fakeEngine{chunks: []string{"done\n"}}
+	a := f.agent(engine, nullRecorder{})
+	a.PublicBase, a.PublicClient = site.URL, site.Client()
+	defer runAgent(t, a)()
+	spec := f.sampledSpec()
+	spec.Remote.Upload = "u1"
+	done, stop := f.start(spec, "")
+	defer stop()
+	if got := <-done; got.err != nil || got.exit.Code != 0 {
+		t.Fatalf("%+v", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(presented) != 1 || presented[0] != "Bearer "+SampleKey(testToken) || strings.Contains(presented[0], testToken) {
+		t.Fatalf("%q", presented)
+	}
+}
+
+func TestAnExecutorRefusesAMalformedJobID(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	engine := &fakeEngine{chunks: []string{"done\n"}}
+	a := f.agent(engine, nullRecorder{})
+	defer runAgent(t, a)()
+	spec := f.sampledSpec()
+	spec.Remote.Job = "j1\ninjected"
+	done, stop := f.start(spec, "")
+	defer stop()
+	if got := <-done; got.err != nil || got.exit.Code != refusedExit {
+		t.Fatalf("%+v", got)
+	}
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if len(engine.specs) != 0 {
+		t.Fatalf("a refused run must not start a container: %+v", engine.specs)
 	}
 }

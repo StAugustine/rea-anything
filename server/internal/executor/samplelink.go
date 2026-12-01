@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"strconv"
 	"time"
 )
@@ -13,24 +14,30 @@ const (
 	SampleLinkLife = 15 * time.Minute
 )
 
-func sampleLinkKey(token string) []byte {
+var sampleKeyShape = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func SampleKey(token string) string {
 	sum := sha256.Sum256([]byte("rea sample link\n" + token))
-	return sum[:]
+	return hex.EncodeToString(sum[:])
 }
 
-func sampleSignature(token, upload string, expires int64) []byte {
-	mac := hmac.New(sha256.New, sampleLinkKey(token))
+func ValidSampleKey(key string) bool {
+	return sampleKeyShape.MatchString(key)
+}
+
+func sampleSignature(key, upload string, expires int64) []byte {
+	mac := hmac.New(sha256.New, []byte(key))
 	mac.Write([]byte(upload + "\n" + strconv.FormatInt(expires, 10)))
 	return mac.Sum(nil)
 }
 
-func SampleLink(base, token, upload string, expires time.Time) string {
+func SampleLink(base, key, upload string, expires time.Time) string {
 	unix := expires.Unix()
-	return base + SampleLinkPath + upload + "/" + strconv.FormatInt(unix, 10) + "/" + hex.EncodeToString(sampleSignature(token, upload, unix))
+	return base + SampleLinkPath + upload + "/" + strconv.FormatInt(unix, 10) + "/" + hex.EncodeToString(sampleSignature(key, upload, unix))
 }
 
-func SampleLinkValid(token, upload, expires, signature string, now time.Time) bool {
-	if len(token) < minTokenBytes {
+func SampleLinkValid(key, upload, expires, signature string, now time.Time) bool {
+	if !ValidSampleKey(key) {
 		return false
 	}
 	unix, err := strconv.ParseInt(expires, 10, 64)
@@ -45,5 +52,5 @@ func SampleLinkValid(token, upload, expires, signature string, now time.Time) bo
 	if err != nil {
 		return false
 	}
-	return hmac.Equal(presented, sampleSignature(token, upload, unix))
+	return hmac.Equal(presented, sampleSignature(key, upload, unix))
 }

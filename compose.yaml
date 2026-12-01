@@ -55,7 +55,7 @@ services:
       - -secure-cookies=${REA_SECURE_COOKIES:-false}
     environment:
       REA_KEY_SEAL_SECRET: ${REA_KEY_SEAL_SECRET:-}
-      REA_EXECUTOR_TOKEN: ${REA_EXECUTOR_TOKEN:-}
+      REA_EXECUTOR_SAMPLE_KEY: ${REA_EXECUTOR_SAMPLE_KEY:-}
     volumes: ["${REA_DATA_DIR:?set REA_DATA_DIR to an absolute host path}:/data"]
     tmpfs: ["/tmp"]
     networks: [front]

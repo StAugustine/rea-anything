@@ -111,7 +111,7 @@ func (r *Remote) request(ctx context.Context, spec sandbox.Spec) (RunRequest, er
 	}
 	link := ""
 	if r.gateway.publicBase != "" && spec.Remote.Upload != "" {
-		link = SampleLink(r.gateway.publicBase, r.gateway.secret, spec.Remote.Upload, r.gateway.now().Add(SampleLinkLife))
+		link = SampleLink(r.gateway.publicBase, r.gateway.sampleKey, spec.Remote.Upload, r.gateway.now().Add(SampleLinkLife))
 	}
 	return RunRequest{
 		SampleURL: link,

@@ -32,7 +32,10 @@ const (
 	sampleFileMode = 0o644
 )
 
-var runID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var (
+	runID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	jobID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+)
 
 type Engine interface {
 	Run(ctx context.Context, spec sandbox.Spec, handle func(io.Reader)) (sandbox.Exit, error)
@@ -217,6 +220,9 @@ func (a *Agent) check(req RunRequest) (profile.Profile, error) {
 	if !runID.MatchString(req.Run) {
 		return profile.Profile{}, errors.New("malformed run id")
 	}
+	if !jobID.MatchString(req.Job) {
+		return profile.Profile{}, errors.New("malformed job id")
+	}
 	chosen, err := req.Intent.Profile()
 	if err != nil {
 		return profile.Profile{}, err
@@ -239,22 +245,22 @@ func (a *Agent) publicLink(req RunRequest) (string, bool) {
 
 func (a *Agent) fetchSample(ctx context.Context, req RunRequest) (string, string, error) {
 	if link, ok := a.publicLink(req); ok {
-		path, err := a.download(ctx, a.PublicClient, link, nil, req)
+		path, err := a.download(ctx, a.PublicClient, link, SampleKey(a.Token), nil, req)
 		if err == nil {
 			return path, "public", nil
 		}
 		a.Log.Printf("run %s: public sample link failed, using the gateway: %v", req.Run, err)
 	}
-	path, err := a.download(ctx, a.Client, a.Server+routeRuns+req.Run+"/"+partSample, map[string]string{sampleToken: req.SampleToken}, req)
+	path, err := a.download(ctx, a.Client, a.Server+routeRuns+req.Run+"/"+partSample, a.Token, map[string]string{sampleToken: req.SampleToken}, req)
 	return path, "gateway", err
 }
 
-func (a *Agent) download(ctx context.Context, client *http.Client, link string, header map[string]string, req RunRequest) (string, error) {
+func (a *Agent) download(ctx context.Context, client *http.Client, link, bearer string, header map[string]string, req RunRequest) (string, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return "", err
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+a.Token)
+	httpReq.Header.Set("Authorization", "Bearer "+bearer)
 	for key, value := range header {
 		httpReq.Header.Set(key, value)
 	}
