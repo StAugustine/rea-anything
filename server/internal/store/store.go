@@ -126,6 +126,14 @@ func applySchema(ctx context.Context, db *sql.DB) error {
 			return fmt.Errorf("drop index %s: %w", index, err)
 		}
 	}
+	for _, table := range droppedTables {
+		if err := retryBusy(ctx, func() error {
+			_, err := db.ExecContext(ctx, `DROP TABLE IF EXISTS `+table)
+			return err
+		}); err != nil {
+			return fmt.Errorf("drop table %s: %w", table, err)
+		}
+	}
 	for _, dropped := range droppedColumns {
 		if err := retryBusy(ctx, func() error { return dropColumn(ctx, db, dropped) }); err != nil {
 			return fmt.Errorf("drop column %s.%s: %w", dropped.table, dropped.name, err)
@@ -392,19 +400,15 @@ const (
 	LanePlatform Lane = "platform"
 	LaneUser     Lane = "user"
 	LaneRemote   Lane = "remote"
-	LaneReturned Lane = "returned"
 )
-
-const keptLocal = `id IN (SELECT job_id FROM jobs_kept_local)`
 
 const ownerFreeForUserKey = `(key_source = '` + KeyUser + `' AND owner NOT IN (SELECT owner FROM jobs WHERE status = '` + StatusRunning + `' AND key_source = '` + KeyUser + `'))`
 
 var laneQueries = map[Lane]string{
 	LanePlatform: `SELECT id FROM jobs WHERE status = ? AND (key_source = '` + KeyPlatform + `' OR ` + ownerFreeForUserKey + `)
 		ORDER BY key_source <> '` + KeyPlatform + `', created_at, id LIMIT 1`,
-	LaneUser:     `SELECT id FROM jobs WHERE status = ? AND ` + ownerFreeForUserKey + ` ORDER BY created_at, id LIMIT 1`,
-	LaneRemote:   `SELECT id FROM jobs WHERE status = ? AND key_source = '` + KeyPlatform + `' AND NOT ` + keptLocal + ` ORDER BY created_at, id LIMIT 1`,
-	LaneReturned: `SELECT id FROM jobs WHERE status = ? AND key_source = '` + KeyPlatform + `' AND ` + keptLocal + ` ORDER BY created_at, id LIMIT 1`,
+	LaneUser:   `SELECT id FROM jobs WHERE status = ? AND ` + ownerFreeForUserKey + ` ORDER BY created_at, id LIMIT 1`,
+	LaneRemote: `SELECT id FROM jobs WHERE status = ? AND key_source = '` + KeyPlatform + `' ORDER BY created_at, id LIMIT 1`,
 }
 
 func (s *Store) ClaimNextJobIn(ctx context.Context, lane Lane, now time.Time) (Job, error) {
@@ -424,7 +428,9 @@ func (s *Store) ClaimNextJobIn(ctx context.Context, lane Lane, now time.Time) (J
 	return j, nil
 }
 
-func (s *Store) ReturnToLocal(ctx context.Context, id string, now time.Time) (err error) {
+var ErrReturnedTooOften = errors.New("the job went back to the queue too often")
+
+func (s *Store) ReturnToQueue(ctx context.Context, id string, most int, now time.Time) (err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("return job: %w", err)
@@ -434,13 +440,22 @@ func (s *Store) ReturnToLocal(ctx context.Context, id string, now time.Time) (er
 			err = errors.Join(err, tx.Rollback())
 		}
 	}()
+	var returns int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT returns FROM job_returns WHERE job_id = ?), 0)`, id).Scan(&returns); err != nil {
+		return fmt.Errorf("return job: %w", err)
+	}
+	if returns >= most {
+		return ErrReturnedTooOften
+	}
 	result, err := tx.ExecContext(ctx,
 		`UPDATE jobs SET status = ?, started_at = NULL, steps = 0, spent_usd = 0 WHERE id = ? AND status = ? AND key_source = ? AND steps = 0 AND spent_usd = 0`,
 		StatusQueued, id, StatusRunning, KeyPlatform)
 	if err := expectOneRow(result, err, "return job", ErrInvalidTransition); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO jobs_kept_local (job_id, returned_at) VALUES (?, ?)`, id, millis(now)); err != nil {
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO job_returns (job_id, returns, returned_at) VALUES (?, 1, ?)
+		 ON CONFLICT (job_id) DO UPDATE SET returns = returns + 1, returned_at = excluded.returned_at`, id, millis(now)); err != nil {
 		return fmt.Errorf("return job: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM job_activity WHERE job_id = ?`, id); err != nil {
@@ -900,7 +915,7 @@ func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) 
 		`DELETE FROM job_activity WHERE job_id = ?`,
 		`DELETE FROM job_apps WHERE job_id = ?`,
 		`DELETE FROM reports WHERE job_id = ?`,
-		`DELETE FROM jobs_kept_local WHERE job_id = ?`,
+		`DELETE FROM job_returns WHERE job_id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement, id); err != nil {
 			return nil, fmt.Errorf("delete job: %w", err)

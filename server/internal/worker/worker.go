@@ -28,6 +28,7 @@ const (
 	maxFindings      = 200
 	diagnosticsShown = 2000
 	maxConcurrency   = 16
+	maxReturns       = 3
 	finishTimeout    = 30 * time.Second
 	maxExpansion     = 1000
 )
@@ -267,8 +268,8 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	exit, runErr := analyzer.Run(runCtx, spec, func(stdout io.Reader) {
 		outcome, streamErr = dshrun.Consume(stdout, meter, limits, events.handle)
 	})
-	if w.returnsToLocal(ctx, job, runErr, meter.Spent(), outcome.Steps+stored) {
-		w.Log.Printf("job %s: the remote sandbox never started (%v); the job goes back to the local lanes", job.ID, runErr)
+	if w.returnsToQueue(ctx, job, runErr, meter.Spent(), outcome.Steps+stored) {
+		w.Log.Printf("job %s: the remote sandbox never started (%v); the job goes back to the queue", job.ID, runErr)
 		return store.Result{}, true
 	}
 	result := store.Result{Report: scrub.clean(events.report), SpentUSD: meter.Spent(), Steps: outcome.Steps}
@@ -302,8 +303,8 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	return result, false
 }
 
-func (w *Worker) returnsToLocal(ctx context.Context, job store.Job, runErr error, spent float64, progress int) bool {
-	return errors.Is(runErr, sandbox.ErrNotStarted) && ctx.Err() == nil && w.Concurrency > 0 &&
+func (w *Worker) returnsToQueue(ctx context.Context, job store.Job, runErr error, spent float64, progress int) bool {
+	return errors.Is(runErr, sandbox.ErrNotStarted) && ctx.Err() == nil &&
 		job.KeySource == store.KeyPlatform && spent == 0 && progress == 0
 }
 
@@ -312,7 +313,7 @@ func (w *Worker) process(ctx context.Context, job store.Job, analyzer Sandbox) {
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
 	if returned {
-		err := w.Store.ReturnToLocal(finishCtx, job.ID, w.Now())
+		err := w.Store.ReturnToQueue(finishCtx, job.ID, maxReturns, w.Now())
 		if err == nil {
 			return
 		}
@@ -389,11 +390,10 @@ func (w *Worker) drain(ctx context.Context, lane store.Lane, analyzer Sandbox) {
 		if err != nil {
 			return
 		}
-		claim := lane
-		if w.yieldsToRemote(lane) {
-			claim = store.LaneReturned
+		job, err := store.Job{}, store.ErrNotFound
+		if !w.yieldsToRemote(lane) {
+			job, err = w.Store.ClaimNextJobIn(ctx, lane, w.Now())
 		}
-		job, err := w.Store.ClaimNextJobIn(ctx, claim, w.Now())
 		switch {
 		case err == nil:
 			w.process(laneCtx, job, analyzer)

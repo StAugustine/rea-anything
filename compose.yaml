@@ -50,6 +50,7 @@ services:
       - -min-free-bytes=${REA_MIN_FREE_BYTES:-2147483648}
       - -worker-lanes=${REA_CONCURRENCY:-1}
       - -byok-lanes=${REA_BYOK_CONCURRENCY:-1}
+      - -remote-lanes=${REA_REMOTE_LANES:-0}
       - -metrics-addr=0.0.0.0:9090
       - -link-fetch=${REA_LINK_FETCH:-true}
       - -secure-cookies=${REA_SECURE_COOKIES:-false}

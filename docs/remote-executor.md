@@ -8,7 +8,8 @@
 
 - **只远程跑分析阶段**。压缩包的第一阶段（`unpack -choose`，断网、不调模型、通常不到一秒）留在主机本地跑；协议里没有 phase。
 - **沙箱可能已经起来过的运行，失联一律判失败，不放回队列**：没有同一任务跑两份、花两次钱的问题。用户看到「the analysis sandbox failed」，可以自己再试。
-- **确定没起过沙箱的运行放回队列，只给主机本地通道**（2026-11-30 用户决定）：样本没取到、executor 拒绝、本地额度拒绝、没人领走——这时还没调过模型，一分钱没花，重跑不会重复计费。判定靠协议里的「沙箱即将启动」标记（见「协议」）：executor 必须先把这个标记送达主机、收到确认，才去起容器；主机没收到这个标记就结束的运行，`Run` 返回包着 `sandbox.ErrNotStarted` 的错误。worker 只在这个错误、平台密钥、花费与步数都为 0、主机至少有一条本地平台通道时，把任务改回 `queued` 并记进 `jobs_kept_local`；远程通道的领取查询排除这张表里的任务，本地平台通道在让给 executor 的时候也照样领它们（`store.LaneReturned`），所以同一个任务最多去一次 Mac。
+- **确定没起过沙箱的运行放回队列，再给 executor 领**（2026-11-30 用户决定）：样本没取到、executor 拒绝、本地额度拒绝、没人领走——这时还没调过模型，一分钱没花，重跑不会重复计费。判定靠协议里的「沙箱即将启动」标记（见「协议」）：executor 必须先把这个标记送达主机、收到确认，才去起容器；主机没收到这个标记就结束的运行，`Run` 返回包着 `sandbox.ErrNotStarted` 的错误。worker 只在这个错误、平台密钥、花费与步数都为 0 时把任务改回 `queued`（`created_at` 不变，仍排在最前），在 `job_returns` 里计数；同一个任务最多放回 3 次，第 4 次仍没起来就判「the analysis sandbox failed」。
+- **配了 executor，contabo 就不跑平台密钥的分析**（2026-11-30 用户决定：contabo 的 gVisor 沙箱太慢，二选一）：生产 `REA_CONCURRENCY=0`、`REA_REMOTE_LANES=2`。Mac 离线时平台任务在队列里等它回来（队列上限照旧 50），不退回 contabo。contabo 上仍然跑的只有压缩包的第一阶段（`unpack -choose`，断网、不调模型）与自带密钥的任务（`REA_BYOK_CONCURRENCY`；用户的密钥不出主机）。api 的排队估计按 `-worker-lanes` 加 `-remote-lanes` 算平台通道数。
 - 只派**平台密钥**的任务；自带密钥的任务只在主机跑。
 - 排队估计（`estimate`、api 的 `-worker-lanes`）不计入远程通道，估计偏保守。
 
@@ -67,11 +68,11 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 
 | 情况 | 处理 |
 | --- | --- |
-| 主机 30 秒收不到某次运行的任何批次 | `Run` 返回 `ErrExecutorLost`；收到过「沙箱即将启动」标记的任务判「the analysis sandbox failed」，没收到的放回本地通道 |
-| executor 连续 15 秒交不出批次（主机不可达） | executor 自己杀容器、删样本（必须早于主机的 30 秒，否则失联后 Mac 还在花钱）。还在取样本时（没起容器）主机按「没起过沙箱」把任务放回本地通道 |
-| 取样本时网络断了又恢复（2026-11-30 线上实际遇到：Mac 断网一秒，两条路同时断，任务判了失败） | 公网链接按退避（1 秒起、翻倍、最多 15 秒）重试，带 `Range` 从已下好的字节接着取；30 秒没收到新字节算卡死，断开重试；连续 5 次没有进展、链接过期（404）或内容对不上摘要，才退回 tailnet 的一次性令牌（也带 `Range`）。整个过程有心跳，主机只要还连得上就不判失联；最终仍取不到就按「没起过沙箱」放回本地通道。服务器不认 `Range`（回 200）就从头写；回来的 `Content-Range` 与请求的起点或总长不符就删掉重来；最后照样核对大小与 sha256 |
+| 主机 30 秒收不到某次运行的任何批次 | `Run` 返回 `ErrExecutorLost`；收到过「沙箱即将启动」标记的任务判「the analysis sandbox failed」，没收到的放回队列 |
+| executor 连续 15 秒交不出批次（主机不可达） | executor 自己杀容器、删样本（必须早于主机的 30 秒，否则失联后 Mac 还在花钱）。还在取样本时（没起容器）主机按「没起过沙箱」把任务放回队列 |
+| 取样本时网络断了又恢复（2026-11-30 线上实际遇到：Mac 断网一秒，两条路同时断，任务判了失败） | 公网链接按退避（1 秒起、翻倍、最多 15 秒）重试，带 `Range` 从已下好的字节接着取；30 秒没收到新字节算卡死，断开重试；连续 5 次没有进展、链接过期（404）或内容对不上摘要，才退回 tailnet 的一次性令牌（也带 `Range`）。整个过程有心跳，主机只要还连得上就不判失联；最终仍取不到就按「没起过沙箱」放回队列。服务器不认 `Range`（回 200）就从头写；回来的 `Content-Range` 与请求的起点或总长不符就删掉重来；最后照样核对大小与 sha256 |
 | 熔断（主机取消） | 下一批的回复带 `cancel`，executor 停容器并交 `exit`；主机最多等 20 秒。取消时正在进行的那一步的花费不计入主机账本——与本地沙箱一致（本地熔断时容器被直接杀掉，进行中那一步同样读不到） |
-| `next` 的回复在路上丢了（任务已领、executor 没收到） | 30 秒内没人取走就按失联处理（没起过沙箱，放回本地通道）。远程通道先在 executor 上预留一个空位（`Reserve`，按主机记的已分配数，不信 executor 报的空闲数）再去领任务，没有在线的 executor 就不领，任务留给本地通道 |
+| `next` 的回复在路上丢了（任务已领、executor 没收到） | 30 秒内没人取走就按失联处理（没起过沙箱，放回队列）。远程通道先在 executor 上预留一个空位（`Reserve`，按主机记的已分配数，不信 executor 报的空闲数）再去领任务，没有在线的 executor 就不领，任务留在队列里 |
 | executor 重启 | 启动时只清带 `executor=<自己名字>` 标签的容器与自己的样本目录，不碰别人的 |
 | 主机 worker 重启 | 现有逻辑把 `running` 判失败；executor 的下一批收到 404，停容器 |
 | 输出过大 | 每次运行的累计上限与本地相同，超过就取消 |
@@ -83,7 +84,7 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 - `server executor` 子命令；`deploy/compose.executor.yaml` 编排 executor、socket-proxy（开放 `CONTAINERS`、`POST`、`IMAGES` 只读）、egress-proxy，加固与主机相同。沙箱网络的名字与网段参数化，同一台机器上和开发 compose 并存时不冲突。
 - 样本以宿主路径 bind 进 runner 容器，所以要 `-host-samples`（对应 worker 的 `-host-uploads`），文件让 uid 10001 可读。
 - runner 镜像在 Mac 上本地构建（arm64），标签 `rea.runner-digest` 由 `tools/runner-digest.sh` 按同一个提交算出，与 contabo 上的一致才能注册。
-- 开机常驻：executor 的 compose 用 `restart: unless-stopped`，随 Docker Desktop 起来。Mac 睡眠或关机时 executor 离线，远程通道自动关闭，任务照常由 contabo 本地通道跑。
+- 开机常驻：executor 的 compose 用 `restart: unless-stopped`，随 Docker Desktop 起来。Mac 睡眠或关机时 executor 离线，远程通道自动关闭；生产上本地平台通道是 0，平台任务在队列里等 Mac 回来。
 - 主机侧：worker 网关只发布在 contabo 的 Tailscale 地址上（`100.97.183.100:端口:端口`）。Docker 发布的端口不经过 ufw，所以绝不能写成 `端口:端口`；测试断言 compose 文件里所有发布端口都带地址前缀。contabo 不对公网多开任何端口。
 
 ### 连接方式：Tailscale（2026-11-30 用户决定并已配好）

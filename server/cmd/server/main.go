@@ -172,6 +172,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	metricsAddr := flags.String("metrics-addr", "", "separate listen address for GET /metrics; empty turns metrics off. Never the public address: metrics are not served there")
 	workerLanes := flags.Int("worker-lanes", 1, "how many platform-key analyses the worker runs at once; only used to estimate queue waits")
 	userLanes := flags.Int("byok-lanes", 0, "how many extra worker lanes run only own-key jobs; only used to estimate queue waits")
+	remoteLanes := flags.Int("remote-lanes", 0, "how many platform-key analyses the remote executor runs at once; only used to estimate queue waits")
 	minFree := flags.Int64("min-free-bytes", defaultMinFree, "free space that must remain on the upload disk after the largest possible upload; 0 turns the check off")
 	limits := queue.DefaultLimits()
 	flags.IntVar(&limits.MaxQueued, "max-queued", limits.MaxQueued, "most jobs waiting at once")
@@ -237,7 +238,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 		Events:      httpapi.DefaultEventSettings(),
 		Limiter:     &queue.Limiter{Store: db, Limits: limits, Now: time.Now},
 		Sealer:      sealer,
-		WorkerLanes: estimate.Lanes{Platform: *workerLanes, User: *userLanes},
+		WorkerLanes: estimate.Lanes{Platform: *workerLanes + *remoteLanes, User: *userLanes},
 
 		TrustedIPHeader:   *trustedIPHeader,
 		TrustedProxies:    proxies,

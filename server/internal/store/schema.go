@@ -7,6 +7,8 @@ type column struct {
 
 var droppedIndexes = []string{"jobs_public"}
 
+var droppedTables = []string{"jobs_kept_local"}
+
 var droppedColumns = []column{
 	{table: "jobs", name: "visibility"},
 	{table: "jobs", name: "public_evidence"},
@@ -89,8 +91,9 @@ CREATE TABLE IF NOT EXISTS takedowns (
 	created_at INTEGER NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS jobs_kept_local (
+CREATE TABLE IF NOT EXISTS job_returns (
 	job_id TEXT PRIMARY KEY REFERENCES jobs (id),
+	returns INTEGER NOT NULL,
 	returned_at INTEGER NOT NULL
 );
 
