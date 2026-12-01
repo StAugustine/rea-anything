@@ -30,6 +30,29 @@ if [ "$current" != "$digest" ]; then
   docker build -q --build-arg REA_RUNNER_DIGEST="$digest" -f runner/Dockerfile -t "$runner" . >/dev/null
 fi
 
+compose() { REA_RUNNER_IMAGE="$runner" docker compose --env-file "$config" -f deploy/compose.executor.yaml "$@"; }
+name="$(sed -n 's/^REA_EXECUTOR_NAME=//p' "$config")"
+running() {
+  containers="$(docker ps -q --filter "label=executor=$name" | wc -l)"
+  fetching="$(find "$samples" -mindepth 1 -maxdepth 1 -type f | wc -l)"
+  echo $((containers + fetching))
+}
+
+step "build"
+compose build -q
+
+step "wait for running analyses"
+if [ "${REA_DEPLOY_FORCE:-0}" != "1" ]; then
+  waited=0
+  limit="${REA_DEPLOY_WAIT:-2700}"
+  while [ "$(running)" != "0" ]; do
+    [ "$waited" -ge "$limit" ] && fail "$(running) analyses still running on this executor after ${limit}s; not restarting (REA_DEPLOY_WAIT, REA_DEPLOY_FORCE=1)"
+    [ $((waited % 60)) -eq 0 ] && printf 'waiting for %s running analyses to finish (%ss so far)\n' "$(running)" "$waited"
+    sleep 20
+    waited=$((waited + 20))
+  done
+fi
+
 step "executor"
-REA_RUNNER_IMAGE="$runner" docker compose --env-file "$config" -f deploy/compose.executor.yaml up -d --build --remove-orphans --wait --wait-timeout 120
-docker compose --env-file "$config" -f deploy/compose.executor.yaml ps --format '{{.Service}} {{.Status}}'
+compose up -d --remove-orphans --wait --wait-timeout 120
+compose ps --format '{{.Service}} {{.Status}}'

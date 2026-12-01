@@ -122,6 +122,10 @@
 - **压缩包分两个容器跑**：第一个断网、不带任何密钥，只运行 `unpack -choose`，worker 从它的输出里只取主程序的类型与大小（都当不可信数据校验）；没有可分析的程序、解包超限或不安全时在这里结束，不调模型。第二个按主程序的类型选配置，在容器里重新解包并用 `-expect` 核对类型。压缩包没有自己的分析配置。
 - **接入一种新格式**要同时改四处，测试会核对它们一致：`runner/profiles/<kind>/tools.patch.yml`（mcp-gate 白名单、`-path-root /in` 与 rea 工具族）、`runner/profiles/<kind>/AGENTS.md`（分析约定，必须含静态边界）、`server/internal/profile`（同一份白名单、任务、上限）、api 的 `-accept`。需要先处理样本的格式在 profile 里声明 `Prepare`（Mach-O 的取架构、asar 的取自有代码、jar 的改名与清单），准备好的文件放在 `/tmp/prepared`，`-path-root` 随之改为该目录；准备步骤要报的发现用与模型相同的事件格式打到标准输出，由 worker 走同一套校验与脱敏。应用身份另用一行 `identity` 事件交给 worker，只在模型开始之前收、只收第一条。几种类型共用一份约定时在 profile 里用 `Conventions` 指向同一个目录（war 用 jar 的）。白名单只放静态工具；api 启动时拒绝接受没有配置的类型，worker 遇到没有配置的类型直接判失败、不起沙箱。
 
+## 部署
+- **有分析在跑就不重启**：重启 worker 或 executor 会掐断正在跑的分析，用户白等、已花的钱也白花（2026-12-01 由用户决定）。`tools/deploy.sh` 先构建镜像，在重启容器之前查数据库里 `running` 的任务，有就每 20 秒再看一次，最多等 `REA_DEPLOY_WAIT` 秒（默认 2700），到点仍在跑就放弃、不重启；`tools/executor-up.sh` 同样，看的是本机带 `executor=<名字>` 标签的分析容器，加上样本目录里正在下载或分析的样本文件（下载期间还没有容器）。排队中的任务不受重启影响，不必等。确实要立刻部署（例如修线上故障）时用 `REA_DEPLOY_FORCE=1`，并告诉用户哪些任务会被掐断。
+- 生产与远程沙箱协议变了的时候两边要同一个提交、先后紧接着部署（见 `docs/deploy.md`）。
+
 ## 质量门禁（本地）
 唯一入口 `tools/check.sh`，hook 与手动运行用同一套规则：
 

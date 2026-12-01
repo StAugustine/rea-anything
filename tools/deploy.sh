@@ -20,8 +20,26 @@ step "ship $release to $host"
 git archive --format=tar "$commit" | ssh "$host" "sudo mkdir -p '$dir' && sudo tar -x -C '$dir'"
 
 step "build and start"
-ssh "$host" "sudo REA_RELEASE='$release' REA_RUNNER_DIGEST='$digest' DIR='$dir' sh -s" <<'REMOTE'
+wait_seconds="${REA_DEPLOY_WAIT:-2700}"
+force="${REA_DEPLOY_FORCE:-0}"
+ssh "$host" "sudo REA_RELEASE='$release' REA_RUNNER_DIGEST='$digest' DIR='$dir' WAIT_SECONDS='$wait_seconds' FORCE='$force' sh -s" <<'REMOTE'
 set -eu
+running() { sqlite3 -readonly /srv/rea/data/app.db "select count(*) from jobs where status = 'running'"; }
+wait_for_idle() {
+  [ "$FORCE" = "1" ] && { printf 'REA_DEPLOY_FORCE=1: not waiting for running analyses\n'; return 0; }
+  waited=0
+  while :; do
+    busy="$(running)" || { printf 'could not read the job table; refusing to restart blind (REA_DEPLOY_FORCE=1 overrides)\n' >&2; return 1; }
+    [ "$busy" = "0" ] && return 0
+    if [ "$waited" -ge "$WAIT_SECONDS" ]; then
+      printf '%s analyses still running after %ss; not restarting (REA_DEPLOY_WAIT, REA_DEPLOY_FORCE=1)\n' "$busy" "$WAIT_SECONDS" >&2
+      return 1
+    fi
+    [ $((waited % 60)) -eq 0 ] && printf 'waiting for %s running analyses to finish (%ss so far)\n' "$busy" "$waited"
+    sleep 20
+    waited=$((waited + 20))
+  done
+}
 secrets=/etc/rea/secrets.env
 [ -f "$secrets" ] || { printf 'missing %s\n' "$secrets" >&2; exit 1; }
 install -d -o 65532 -g 65532 -m 0700 /srv/rea/data
@@ -35,7 +53,7 @@ install -m 0755 deploy/watch.sh /usr/local/bin/rea-watch
 install -m 0644 deploy/rea-backup.service deploy/rea-backup.timer deploy/rea-watch.service deploy/rea-watch.timer /etc/systemd/system/
 previous="$(readlink /srv/rea/current || true)"
 ln -sfn "$DIR" /srv/rea/current
-if ! { rea-compose build -q </dev/null && rea-compose up -d --remove-orphans --wait --wait-timeout 180 </dev/null; }; then
+if ! { rea-compose build -q </dev/null && wait_for_idle && rea-compose up -d --remove-orphans --wait --wait-timeout 180 </dev/null; }; then
   [ -z "$previous" ] || ln -sfn "$previous" /srv/rea/current
   printf 'deploy of %s failed; /srv/rea/current points back at %s, the containers were not rolled back\n' "$REA_RELEASE" "${previous:-nothing}" >&2
   exit 1
