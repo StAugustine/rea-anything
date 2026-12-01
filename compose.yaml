@@ -45,6 +45,7 @@ services:
       - -accept=${REA_ACCEPT:-apk,elf,pe,macho,zip,gzip,tar,xz,deb,rpm,appimage,xapk,apks,electron,asar,jar,war,dotnet,ipa,pkg,netbundle,dmg,msi,7z,nsis,inno}
       - -ip-hourly=${REA_IP_HOURLY:-10}
       - -ip-platform-daily=${REA_IP_PLATFORM_DAILY:-5}
+      - -owner-daily=${REA_OWNER_DAILY:-3}
       - -max-upload-bytes=${REA_MAX_UPLOAD_BYTES:-524288000}
       - -min-free-bytes=${REA_MIN_FREE_BYTES:-2147483648}
       - -worker-lanes=${REA_CONCURRENCY:-1}
