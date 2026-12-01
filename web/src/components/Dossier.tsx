@@ -21,7 +21,7 @@ const filterHints: Record<ViewFilter, string> = {
   notable: "值得注意",
 };
 
-export function DossierHead({ job, options, filter, onFilter, tools }: { job: Job; options: readonly FilterOption[]; filter: ViewFilter; onFilter: (next: ViewFilter) => void; tools: ReactNode }) {
+export function DossierHead({ job, options, filter, onFilter, tools, retry }: { job: Job; options: readonly FilterOption[]; filter: ViewFilter; onFilter: (next: ViewFilter) => void; tools: ReactNode; retry?: ReactNode }) {
   const name = job.overview?.app_name ?? job.upload.filename ?? "未命名应用";
   const published = isPublished(job);
   const limitations = reportLimitations(job.status, job.overview?.limitations);
@@ -63,7 +63,8 @@ export function DossierHead({ job, options, filter, onFilter, tools }: { job: Jo
           </span>
           <span className={styles.pill}>静态分析</span>
         </div>
-        {limitations.length > 0 ? (
+        {retry ?? null}
+        {limitations.length > 0 && !retry ? (
           <aside className={styles.limited} aria-label="结果有限">
             <strong className={styles.limitedTitle}>{limitedResultTitle(limitations)}</strong>
             <span className={styles.limitedText}>结论与发现只基于已读到的代码，未检出不代表不存在。</span>

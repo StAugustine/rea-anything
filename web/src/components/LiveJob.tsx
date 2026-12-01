@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { fetchJob } from "@/lib/api";
-import { formatBytes, initialOf, platformOf } from "@/lib/format";
+import { formatBytes, initialOf, platformOf, reportLimitations } from "@/lib/format";
 import { applyLive, initialLive, parseEvent, type LiveEvent, type LiveKind, type LiveState } from "@/lib/live";
 import { otherOriginId } from "@/lib/evidence-layout";
 import { originId } from "@/lib/origin-names";
@@ -11,6 +11,7 @@ import { rangeText } from "@/lib/queue-view";
 import { elapsedSeconds, isFirstLoad, quietText, remaining, stages, tabTitle } from "@/lib/stage";
 import { shortHash } from "@/lib/queue-view";
 import { stateCard } from "@/lib/state-card";
+import { retryOffer } from "@/lib/retry-offer";
 import { PrepScene } from "./PrepScene";
 import { buildLenses } from "@/lib/lenses";
 import { isTerminal, type Finding, type Job } from "@/lib/types";
@@ -22,6 +23,7 @@ import { FindingInspector, OriginInspector } from "./Inspector";
 import { QueuedJob } from "./QueuedJob";
 import { Header, SiteNav, WorkspaceMenu } from "./Site";
 import { NotifyToggle, useArmed, useNotices } from "./NotifyToggle";
+import { RetryHero } from "./RetryHero";
 import { StateCard } from "./StateCard";
 import styles from "./workbench.module.css";
 import { isPublished } from "@/lib/publication";
@@ -205,6 +207,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     spentUsd: live.spentUsd,
     keySource: job.key_source,
   });
+  const offer = finished ? retryOffer(card, job.mine, total, job.upload.expires_at) : undefined;
   const barTone = finished ? card.tone : tone;
   const barReading = finished && card.label === "未启动" ? "本次分析未启动" : reading;
   if (card.key === "indexing" && quietAt !== total) setQuietAt(total);
@@ -272,12 +275,13 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           options={options}
           filter={filter}
           onFilter={setFilter}
+          retry={offer ? <RetryHero jobId={job.id} card={card} offer={offer} gapsHref={reportLimitations(job.status, job.overview?.limitations).length > 0 ? "#gaps" : undefined} /> : undefined}
           tools={
             <>
               <span className={styles.note} role="status">
                 {shared}
               </span>
-              <button type="button" className={styles.primary} onClick={() => void shareLink()}>
+              <button type="button" className={offer ? styles.outline : styles.primary} onClick={() => void shareLink()}>
                 {isPublished(job) ? "复制分享链接" : "复制链接"}
               </button>
               <WorkspaceMenu reportHref={isPublished(job) ? reportHref : undefined} />
@@ -442,7 +446,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
                   <p className={styles.lensBody}>{lens.body}</p>
                 </article>
               ) : null}
-              {finished && (card.key === "completed" || card.key === "limited") ? null : <StateCard card={card} jobId={job.id} mine={job.mine} inPlace={finished} />}
+              {finished && (card.key === "completed" || card.key === "limited" || offer) ? null : <StateCard card={card} jobId={job.id} mine={job.mine} inPlace={finished} />}
               {finished ? null : (
                 <div className={styles.narrowOnly}>
                   <NotifyToggle armed={armed} onChange={setArmed} label="完成时通知我" />
