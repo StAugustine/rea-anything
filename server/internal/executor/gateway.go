@@ -33,14 +33,13 @@ type Timings struct {
 	RunSilence  time.Duration
 	TakeWait    time.Duration
 	ExitWait    time.Duration
-	SampleLife  time.Duration
 	Tick        time.Duration
 }
 
 func DefaultTimings() Timings {
 	return Timings{
 		PollWait: 25 * time.Second, SessionIdle: 60 * time.Second, RunSilence: 30 * time.Second,
-		TakeWait: 30 * time.Second, ExitWait: 20 * time.Second, SampleLife: 10 * time.Minute, Tick: time.Second,
+		TakeWait: 30 * time.Second, ExitWait: 20 * time.Second, Tick: time.Second,
 	}
 }
 
@@ -79,7 +78,7 @@ type session struct {
 	lanes    int
 	assigned int
 	queue    chan *run
-	lastPoll time.Time
+	lastSeen time.Time
 	dead     bool
 }
 
@@ -191,7 +190,7 @@ func (g *Gateway) hello(w http.ResponseWriter, r *http.Request) {
 	if old, ok := g.byName[h.Executor]; ok {
 		g.retireLocked(old)
 	}
-	s := &session{id: id, name: h.Executor, lanes: h.Lanes, queue: make(chan *run, h.Lanes), lastPoll: g.now()}
+	s := &session{id: id, name: h.Executor, lanes: h.Lanes, queue: make(chan *run, h.Lanes), lastSeen: g.now()}
 	g.sessions[id] = s
 	g.byName[h.Executor] = s
 	g.broadcastLocked()
@@ -224,8 +223,16 @@ func (g *Gateway) live(id string) (*session, bool) {
 	if !ok || s.dead {
 		return nil, false
 	}
-	s.lastPoll = g.now()
+	s.lastSeen = g.now()
 	return s, true
+}
+
+func (g *Gateway) heardFrom(s *session) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !s.dead {
+		s.lastSeen = g.now()
+	}
 }
 
 func (g *Gateway) next(w http.ResponseWriter, r *http.Request) {
@@ -253,7 +260,7 @@ func (g *Gateway) next(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) expireIdleLocked() {
 	cutoff := g.now().Add(-g.timings.SessionIdle)
 	for _, s := range g.sessions {
-		if s.lastPoll.Before(cutoff) {
+		if s.lastSeen.Before(cutoff) {
 			g.log.Printf("executor %s went quiet; its lanes are closed", s.name)
 			g.retireLocked(s)
 		}
@@ -325,7 +332,11 @@ func (g *Gateway) output(w http.ResponseWriter, r *http.Request, found *run) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	switch found.accept(b, g.now()) {
+	outcome := found.accept(b, g.now())
+	if outcome != batchClosed {
+		g.heardFrom(found.session)
+	}
+	switch outcome {
 	case batchGap:
 		http.Error(w, "sequence gap", http.StatusConflict)
 		return
@@ -348,6 +359,7 @@ func (g *Gateway) exit(w http.ResponseWriter, r *http.Request, found *run) {
 	if len(e.Diagnostics) > diagnosticsCap {
 		e.Diagnostics = e.Diagnostics[len(e.Diagnostics)-diagnosticsCap:]
 	}
+	g.heardFrom(found.session)
 	found.finish(e)
 	w.WriteHeader(http.StatusNoContent)
 }

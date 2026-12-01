@@ -116,7 +116,7 @@ func (t *teeWriter) Write(p []byte) (int, error) {
 func fastTimings() Timings {
 	return Timings{
 		PollWait: 200 * time.Millisecond, SessionIdle: 2 * time.Second, RunSilence: 300 * time.Millisecond,
-		TakeWait: 300 * time.Millisecond, ExitWait: 300 * time.Millisecond, SampleLife: time.Minute, Tick: 20 * time.Millisecond,
+		TakeWait: 300 * time.Millisecond, ExitWait: 300 * time.Millisecond, Tick: 20 * time.Millisecond,
 	}
 }
 
@@ -578,5 +578,83 @@ func TestTheHostHearsHowMuchOfTheSampleArrivedAndWhenTheSandboxStarts(t *testing
 		if p.Fetched == 4 && !p.Started {
 			t.Fatalf("progress must never go backwards: %+v", heard.seen)
 		}
+	}
+}
+
+func TestRunTrafficKeepsABusyExecutorAlive(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	sessionID := f.hello(2)
+	remote := f.gateway.Sandbox(testImage)
+	var runs []string
+	var outcomes []<-chan outcome
+	for range 2 {
+		done, stop := f.start(f.spec(), "")
+		defer stop()
+		code, req := f.next(sessionID)
+		if code != http.StatusOK {
+			t.Fatal(code)
+		}
+		runs = append(runs, req.Run)
+		outcomes = append(outcomes, done)
+	}
+	quietFor := f.gateway.timings.SessionIdle + f.gateway.timings.SessionIdle/2
+	for seq, until := int64(0), time.Now().Add(quietFor); time.Now().Before(until); seq++ {
+		for _, run := range runs {
+			if code, _ := f.batch(sessionID, run, seq, ""); code != http.StatusOK {
+				t.Fatalf("batch %d of %s: %d", seq, run, code)
+			}
+		}
+		if remote.HasRoom() {
+			t.Fatal("a busy executor must not report room")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if strings.Contains(f.logs.String(), "went quiet") {
+		t.Fatalf("an executor whose lanes are all running was declared quiet:\n%s", f.logs.String())
+	}
+	for i, run := range runs {
+		if code, _ := f.call(http.MethodPost, routeRuns+run+"/"+partExit, testToken, Exit{Session: sessionID, Code: 0}, nil); code != http.StatusNoContent {
+			t.Fatal(code)
+		}
+		if got := <-outcomes[i]; got.err != nil {
+			t.Fatalf("run %s: %+v", run, got)
+		}
+	}
+}
+
+func TestTheSampleStaysFetchableForTheWholeRun(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	f.gateway.publicBase = "https://rea.example"
+	sessionID := f.hello(1)
+	spec := f.spec()
+	spec.Remote.Upload = "u1"
+	_, stop := f.start(spec, "")
+	defer stop()
+	code, req := f.next(sessionID)
+	if code != http.StatusOK {
+		t.Fatal(code)
+	}
+	parts := strings.Split(strings.TrimPrefix(req.SampleURL, "https://rea.example"+SampleLinkPath), "/")
+	if len(parts) != 3 {
+		t.Fatalf("link %q", req.SampleURL)
+	}
+	if !SampleLinkValid(f.gateway.sampleKey, parts[0], parts[1], parts[2], time.Now().Add(time.Duration(req.TimeoutSeconds-1)*time.Second)) {
+		t.Fatal("the public sample link must stay valid until the run's own deadline")
+	}
+	f.gateway.mu.Lock()
+	expires := f.gateway.runs[req.Run].sampleExpires
+	f.gateway.mu.Unlock()
+	if time.Until(expires) < time.Duration(req.TimeoutSeconds-1)*time.Second {
+		t.Fatalf("the gateway sample token expires at %s, before the run's deadline", expires)
+	}
+}
+
+func TestASampleLinkCoversTheLongestRun(t *testing.T) {
+	key := SampleKey(testToken)
+	now := time.Now()
+	link := SampleLink("https://rea.example", key, "u1", now.Add(maxRunSeconds*time.Second))
+	parts := strings.Split(strings.TrimPrefix(link, "https://rea.example"+SampleLinkPath), "/")
+	if !SampleLinkValid(key, parts[0], parts[1], parts[2], now) {
+		t.Fatal("a link that lasts as long as the longest run must be accepted")
 	}
 }

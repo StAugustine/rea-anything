@@ -11,7 +11,7 @@ import (
 
 const (
 	SampleLinkPath = "/api/executor/samples/"
-	SampleLinkLife = 15 * time.Minute
+	SampleLinkLife = maxRunSeconds * time.Second
 )
 
 var sampleKeyShape = regexp.MustCompile(`^[0-9a-f]{64}$`)

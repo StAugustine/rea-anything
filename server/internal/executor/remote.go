@@ -111,7 +111,7 @@ func (r *Remote) request(ctx context.Context, spec sandbox.Spec) (RunRequest, er
 	}
 	link := ""
 	if r.gateway.publicBase != "" && spec.Remote.Upload != "" {
-		link = SampleLink(r.gateway.publicBase, r.gateway.sampleKey, spec.Remote.Upload, r.gateway.now().Add(SampleLinkLife))
+		link = SampleLink(r.gateway.publicBase, r.gateway.sampleKey, spec.Remote.Upload, deadline)
 	}
 	return RunRequest{
 		SampleURL: link,
@@ -132,11 +132,12 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 		return sandbox.Exit{}, err
 	}
 	g := r.gateway
+	deadline, _ := ctx.Deadline()
 	reader, writer := io.Pipe()
 	now := g.now()
 	work := &run{
 		request: req, session: reserved.session, samplePath: spec.Remote.LocalSample, writer: writer,
-		created: now, exited: make(chan Exit, 1), sampleExpires: now.Add(g.timings.SampleLife),
+		created: now, exited: make(chan Exit, 1), sampleExpires: deadline,
 	}
 	g.mu.Lock()
 	if reserved.session.dead {
