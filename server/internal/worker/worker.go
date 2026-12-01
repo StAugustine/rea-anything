@@ -25,12 +25,13 @@ import (
 )
 
 const (
-	maxFindings      = 200
-	diagnosticsShown = 2000
-	maxConcurrency   = 16
-	maxReturns       = 3
-	finishTimeout    = 30 * time.Second
-	maxExpansion     = 1000
+	maxFindings       = 200
+	diagnosticsShown  = 2000
+	maxConcurrency    = 16
+	maxReturns        = 3
+	finishTimeout     = 30 * time.Second
+	remoteReportGrace = time.Minute
+	maxExpansion      = 1000
 )
 
 type Sandbox interface {
@@ -179,7 +180,10 @@ func (w *Worker) storeOverview(ctx context.Context, jobID string, scrub *scrubbe
 	}
 }
 
-const outOfMemory = "the analysis ran out of memory"
+const (
+	outOfMemory   = "the analysis ran out of memory"
+	sampleTooSlow = "the sample did not reach the analysis sandbox in time"
+)
 
 func transferPrep(fetched, total int64, started bool) store.Prep {
 	if started {
@@ -253,7 +257,11 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 		return failed("spend tracking is unavailable, so the analysis was not started"), false
 	}
 
-	runCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
+	overall := limits.Timeout
+	if staged, ok := analyzer.(Staging); ok {
+		overall += staged.Staging(upload.Size) + remoteReportGrace
+	}
+	runCtx, cancel := context.WithTimeout(ctx, overall)
 	defer cancel()
 	stored := 0
 	scrub := &scrubber{redactor: redact.New(w.APIKey, creds.key)}
@@ -285,7 +293,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	var streamErr error
 	spec := w.spec(job, chosen, path, creds.key, memory)
 	spec.Remote = &sandbox.Remote{
-		Job: job.ID, Upload: upload.ID, Intent: intent, LocalSample: upload.Path, SHA256: upload.SHA256, Bytes: upload.Size, RunsOn: meter.RunsOn,
+		Job: job.ID, Upload: upload.ID, Intent: intent, LocalSample: upload.Path, SHA256: upload.SHA256, Bytes: upload.Size, Analysis: limits.Timeout, RunsOn: meter.RunsOn,
 		Progress: func(fetched int64, started bool) { prep(transferPrep(fetched, upload.Size, started)) },
 	}
 	prep(store.Prep{Phase: store.PrepSandbox, Done: upload.Size, Total: upload.Size})
@@ -312,7 +320,10 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 		result.Status, result.Error = store.StatusFailed, "the analysis stopped because of an internal error"
 	case outcome.Status != "":
 		result.Status, result.Error = outcome.Status, outcome.Detail
-	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+	case errors.Is(runErr, sandbox.ErrSampleTransfer):
+		w.Log.Printf("job %s: %v", job.ID, runErr)
+		result.Status, result.Error = store.StatusFailed, sampleTooSlow
+	case exit.TimedOut || errors.Is(runCtx.Err(), context.DeadlineExceeded):
 		result.Status, result.Error = dshrun.StatusTimeout, fmt.Sprintf("exceeded %s", limits.Timeout)
 	case ctx.Err() != nil:
 		result.Status, result.Error = store.StatusFailed, "the worker was stopped during the analysis"
@@ -394,6 +405,10 @@ func (w *Worker) reserve(ctx context.Context, analyzer Sandbox) (context.Context
 		return ctx, func() {}, nil
 	}
 	return reserver.Reserve(ctx)
+}
+
+type Staging interface {
+	Staging(bytes int64) time.Duration
 }
 
 type Roomy interface {

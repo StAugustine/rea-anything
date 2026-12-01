@@ -16,7 +16,7 @@ const (
 	sampleToken = "X-Sample-Token"
 	maxLanes    = 16
 	maxBatch    = 1 << 20
-	Protocol    = 2
+	Protocol    = 3
 )
 
 var ErrExecutorLost = errors.New("the remote executor stopped answering")
@@ -50,15 +50,16 @@ type Poll struct {
 }
 
 type RunRequest struct {
-	Run            string         `json:"run"`
-	Job            string         `json:"job"`
-	Intent         profile.Intent `json:"intent"`
-	SampleSHA256   string         `json:"sample_sha256"`
-	SampleBytes    int64          `json:"sample_bytes"`
-	SampleToken    string         `json:"sample_token"`
-	SampleURL      string         `json:"sample_url,omitempty"`
-	Limits         Resources      `json:"limits"`
-	TimeoutSeconds int64          `json:"timeout_seconds"`
+	Run             string         `json:"run"`
+	Job             string         `json:"job"`
+	Intent          profile.Intent `json:"intent"`
+	SampleSHA256    string         `json:"sample_sha256"`
+	SampleBytes     int64          `json:"sample_bytes"`
+	SampleToken     string         `json:"sample_token"`
+	SampleURL       string         `json:"sample_url,omitempty"`
+	Limits          Resources      `json:"limits"`
+	TransferSeconds int64          `json:"transfer_seconds"`
+	TimeoutSeconds  int64          `json:"timeout_seconds"`
 }
 
 type Batch struct {
@@ -77,5 +78,6 @@ type Exit struct {
 	Session     string `json:"session"`
 	Code        int    `json:"code"`
 	OutOfMemory bool   `json:"out_of_memory"`
+	TimedOut    bool   `json:"timed_out,omitempty"`
 	Diagnostics string `json:"diagnostics"`
 }

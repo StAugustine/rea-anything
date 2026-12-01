@@ -36,6 +36,8 @@ const (
 
 var ErrNotStarted = errors.New("the sandbox was never started")
 
+var ErrSampleTransfer = errors.New("the sample did not reach the sandbox in time")
+
 var containerID = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 
 type Spec struct {
@@ -63,6 +65,7 @@ type Remote struct {
 	LocalSample string
 	SHA256      string
 	Bytes       int64
+	Analysis    time.Duration
 	RunsOn      func(executor string)
 	Progress    func(fetched int64, started bool)
 }
@@ -75,6 +78,7 @@ type Docker struct {
 type Exit struct {
 	Code        int
 	OutOfMemory bool
+	TimedOut    bool
 	Diagnostics string
 }
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -18,7 +19,7 @@ const publicTriesWithoutProgress = 5
 
 var (
 	errSampleMismatch = errors.New("the sample does not match its size and digest")
-	errStalled        = errors.New("the sample download stalled")
+	errStalled        = errors.New("the sample download stalled or slowed below the floor")
 	errBadRange       = errors.New("the server answered a different byte range")
 )
 
@@ -103,18 +104,36 @@ func sizeOf(path string) int64 {
 	return info.Size()
 }
 
-type stallReader struct {
+type countingReader struct {
 	body  io.Reader
-	timer *time.Timer
-	stall time.Duration
+	moved *atomic.Int64
 }
 
-func (s stallReader) Read(p []byte) (int, error) {
-	n, err := s.body.Read(p)
-	if n > 0 {
-		s.timer.Reset(s.stall)
-	}
+func (c countingReader) Read(p []byte) (int, error) {
+	n, err := c.body.Read(p)
+	c.moved.Add(int64(n))
 	return n, err
+}
+
+func (t AgentTimings) windowNeeds() int64 {
+	return max(1, int64(float64(t.Floor)*t.Stall.Seconds()))
+}
+
+func (a *Agent) watchRate(attempt context.Context, cancel context.CancelCauseFunc, moved *atomic.Int64) {
+	ticker := time.NewTicker(a.Timings.Stall)
+	defer ticker.Stop()
+	need := a.Timings.windowNeeds()
+	for {
+		select {
+		case <-attempt.Done():
+			return
+		case <-ticker.C:
+			if moved.Swap(0) < need {
+				cancel(errStalled)
+				return
+			}
+		}
+	}
 }
 
 func (a *Agent) fetchOnce(ctx context.Context, source sampleSource, req RunRequest, path string) error {
@@ -127,8 +146,8 @@ func (a *Agent) fetchOnce(ctx context.Context, source sampleSource, req RunReque
 	}
 	attempt, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	watchdog := time.AfterFunc(a.Timings.Stall, func() { cancel(errStalled) })
-	defer watchdog.Stop()
+	var moved atomic.Int64
+	go a.watchRate(attempt, cancel, &moved)
 	httpReq, err := http.NewRequestWithContext(attempt, http.MethodGet, source.link, nil)
 	if err != nil {
 		return err
@@ -161,7 +180,7 @@ func (a *Agent) fetchOnce(ctx context.Context, source sampleSource, req RunReque
 		return err
 	}
 	_, seekErr := file.Seek(offset, io.SeekStart)
-	written, copyErr := io.Copy(file, io.LimitReader(stallReader{body: resp.Body, timer: watchdog, stall: a.Timings.Stall}, req.SampleBytes-offset+1))
+	written, copyErr := io.Copy(file, io.LimitReader(countingReader{body: resp.Body, moved: &moved}, req.SampleBytes-offset+1))
 	if err := errors.Join(file.Truncate(offset+written), file.Chmod(sampleFileMode), file.Close(), seekErr); err != nil {
 		return err
 	}

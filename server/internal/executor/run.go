@@ -25,6 +25,8 @@ type run struct {
 	created    time.Time
 	cancelled  atomic.Bool
 	exited     chan Exit
+	announced  chan struct{}
+	ended      chan struct{}
 
 	mu            sync.Mutex
 	taken         bool
@@ -70,7 +72,10 @@ func (r *run) accept(b Batch, now time.Time) batchOutcome {
 	if r.closed || !r.taken {
 		return batchClosed
 	}
-	r.sandbox = r.sandbox || b.Sandbox
+	if b.Sandbox && !r.sandbox {
+		r.sandbox = true
+		close(r.announced)
+	}
 	r.fetched = max(r.fetched, min(b.Fetched, r.request.SampleBytes))
 	switch {
 	case b.Seq < r.nextSeq:
@@ -111,6 +116,7 @@ func (r *run) close(err error) {
 		return
 	}
 	r.closed = true
+	close(r.ended)
 	r.writer.CloseWithError(err)
 }
 

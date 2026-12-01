@@ -372,3 +372,55 @@ func TestTheExecutorTellsTheHostTheWholeSampleArrivedBeforeTheSandbox(t *testing
 		t.Fatalf("%+v", heard.seen)
 	}
 }
+
+type slowRecorderEngine struct {
+	fakeEngine
+	left time.Duration
+}
+
+func (e *slowRecorderEngine) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Reader)) (sandbox.Exit, error) {
+	if deadline, ok := ctx.Deadline(); ok {
+		e.mu.Lock()
+		e.left = time.Until(deadline)
+		e.mu.Unlock()
+	}
+	return e.fakeEngine.Run(ctx, spec, handle)
+}
+
+func TestTheAnalysisClockStartsWithTheSandboxNotWithTheTransfer(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	engine := &slowRecorderEngine{fakeEngine: fakeEngine{chunks: []string{"line\n"}}}
+	a := f.agent(engine, nullRecorder{})
+	a.Recorder = func(context.Context, string) (dshrun.Recorder, error) {
+		time.Sleep(1500 * time.Millisecond)
+		return nullRecorder{}, nil
+	}
+	defer runAgent(t, a)()
+	spec := f.sampledSpec()
+	spec.Remote.Analysis = 5 * time.Second
+	done, stop := f.start(spec, "")
+	defer stop()
+	if got := <-done; got.err != nil {
+		t.Fatalf("%+v", got)
+	}
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if engine.left < 4500*time.Millisecond || engine.left > 5*time.Second {
+		t.Fatalf("the sandbox must get its whole analysis time whatever preparing took, got %s of 5s", engine.left)
+	}
+}
+
+func TestAnAnalysisThatRunsOutOfTimeIsReportedAsATimeout(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	engine := &fakeEngine{chunks: []string{"step\n"}, block: true, exit: sandbox.Exit{Code: 137}}
+	a := f.agent(engine, nullRecorder{})
+	defer runAgent(t, a)()
+	spec := f.sampledSpec()
+	spec.Remote.Analysis = time.Second
+	done, stop := f.start(spec, "")
+	defer stop()
+	got := <-done
+	if got.err != nil || !got.exit.TimedOut || got.exit.Code != 137 {
+		t.Fatalf("the executor must say the analysis ran out of time, not that the sandbox failed: %+v", got)
+	}
+}

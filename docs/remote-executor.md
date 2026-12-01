@@ -41,7 +41,7 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 
 | 方法与路径 | 作用 |
 | --- | --- |
-| `POST /executor/v1/hello` | 注册：`{protocol, executor, arch, runner_digest, profile_digest, lanes}`，返回会话号。`protocol` 不等于主机的 `executor.Protocol`（现在是 2）或两个摘要与主机期望值不一致就 409：旧的 executor 不会发「沙箱即将启动」标记，混用会让主机把起过沙箱的运行当成没起过而重跑。同名 executor 新的 `hello` 作废旧会话，旧会话的运行判失联 |
+| `POST /executor/v1/hello` | 注册：`{protocol, executor, arch, runner_digest, profile_digest, lanes}`，返回会话号。`protocol` 不等于主机的 `executor.Protocol`（现在是 3：加了分开计时的 `transfer_seconds` 与结束时的 `timed_out`，旧 executor 会把下载时间算进分析）或两个摘要与主机期望值不一致就 409：旧的 executor 不会发「沙箱即将启动」标记，混用会让主机把起过沙箱的运行当成没起过而重跑。同名 executor 新的 `hello` 作废旧会话，旧会话的运行判失联 |
 | `POST /executor/v1/next` | 带会话号，长轮询（最长 25 秒）领一个 `RunRequest`，没有就 204。每条通道各自轮询，兼作心跳：60 秒既没有轮询、也没有该会话任何运行的输出或结束请求，会话才作废。通道全部占满时没有轮询在跑，存活只能靠运行自己的输出（每 2 秒至少一批）；2026-12-01 以前只认轮询，两条通道同时跑超过 60 秒，下一次调度就把整个会话连同正在正常跑的运行一起判失联（任务 ce9411df…）。未知会话 409，executor 收到就重新 `hello`（主机重启后会这样） |
 | `GET /executor/v1/runs/{run}/sample` | 取样本：另需 `RunRequest` 里的一次性 `sample_token`，只能用一次，运行结束或到这次运行的期限时失效（原来是 10 分钟，大样本在慢线路上会过期）。支持 `Range`，公网那条断在半路时从已有的字节接着取 |
 | `POST /executor/v1/runs/{run}/output` | 一批标准输出：`{seq, data(base64), sandbox}`，`seq` 从 0 连续递增，重复的幂等忽略，跳号 409。回复 `{cancel: bool}`。没有新输出时至少每 2 秒发一次空批。`sandbox: true` 表示 executor 即将或已经起容器；起容器前 executor 先发一批带它的空批并等到确认，交不出去就不起容器。`fetched`（可省）是样本已经落到 executor 本地的字节数：下载期间每秒有变化就发一批空批报一次，下载完成后置为整个样本的大小；主机把它截在 `sample_bytes` 以内、只增不减，作为任务的「准备」进度（见下） |
@@ -51,12 +51,16 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 
 ```
 { run, job, kind, inside_archive, origin: "" | "ios_app" | "mac_app", encrypted,
-  sample_sha256, sample_bytes, sample_token, memory_bytes, cpus, pids, timeout_seconds }
+  sample_sha256, sample_bytes, sample_token, memory_bytes, cpus, pids, transfer_seconds, timeout_seconds }
 ```
 
 - executor 用**它自己**编进去的 `profile` 包，按 `kind`、`inside_archive`（`profile.InsideArchive`）、`origin`（`FromIOSApp` / `FromMacApp`）、`encrypted`（`WithEncryptedCode`）还原出与主机完全相同的命令、任务文字与挂载位置。`encrypted` 丢了等于丢掉「不要反编译」的合规指示，所以它是必填字段、测试钉住。`kind` 不认识就拒绝。
 - 资源：`hello` 里带 executor 的资源天花板（内存、CPU、进程数）；低于主机任何一个 profile 可能要求的最高值就 409、不注册。这样派出去的请求一定装得下，executor 不会拒领，也不偷偷调小——调小会把本地能过的任务变成内存不够。executor 仍校验请求不超过自己的天花板，超过就以失败结束这次运行。
-- 时长：`timeout_seconds` 是主机这次运行剩下的时间，下载样本也算在里面（经 tailnet 下载通常几秒）；主机自己的期限照常生效。
+- 时长分两段，各自计时（2026-12-01 起；之前是一个总时长，下载也算在里面：402MB 的 dmg 在约 0.6MB/s 的线路上下了 10 分 40 秒，20 分钟的分析只剩 9 分钟，被杀时还报成「沙箱失败」，任务 b4b194b6…）：
+  - `transfer_seconds`：取样本的上限，按大小算（`executor.TransferBudget`：2 分钟加按 160KB/s 下完所需的时间，最多 90 分钟）。公网链接与一次性令牌都只在这段时间内有效。超时 executor 以 `timed_out: true` 结束、不起容器，主机判失败（`the sample did not reach the analysis sandbox in time`，页面写「样本送往分析机太慢，分析未开始」），不放回队列——放回去多半还是一样慢。
+  - `timeout_seconds`：分析本身的时长，等于主机这个类型的上限，从容器启动那一刻算起，取样本花多久都不扣它。到点 executor 杀容器并以 `timed_out: true` 结束，主机记为 `timeout`（「分析超时」，保留已有发现），不再落到「沙箱失败」。
+  - 主机自己的期限是两段之和再加 2 分钟余量（`Remote.Staging` 加 worker 的 1 分钟），永远晚于 executor 的，所以超时总由 executor 先报、原因准确；主机的期限只兜 executor 失联的底。
+  - 主机端读输出的消费者在「沙箱即将启动」之后才开始读，取样本期间没有任何东西在计分析的时间。
 - 容器名带 `run`（`rea-job-<job>-<run>`），容器带标签 `executor=<名字>`。
 
 ### 准备进度
@@ -74,7 +78,7 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 | --- | --- |
 | 主机 30 秒收不到某次运行的任何批次 | `Run` 返回 `ErrExecutorLost`；收到过「沙箱即将启动」标记的任务判「the analysis sandbox failed」，没收到的放回队列 |
 | executor 连续 15 秒交不出批次（主机不可达） | executor 自己杀容器、删样本（必须早于主机的 30 秒，否则失联后 Mac 还在花钱）。还在取样本时（没起容器）主机按「没起过沙箱」把任务放回队列 |
-| 取样本时网络断了又恢复（2026-11-30 线上实际遇到：Mac 断网一秒，两条路同时断，任务判了失败） | 公网链接按退避（1 秒起、翻倍、最多 15 秒）重试，带 `Range` 从已下好的字节接着取；30 秒没收到新字节算卡死，断开重试；连续 5 次没有进展、链接过期（404）或内容对不上摘要，才退回 tailnet 的一次性令牌（也带 `Range`）。整个过程有心跳，主机只要还连得上就不判失联；最终仍取不到就按「没起过沙箱」放回队列。服务器不认 `Range`（回 200）就从头写；回来的 `Content-Range` 与请求的起点或总长不符就删掉重来；最后照样核对大小与 sha256 |
+| 取样本时网络断了又恢复（2026-11-30 线上实际遇到：Mac 断网一秒，两条路同时断，任务判了失败） | 公网链接按退避（1 秒起、翻倍、最多 15 秒）重试，带 `Range` 从已下好的字节接着取；每 30 秒一个窗口，窗口内收到的字节低于 64KB/s 就算卡住（不只是完全没有字节：2026-12-01 实测，四路并行时有一路在 7 分钟里只收到 14MB、约 34KB/s，旧的「30 秒没新字节」永远不会触发），断开后从已有的字节接着取；连续 5 次没有进展、链接过期（404）或内容对不上摘要，才退回 tailnet 的一次性令牌（也带 `Range`）。整个过程有心跳，主机只要还连得上就不判失联；最终仍取不到就按「没起过沙箱」放回队列。服务器不认 `Range`（回 200）就从头写；回来的 `Content-Range` 与请求的起点或总长不符就删掉重来；最后照样核对大小与 sha256 |
 | 熔断（主机取消） | 下一批的回复带 `cancel`，executor 停容器并交 `exit`；主机最多等 20 秒。取消时正在进行的那一步的花费不计入主机账本——与本地沙箱一致（本地熔断时容器被直接杀掉，进行中那一步同样读不到） |
 | `next` 的回复在路上丢了（任务已领、executor 没收到） | 30 秒内没人取走就按失联处理（没起过沙箱，放回队列）。远程通道先在 executor 上预留一个空位（`Reserve`，按主机记的已分配数，不信 executor 报的空闲数）再去领任务，没有在线的 executor 就不领，任务留在队列里 |
 | executor 重启 | 启动时只清带 `executor=<自己名字>` 标签的容器与自己的样本目录，不碰别人的 |

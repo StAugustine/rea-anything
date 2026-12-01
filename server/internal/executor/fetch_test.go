@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -234,5 +235,43 @@ func TestATamperedDownloadIsNotKept(t *testing.T) {
 	}
 	if got := site.seen(); len(got) != 1 {
 		t.Fatalf("a digest mismatch is not a network blip: %d tries", len(got))
+	}
+}
+
+func TestADownloadThatCrawlsBelowTheFloorIsReconnected(t *testing.T) {
+	site := &flakySite{}
+	server := httptest.NewServer(site)
+	defer server.Close()
+	site.serve = func(w http.ResponseWriter, r *http.Request, attempt int) {
+		if attempt == 0 {
+			w.Header().Set("Content-Length", strconv.Itoa(len(wholeSample)))
+			for sent := 0; sent < 1000; sent += 10 {
+				if _, err := w.Write(wholeSample[sent : sent+10]); err != nil {
+					return
+				}
+				w.(http.Flusher).Flush()
+				select {
+				case <-r.Context().Done():
+					return
+				case <-time.After(50 * time.Millisecond):
+				}
+			}
+			<-r.Context().Done()
+			return
+		}
+		serveWhole(w, r)
+	}
+	a, req, path := fetchAgent(t, server)
+	a.Timings.Floor = 4 << 10
+	started := time.Now()
+	if _, err := a.fetchSample(context.Background(), req, path); err != nil {
+		t.Fatal(err)
+	}
+	expectWholeSample(t, path)
+	if got := site.seen(); len(got) != 2 || !strings.HasPrefix(got[1], "bytes=") {
+		t.Fatalf("a trickle that never stops but stays below the floor must be dropped and resumed: %q", got)
+	}
+	if time.Since(started) > 2*time.Second {
+		t.Fatalf("the crawl was not caught within a window: %s", time.Since(started))
 	}
 }

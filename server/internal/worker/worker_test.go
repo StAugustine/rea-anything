@@ -1391,3 +1391,67 @@ func TestARemoteRunThatStartedIsNotRunTwice(t *testing.T) {
 		t.Fatalf("a run that may have spent money must not be repeated: %+v, %d local", job, len(local.specs))
 	}
 }
+
+type stagedSandbox struct {
+	fakeSandbox
+	staging time.Duration
+	runs    int
+	left    time.Duration
+}
+
+func (s *stagedSandbox) Staging(int64) time.Duration { return s.staging }
+
+func (s *stagedSandbox) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Reader)) (sandbox.Exit, error) {
+	s.runs++
+	if deadline, ok := ctx.Deadline(); ok {
+		s.left = time.Until(deadline)
+	}
+	return s.fakeSandbox.Run(ctx, spec, handle)
+}
+
+func remoteHarness(t *testing.T, remote *stagedSandbox) *harness {
+	t.Helper()
+	h := newHarness(t, &fakeSandbox{})
+	h.worker.Concurrency = 0
+	h.worker.Remote, h.worker.RemoteLanes = remote, 1
+	h.enqueue(t, "far")
+	return h
+}
+
+func TestARemoteRunGetsItsTransferOnTopOfTheAnalysisTime(t *testing.T) {
+	remote := &stagedSandbox{staging: 40 * time.Minute, fakeSandbox: fakeSandbox{lines: []string{stepEvent, finalEvent}}}
+	h := remoteHarness(t, remote)
+	stop := runLanes(t, h)
+	job := waitForStatus(t, h, "far", store.StatusCompleted, store.StatusFailed)
+	stop()
+	if job.Status != store.StatusCompleted || len(remote.specs) != 1 {
+		t.Fatalf("%+v", job)
+	}
+	analysis := remote.specs[0].Remote.Analysis
+	if analysis <= 0 || remote.left < analysis+remote.staging {
+		t.Fatalf("the worker must wait for the transfer and the whole analysis: deadline in %s, analysis %s, staging %s", remote.left, analysis, remote.staging)
+	}
+}
+
+func TestARemoteTimeoutIsReportedAsATimeoutNotAsASandboxFailure(t *testing.T) {
+	remote := &stagedSandbox{staging: time.Minute, fakeSandbox: fakeSandbox{lines: []string{stepEvent}, exit: sandbox.Exit{Code: 137, TimedOut: true}}}
+	h := remoteHarness(t, remote)
+	stop := runLanes(t, h)
+	job := waitForStatus(t, h, "far", "timeout", store.StatusFailed, store.StatusCompleted)
+	stop()
+	if job.Status != "timeout" || !strings.HasPrefix(job.Error, "exceeded ") {
+		t.Fatalf("the executor said the analysis ran out of time: %+v", job)
+	}
+}
+
+func TestASampleThatArrivesTooLateFailsWithItsOwnReasonAndIsNotRequeued(t *testing.T) {
+	remote := &stagedSandbox{staging: time.Minute, fakeSandbox: fakeSandbox{exit: sandbox.Exit{Code: -1, TimedOut: true}, err: fmt.Errorf("%w: the sample transfer did not finish in time", sandbox.ErrSampleTransfer)}}
+	h := remoteHarness(t, remote)
+	stop := runLanes(t, h)
+	job := waitForStatus(t, h, "far", store.StatusFailed, store.StatusCompleted)
+	time.Sleep(100 * time.Millisecond)
+	stop()
+	if job.Status != store.StatusFailed || job.Error != sampleTooSlow || remote.runs != 1 {
+		t.Fatalf("%+v after %d runs", job, remote.runs)
+	}
+}

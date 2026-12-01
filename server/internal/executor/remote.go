@@ -97,8 +97,12 @@ func (r *Remote) request(ctx context.Context, spec sandbox.Spec) (RunRequest, er
 	if !ok {
 		return RunRequest{}, errors.New("a remote run needs a deadline")
 	}
-	seconds := int64(time.Until(deadline) / time.Second)
-	if seconds < 1 {
+	if spec.Remote.Analysis <= 0 {
+		return RunRequest{}, errors.New("a remote run needs its analysis time")
+	}
+	transfer := TransferBudget(spec.Remote.Bytes)
+	analysis := min(spec.Remote.Analysis, time.Until(deadline)-transfer)
+	if analysis < minimumAnalyze {
 		return RunRequest{}, context.DeadlineExceeded
 	}
 	run, err := randomID()
@@ -111,14 +115,15 @@ func (r *Remote) request(ctx context.Context, spec sandbox.Spec) (RunRequest, er
 	}
 	link := ""
 	if r.gateway.publicBase != "" && spec.Remote.Upload != "" {
-		link = SampleLink(r.gateway.publicBase, r.gateway.sampleKey, spec.Remote.Upload, deadline)
+		link = SampleLink(r.gateway.publicBase, r.gateway.sampleKey, spec.Remote.Upload, r.gateway.now().Add(transfer))
 	}
 	return RunRequest{
 		SampleURL: link,
 		Run:       run, Job: spec.Remote.Job, Intent: spec.Remote.Intent,
 		SampleSHA256: spec.Remote.SHA256, SampleBytes: spec.Remote.Bytes, SampleToken: token,
-		Limits:         Resources{MemoryBytes: spec.MemoryBytes, CPUs: spec.CPUs, PIDs: spec.PIDs},
-		TimeoutSeconds: seconds,
+		Limits:          Resources{MemoryBytes: spec.MemoryBytes, CPUs: spec.CPUs, PIDs: spec.PIDs},
+		TransferSeconds: int64(transfer / time.Second),
+		TimeoutSeconds:  int64(analysis / time.Second),
 	}, nil
 }
 
@@ -132,12 +137,12 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 		return sandbox.Exit{}, err
 	}
 	g := r.gateway
-	deadline, _ := ctx.Deadline()
 	reader, writer := io.Pipe()
 	now := g.now()
 	work := &run{
 		request: req, session: reserved.session, samplePath: spec.Remote.LocalSample, writer: writer,
-		created: now, exited: make(chan Exit, 1), sampleExpires: deadline,
+		created: now, exited: make(chan Exit, 1), announced: make(chan struct{}), ended: make(chan struct{}),
+		sampleExpires: now.Add(time.Duration(req.TransferSeconds) * time.Second),
 	}
 	g.mu.Lock()
 	if reserved.session.dead {
@@ -166,6 +171,11 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 	handled := make(chan struct{})
 	go func() {
 		defer close(handled)
+		select {
+		case <-work.announced:
+		case <-work.ended:
+			return
+		}
 		handle(reader)
 		work.cancelled.Store(true)
 		if _, err := io.Copy(io.Discard, reader); err != nil {
@@ -173,7 +183,10 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 		}
 	}()
 	exit, err := r.await(ctx, work, spec.Remote.Progress)
-	if !work.sandboxAnnounced() {
+	switch {
+	case !work.sandboxAnnounced() && exit.TimedOut:
+		err = fmt.Errorf("%w: %s", sandbox.ErrSampleTransfer, exit.Diagnostics)
+	case !work.sandboxAnnounced():
 		err = notStarted(err)
 	}
 	work.close(err)
@@ -205,7 +218,7 @@ func (r *Remote) await(ctx context.Context, work *run, report func(fetched int64
 		select {
 		case e := <-work.exited:
 			tell()
-			return sandbox.Exit{Code: e.Code, OutOfMemory: e.OutOfMemory, Diagnostics: e.Diagnostics}, nil
+			return sandbox.Exit{Code: e.Code, OutOfMemory: e.OutOfMemory, TimedOut: e.TimedOut, Diagnostics: e.Diagnostics}, nil
 		case <-done:
 			work.cancelled.Store(true)
 			done = nil

@@ -28,6 +28,7 @@ export type CardKey =
   | "pricing"
   | "key_gone"
   | "file_gone"
+  | "transfer_slow"
   | "no_program"
   | "source_code"
   | "too_large"
@@ -75,6 +76,7 @@ function refusal(error: string): { key: CardKey; title: string; body: string; ac
   if (error === "the platform budget is exhausted") return { key: "budget_platform", title: "平台额度已耗尽，本次未启动。", body: "可改用个人密钥重试。", actions: ["retry_key", "upload"] };
   if (error.startsWith("model pricing could not be confirmed") || error.startsWith("spend tracking is unavailable")) return { key: "pricing", title: "未能确认模型价格，为避免超支已暂停启动。", body: "通常为临时故障，请稍后重试。", actions: ["retry"] };
   if (error === "the supplied model key is no longer available") return { key: "key_gone", title: "密钥已失效，本次未启动。", body: "密钥仅在内存暂存至任务启动。可重新填写密钥重试，或返回首页改用平台额度。", actions: ["retry_key", "upload"] };
+  if (error === "the sample did not reach the analysis sandbox in time") return { key: "transfer_slow", title: "样本送往分析机太慢，分析未开始。", body: "与文件内容无关：这次服务器到分析机的线路太慢。未调用模型，未产生费用，可直接重试。", actions: ["retry"] };
   if (error === "the uploaded file is no longer available") return { key: "file_gone", title: "原始文件已过期销毁，无法分析。", body: "原始文件仅短期保留，如需分析请重新上传。", actions: ["upload"] };
   if (error === "the archive contains no program that can be analyzed") return { key: "no_program", title: "压缩包内未发现可分析的程序。", body: "未包含可识别的可执行文件、安装包或程序集。文件未提交给模型，未产生费用。", actions: ["upload", "formats"] };
   if (error.startsWith("the archive holds source code")) return { key: "source_code", title: "压缩包内为源代码，而非编译产物。", body: "本平台仅分析编译后的程序与安装包，源码可直接阅读，无需逆向。", actions: ["upload", "formats"] };

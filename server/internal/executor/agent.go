@@ -45,14 +45,15 @@ type AgentTimings struct {
 	Retry   time.Duration
 	Backoff time.Duration
 	Stall   time.Duration
+	Floor   int64
 }
 
 func DefaultAgentTimings() AgentTimings {
-	return AgentTimings{Beat: 2 * time.Second, GiveUp: 15 * time.Second, Retry: 5 * time.Second, Backoff: time.Second, Stall: 30 * time.Second}
+	return AgentTimings{Beat: 2 * time.Second, GiveUp: 15 * time.Second, Retry: 5 * time.Second, Backoff: time.Second, Stall: 30 * time.Second, Floor: 64 << 10}
 }
 
 func (t AgentTimings) valid() bool {
-	return t.Beat > 0 && t.GiveUp > 0 && t.Retry > 0 && t.Backoff > 0 && t.Stall > 0
+	return t.Beat > 0 && t.GiveUp > 0 && t.Retry > 0 && t.Backoff > 0 && t.Stall > 0 && t.Floor >= 0
 }
 
 type Agent struct {
@@ -237,7 +238,7 @@ func (a *Agent) check(req RunRequest) (profile.Profile, error) {
 	if !a.Ceiling.covers(req.Limits) || req.Limits.MemoryBytes <= 0 || req.Limits.CPUs <= 0 || req.Limits.PIDs <= 0 {
 		return profile.Profile{}, fmt.Errorf("limits %+v are outside this executor's ceiling", req.Limits)
 	}
-	if req.TimeoutSeconds < 1 || req.TimeoutSeconds > maxRunSeconds || req.SampleBytes <= 0 {
+	if req.TimeoutSeconds < 1 || req.TimeoutSeconds > maxRunSeconds || req.TransferSeconds < 1 || req.TransferSeconds > maxRunSeconds || req.SampleBytes <= 0 {
 		return profile.Profile{}, errors.New("timeout or sample size out of range")
 	}
 	return chosen, nil
@@ -258,7 +259,7 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 		out.exit(ctx, Exit{Code: refusedExit, Diagnostics: "refused by the executor"})
 		return
 	}
-	runCtx, cancel := context.WithTimeout(ctx, time.Duration(req.TimeoutSeconds)*time.Second)
+	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	out.cancel = cancel
 	beating, stopBeat := context.WithCancel(runCtx)
@@ -266,16 +267,23 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	go out.heartbeat(beating)
 	began := time.Now()
 	path := filepath.Join(a.SampleDir, req.Run)
-	reporting, stopReport := context.WithCancel(runCtx)
-	go out.reportFetch(reporting, path, req.SampleBytes)
-	route, err := a.fetchSample(runCtx, req, path)
-	stopReport()
+	transferCtx, stopTransfer := context.WithTimeout(runCtx, time.Duration(req.TransferSeconds)*time.Second)
+	go out.reportFetch(transferCtx, path, req.SampleBytes)
+	route, err := a.fetchSample(transferCtx, req, path)
+	late := errors.Is(transferCtx.Err(), context.DeadlineExceeded)
+	stopTransfer()
 	discard := func() {
 		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 			a.Log.Printf("run %s: remove sample: %v", req.Run, removeErr)
 		}
 	}
 	defer discard()
+	if late {
+		a.Log.Printf("run %s: the sample did not arrive within %ds (%d of %d bytes)", req.Run, req.TransferSeconds, sizeOf(path), req.SampleBytes)
+		stopBeat()
+		out.exit(ctx, Exit{Code: refusedExit, TimedOut: true, Diagnostics: "the sample transfer did not finish in time"})
+		return
+	}
 	if err != nil {
 		a.Log.Printf("run %s: sample: %v", req.Run, err)
 		stopBeat()
@@ -313,14 +321,22 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 		req.SampleBytes, route, fetched.Sub(began).Round(time.Millisecond), time.Since(fetched).Round(time.Millisecond))
 	limits := a.Limits
 	limits.Timeout = time.Duration(req.TimeoutSeconds) * time.Second
-	exit, runErr := a.Engine.Run(runCtx, spec, func(stdout io.Reader) { out.relay(runCtx, stdout, recorder, limits) })
+	analysisCtx, stopAnalysis := context.WithTimeout(runCtx, limits.Timeout)
+	defer stopAnalysis()
+	analyzed := time.Now()
+	exit, runErr := a.Engine.Run(analysisCtx, spec, func(stdout io.Reader) { out.relay(analysisCtx, stdout, recorder, limits) })
+	timedOut := errors.Is(analysisCtx.Err(), context.DeadlineExceeded)
 	stopBeat()
 	discard()
 	out.flush(ctx)
-	a.Log.Printf("run %s: exit %d (oom %t) after %s, run error %v", req.Run, exit.Code, exit.OutOfMemory, time.Since(began).Round(time.Second), runErr)
-	if runErr != nil {
+	a.Log.Printf("run %s: exit %d (oom %t, timed out %t) after %s analysing, %s in all, run error %v", req.Run, exit.Code, exit.OutOfMemory, timedOut,
+		time.Since(analyzed).Round(time.Second), time.Since(began).Round(time.Second), runErr)
+	switch {
+	case timedOut:
+		out.exit(ctx, Exit{Code: exit.Code, OutOfMemory: exit.OutOfMemory, TimedOut: true, Diagnostics: exit.Diagnostics})
+	case runErr != nil:
 		out.exit(ctx, Exit{Code: refusedExit, OutOfMemory: exit.OutOfMemory, Diagnostics: "the executor lost its sandbox"})
-		return
+	default:
+		out.exit(ctx, Exit{Code: exit.Code, OutOfMemory: exit.OutOfMemory, Diagnostics: exit.Diagnostics})
 	}
-	out.exit(ctx, Exit{Code: exit.Code, OutOfMemory: exit.OutOfMemory, Diagnostics: exit.Diagnostics})
 }

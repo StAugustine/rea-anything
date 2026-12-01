@@ -36,3 +36,12 @@ describe("retry offer", () => {
     expect(urgent(-1)).toBe(false);
   });
 });
+
+describe("a sample that reached the sandbox too late", () => {
+  it("says the analysis never started and offers a retry", () => {
+    const card = stateCard({ status: "failed", error: "the sample did not reach the analysis sandbox in time", findings: 0 });
+    expect(card.key).toBe("transfer_slow");
+    expect(card.label).toBe("未启动");
+    expect(retryOffer(card, true, 0, undefined)).toEqual({ platform: true, kept: 0 });
+  });
+});

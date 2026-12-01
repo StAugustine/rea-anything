@@ -204,7 +204,7 @@ func (f *fixture) spec() sandbox.Spec {
 		Env:        []string{"ZENMUX_API_KEY=" + platformKey},
 		SamplePath: "/host/path", SampleTarget: chosen.SampleTarget, Network: "rea-sandbox",
 		MemoryBytes: 4 << 30, CPUs: 2, PIDs: 512,
-		Remote: &sandbox.Remote{Job: "j1", Intent: intent, LocalSample: f.sample, SHA256: "abc", Bytes: 13},
+		Remote: &sandbox.Remote{Job: "j1", Intent: intent, LocalSample: f.sample, SHA256: "abc", Bytes: 13, Analysis: 90 * time.Second},
 	}
 }
 
@@ -217,7 +217,7 @@ type outcome struct {
 func (f *fixture) start(spec sandbox.Spec, stopAfter string) (<-chan outcome, func()) {
 	f.t.Helper()
 	remote := f.gateway.Sandbox(testImage)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), remote.Staging(13)+2*time.Minute)
 	laneCtx, release, err := remote.Reserve(ctx)
 	if err != nil {
 		f.t.Fatal(err)
@@ -622,7 +622,7 @@ func TestRunTrafficKeepsABusyExecutorAlive(t *testing.T) {
 	}
 }
 
-func TestTheSampleStaysFetchableForTheWholeRun(t *testing.T) {
+func TestTheSampleStaysFetchableForTheWholeTransferBudget(t *testing.T) {
 	f := newFixture(t, fastTimings())
 	f.gateway.publicBase = "https://rea.example"
 	sessionID := f.hello(1)
@@ -638,14 +638,21 @@ func TestTheSampleStaysFetchableForTheWholeRun(t *testing.T) {
 	if len(parts) != 3 {
 		t.Fatalf("link %q", req.SampleURL)
 	}
-	if !SampleLinkValid(f.gateway.sampleKey, parts[0], parts[1], parts[2], time.Now().Add(time.Duration(req.TimeoutSeconds-1)*time.Second)) {
-		t.Fatal("the public sample link must stay valid until the run's own deadline")
+	transfer := time.Duration(req.TransferSeconds) * time.Second
+	if transfer != TransferBudget(13) || req.TimeoutSeconds != 90 {
+		t.Fatalf("transfer %s and analysis %ds must be separate budgets", transfer, req.TimeoutSeconds)
+	}
+	if !SampleLinkValid(f.gateway.sampleKey, parts[0], parts[1], parts[2], time.Now().Add(transfer-time.Second)) {
+		t.Fatal("the public sample link must stay valid for the whole transfer budget")
+	}
+	if SampleLinkValid(f.gateway.sampleKey, parts[0], parts[1], parts[2], time.Now().Add(transfer+time.Minute)) {
+		t.Fatal("the public sample link must not outlive the transfer budget")
 	}
 	f.gateway.mu.Lock()
 	expires := f.gateway.runs[req.Run].sampleExpires
 	f.gateway.mu.Unlock()
-	if time.Until(expires) < time.Duration(req.TimeoutSeconds-1)*time.Second {
-		t.Fatalf("the gateway sample token expires at %s, before the run's deadline", expires)
+	if time.Until(expires) < transfer-time.Second || time.Until(expires) > transfer+time.Second {
+		t.Fatalf("the gateway sample token expires at %s, not at the end of the transfer budget", expires)
 	}
 }
 
@@ -656,5 +663,23 @@ func TestASampleLinkCoversTheLongestRun(t *testing.T) {
 	parts := strings.Split(strings.TrimPrefix(link, "https://rea.example"+SampleLinkPath), "/")
 	if !SampleLinkValid(key, parts[0], parts[1], parts[2], now) {
 		t.Fatal("a link that lasts as long as the longest run must be accepted")
+	}
+}
+
+func TestASampleThatArrivesTooLateIsNotRetriedAsIfNeverStarted(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	sessionID := f.hello(1)
+	done, stop := f.start(f.spec(), "")
+	defer stop()
+	code, req := f.next(sessionID)
+	if code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if code, _ := f.call(http.MethodPost, routeRuns+req.Run+"/"+partExit, testToken, Exit{Session: sessionID, Code: refusedExit, TimedOut: true, Diagnostics: "the sample transfer did not finish in time"}, nil); code != http.StatusNoContent {
+		t.Fatal(code)
+	}
+	got := <-done
+	if !errors.Is(got.err, sandbox.ErrSampleTransfer) || errors.Is(got.err, sandbox.ErrNotStarted) {
+		t.Fatalf("a transfer that ran out of time must be told apart from a run that never started: %+v", got)
 	}
 }
