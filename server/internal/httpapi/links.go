@@ -36,7 +36,7 @@ func (w *watched) Read(buffer []byte) (int, error) {
 func (a *API) linkFailure(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, remote.ErrBadLink):
-		a.fail(w, http.StatusBadRequest, "expected a GitHub release download link: https://github.com/{owner}/{repo}/releases/download/{tag}/{file}")
+		a.fail(w, http.StatusBadRequest, "expected an https download link on the default port, without a user name or password, pointing to a public address")
 	case errors.Is(err, remote.ErrBusy):
 		w.Header().Set("Retry-After", linkRetrySeconds)
 		a.fail(w, http.StatusServiceUnavailable, "other downloads are in progress, try again shortly")
@@ -47,10 +47,10 @@ func (a *API) linkFailure(w http.ResponseWriter, err error) {
 		a.fail(w, http.StatusGatewayTimeout, "the download took too long")
 	case errors.Is(err, remote.ErrForbiddenHost), errors.Is(err, remote.ErrPrivateAddress):
 		a.Log.Printf("link fetch refused: %v", err)
-		a.fail(w, http.StatusBadGateway, "the link led somewhere other than GitHub's file servers")
+		a.fail(w, http.StatusBadGateway, "the link or one of its redirects pointed to a non-public address or a non-https location")
 	default:
 		a.Log.Printf("link fetch failed: %v", err)
-		a.fail(w, http.StatusBadGateway, "the file could not be downloaded from GitHub; check that the release and file exist and are public")
+		a.fail(w, http.StatusBadGateway, "the file could not be downloaded; check that the link is public and leads directly to the file")
 	}
 }
 

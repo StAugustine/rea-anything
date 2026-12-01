@@ -1,11 +1,12 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -41,15 +42,21 @@ func withLinks(t *testing.T, f *fixture, files map[string][]byte) {
 		t.Fatal(err)
 	}
 	transport, _ := origin.Client().Transport.(*http.Transport)
+	dialer := &net.Dialer{Timeout: time.Second}
 	fetcher := &remote.Fetcher{
-		Origin: origin.URL, Hosts: []string{parsed.Host}, MaxBytes: f.api.Uploads.MaxBytes, Timeout: 5 * time.Second,
-		Guard: func(netip.AddrPort) error { return nil }, TLS: transport.TLSClientConfig,
+		MaxBytes: f.api.Uploads.MaxBytes, Timeout: 5 * time.Second, TLS: transport.TLSClientConfig,
+		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+			if address != "example.com:443" {
+				return nil, remote.ErrPrivateAddress
+			}
+			return dialer.DialContext(ctx, network, parsed.Host)
+		},
 	}
 	f.api.Links = fetcher.Ready(1)
 }
 
 func linkBody(path string) string {
-	encoded, _ := json.Marshal(map[string]string{"url": "https://github.com" + path})
+	encoded, _ := json.Marshal(map[string]string{"url": "https://example.com" + path})
 	return string(encoded)
 }
 
@@ -84,17 +91,17 @@ func TestFetchUploadQueuesAReleaseFileAndRefusesEverythingElse(t *testing.T) {
 		t.Fatalf("%d %s", again.StatusCode, data)
 	}
 	for path, want := range map[string]int{
-		"/o/r/releases/download/v1/notes.txt": http.StatusUnsupportedMediaType,
-		"/o/r/releases/download/v1/big.apk":   http.StatusRequestEntityTooLarge,
-		"/o/r/releases/download/v1/gone.apk":  http.StatusBadGateway,
-		"/o/r/releases/download/v1/cut.apk":   http.StatusBadGateway,
-		"/o/r/archive/main.zip":               http.StatusBadRequest,
+		"/o/r/releases/download/v1/notes.txt":  http.StatusUnsupportedMediaType,
+		"/o/r/releases/download/v1/big.apk":    http.StatusRequestEntityTooLarge,
+		"/o/r/releases/download/v1/gone.apk":   http.StatusBadGateway,
+		"/o/r/releases/download/v1/cut.apk":    http.StatusBadGateway,
+		"/o/r/gone.apk?token=link-secret-0001": http.StatusBadGateway,
 	} {
 		if resp, data := f.postJSON(t, "/api/uploads/links", "", linkBody(path)); resp.StatusCode != want {
 			t.Errorf("%s: %d %s, want %d", path, resp.StatusCode, data, want)
 		}
 	}
-	for _, body := range []string{`{"url":"http://169.254.169.254/latest/meta-data"}`, `{"url":"https://github.com.evil.example/o/r/releases/download/v1/app.apk"}`, `not json`, `{}`, `{"url":"` + strings.Repeat("a", 5000) + `"}`} {
+	for _, body := range []string{`{"url":"http://169.254.169.254/latest/meta-data"}`, `{"url":"https://127.0.0.1/app.apk"}`, `{"url":"https://example.com:8443/app.apk"}`, `{"url":"https://u:p@example.com/app.apk"}`, `not json`, `{}`, `{"url":"` + strings.Repeat("a", 5000) + `"}`} {
 		if resp, _ := f.postJSON(t, "/api/uploads/links", "", body); resp.StatusCode != http.StatusBadRequest {
 			t.Errorf("%.60s: %d", body, resp.StatusCode)
 		}
@@ -104,6 +111,9 @@ func TestFetchUploadQueuesAReleaseFileAndRefusesEverythingElse(t *testing.T) {
 	}
 	if strings.Contains(f.logs.String(), created.OwnerToken) {
 		t.Fatal("owner token in the log")
+	}
+	if strings.Contains(f.logs.String(), "link-secret-0001") || strings.Contains(f.logs.String(), "example.com") {
+		t.Fatalf("the link reached the log: %s", f.logs.String())
 	}
 }
 
@@ -119,7 +129,7 @@ func TestFetchUploadCountsEveryAttemptAgainstTheAddress(t *testing.T) {
 	if resp, data := f.postJSON(t, "/api/uploads/links", "", linkBody("/o/r/releases/download/v1/app.apk")); resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("failed downloads were free: %d %s", resp.StatusCode, data)
 	}
-	if resp, _ := f.postJSON(t, "/api/uploads/links", "", linkBody("/o/r/archive/x.zip")); resp.StatusCode != http.StatusBadRequest {
+	if resp, _ := f.postJSON(t, "/api/uploads/links", "", `{"url":"http://example.com/x.zip"}`); resp.StatusCode != http.StatusBadRequest {
 		t.Fatal("a malformed link should be refused before the limit is consulted")
 	}
 }

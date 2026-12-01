@@ -179,7 +179,7 @@ func runAPI(ctx context.Context, args []string, stderr io.Writer) error {
 	flags.IntVar(&limits.OwnerDaily, "owner-daily", limits.OwnerDaily, "platform-key jobs one owner may start per day")
 	flags.IntVar(&limits.IPHourly, "ip-hourly", limits.IPHourly, "uploads one address may make per hour")
 	flags.IntVar(&limits.IPPlatformDaily, "ip-platform-daily", limits.IPPlatformDaily, "platform-key jobs one address may start per day, whatever owner token it sends")
-	linkFetch := flags.Bool("link-fetch", false, "accept GitHub release download links and fetch the file from the server; needs outbound HTTPS to github.com and its file hosts")
+	linkFetch := flags.Bool("link-fetch", false, "accept https download links and fetch the file from the server; needs outbound HTTPS (port 443) to public addresses")
 	linkTimeout := flags.Duration("link-timeout", defaultLinkTimeout, "longest one download from a link may take")
 	linkSlots := flags.Int("link-concurrency", defaultLinkSlots, "downloads from links running at once")
 	accept := flags.String("accept", string(filekind.APK), "comma-separated file kinds accepted for analysis")

@@ -246,10 +246,20 @@ export async function uploadFile(file: File, modelKey: string, onProgress?: Prog
   return (await submitFile(file, modelKey, options)).jobId;
 }
 
-const releaseLink = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*\/releases\/download\/[^/?#\s]+\/[^/?#\s]+$/;
 
-export function isReleaseLink(value: string): boolean {
-  return value.length <= 2048 && releaseLink.test(value.trim());
+const linkRequirement = "仅支持公开的 https 下载链接（默认 443 端口，不含账号密码），如 https://example.com/app.apk。";
+
+export function linkProblem(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (trimmed === "" || trimmed.length > 2048 || /\s/.test(trimmed)) return linkRequirement;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return linkRequirement;
+  }
+  if (parsed.protocol !== "https:" || parsed.hostname === "" || parsed.username !== "" || parsed.password !== "" || (parsed.port !== "" && parsed.port !== "443")) return linkRequirement;
+  return undefined;
 }
 
 export async function submitLink(link: string, modelKey: string, rerun = false): Promise<Submitted> {
@@ -262,11 +272,11 @@ export function linkErrorText(error: unknown): string {
   if (!(error instanceof ApiError)) return "拉取文件失败，请检查网络后重试。";
   switch (error.status) {
     case 400:
-      return error.message.includes("key") ? "密钥格式有误，或服务端未开启自带密钥。" : "仅支持 GitHub Release 文件下载链接，格式如 https://github.com/owner/repo/releases/download/tag/file。";
+      return error.message.includes("key") ? "密钥格式有误，或服务端未开启自带密钥。" : linkRequirement;
     case 404:
       return "服务端未开启链接拉取功能，请直接上传文件。";
     case 502:
-      return "未能从 GitHub 拉取该文件，请确认 Release 与文件存在且仓库为公开状态。";
+      return error.message.includes("non-public") ? "链接或它的跳转指向了内网地址或非 https 地址，服务端不会去取。" : "未能拉取该文件，请确认链接公开可访问，且直接指向文件本身而不是下载页。";
     case 504:
       return "下载超时，请稍后重试或直接上传文件。";
     case 503:

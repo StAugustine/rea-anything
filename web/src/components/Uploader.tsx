@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
-import { defaultMaxUploadBytes, earlierText, fetchIntake, isFormatRefusal, isReleaseLink, linkErrorText, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
+import { defaultMaxUploadBytes, earlierText, fetchIntake, isFormatRefusal, linkErrorText, linkProblem, submitFile, submitLink, uploadErrorText, type Intake } from "@/lib/api";
 import { acceptedText, formatBytes } from "@/lib/format";
 import { publicQueueText } from "@/lib/queue-view";
 import { addSample, uploadView, type RateSample, type UploadView } from "@/lib/upload-rate";
@@ -119,8 +119,9 @@ export function Uploader() {
   async function startLink(rerun = false) {
     if (busy) return;
     setEarlier(undefined);
-    if (!isReleaseLink(link)) {
-      setError("仅支持 GitHub Release 文件下载链接，格式如 https://github.com/owner/repo/releases/download/tag/file。");
+    const problem = linkProblem(link);
+    if (problem) {
+      setError(problem);
       return;
     }
     if (!agreed) {
@@ -247,7 +248,7 @@ export function Uploader() {
 
       {intake?.links ? (
         <form className={styles.linkRow} onSubmit={onLink}>
-          <label htmlFor={linkId}>或粘贴 GitHub Release 下载链接，由服务端拉取</label>
+          <label htmlFor={linkId}>或粘贴文件的 https 下载链接，由服务端拉取</label>
           <span className={styles.linkField}>
             <input
               id={linkId}
@@ -257,7 +258,7 @@ export function Uploader() {
               spellCheck={false}
               value={link}
               onChange={(event) => setLink(event.target.value)}
-              placeholder="https://github.com/owner/repo/releases/download/tag/file"
+              placeholder="https://example.com/app.apk"
             />
             <button type="submit" className={siteStyles.buttonDark} disabled={busy || link.trim() === ""}>
               拉取并分析
@@ -299,10 +300,15 @@ export function Uploader() {
 }
 
 function linkName(value: string): string {
-  const last = value.trim().split("/").pop() ?? "";
+  let last = "";
   try {
-    return decodeURIComponent(last) || "GitHub Release";
+    last = new URL(value.trim()).pathname.split("/").pop() ?? "";
   } catch {
-    return last || "GitHub Release";
+    return "下载链接";
+  }
+  try {
+    return decodeURIComponent(last) || "下载链接";
+  } catch {
+    return last || "下载链接";
   }
 }
