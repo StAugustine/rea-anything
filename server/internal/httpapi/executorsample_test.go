@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -45,5 +47,40 @@ func TestExecutorsFetchSamplesOnlyWithTheSampleKeyAndASignedLink(t *testing.T) {
 	expired := strings.TrimPrefix(executor.SampleLink(f.server.URL, key, job.UploadID, time.Now().Add(-time.Second)), f.server.URL)
 	if resp, _ := f.do(t, http.MethodGet, expired, key, "", nil); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("expired link: %d", resp.StatusCode)
+	}
+}
+
+func TestAnExecutorCanResumeASampleDownload(t *testing.T) {
+	f := newFixture(t)
+	created := f.upload(t, "")
+	job, err := f.api.Store.GetJob(context.Background(), created.JobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := executor.SampleKey(sampleTestToken)
+	f.api.ExecutorSampleKey = key
+	whole := apk(t)
+	req, err := http.NewRequest(http.MethodGet, executor.SampleLink(f.server.URL, key, job.UploadID, time.Now().Add(5*time.Minute)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Range", "bytes=10-")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	rest, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "bytes 10-" + strconv.Itoa(len(whole)-1) + "/" + strconv.Itoa(len(whole))
+	if resp.StatusCode != http.StatusPartialContent || resp.Header.Get("Content-Range") != want || string(rest) != string(whole[10:]) {
+		t.Fatalf("%d %q, %d bytes", resp.StatusCode, resp.Header.Get("Content-Range"), len(rest))
 	}
 }

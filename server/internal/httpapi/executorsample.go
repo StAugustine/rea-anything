@@ -3,10 +3,8 @@ package httpapi
 import (
 	"crypto/sha256"
 	"crypto/subtle"
-	"io"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"rea-anything/server/internal/executor"
@@ -51,8 +49,5 @@ func (a *API) executorSample(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
-	if _, err := io.Copy(w, file); err != nil {
-		a.Log.Printf("executor sample %s: send: %v", id, err)
-	}
+	http.ServeContent(w, r, "", info.ModTime(), file)
 }

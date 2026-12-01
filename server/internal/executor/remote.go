@@ -141,7 +141,7 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 	g.mu.Lock()
 	if reserved.session.dead {
 		g.mu.Unlock()
-		return sandbox.Exit{}, ErrExecutorLost
+		return sandbox.Exit{}, notStarted(ErrExecutorLost)
 	}
 	g.runs[req.Run] = work
 	g.mu.Unlock()
@@ -153,7 +153,7 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 	select {
 	case reserved.session.queue <- work:
 	default:
-		return sandbox.Exit{}, errors.New("the executor has no free lane")
+		return sandbox.Exit{}, notStarted(errors.New("the executor has no free lane"))
 	}
 	if spec.Remote.RunsOn != nil {
 		spec.Remote.RunsOn(reserved.session.name)
@@ -169,9 +169,19 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 		}
 	}()
 	exit, err := r.await(ctx, work)
+	if !work.sandboxAnnounced() {
+		err = notStarted(err)
+	}
 	work.close(err)
 	<-handled
 	return exit, err
+}
+
+func notStarted(err error) error {
+	if err == nil {
+		err = errors.New("the executor ended the run before its sandbox")
+	}
+	return fmt.Errorf("%w: %w", sandbox.ErrNotStarted, err)
 }
 
 func (r *Remote) await(ctx context.Context, work *run) (sandbox.Exit, error) {

@@ -3,8 +3,6 @@ package executor
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,13 +40,19 @@ type Engine interface {
 }
 
 type AgentTimings struct {
-	Beat   time.Duration
-	GiveUp time.Duration
-	Retry  time.Duration
+	Beat    time.Duration
+	GiveUp  time.Duration
+	Retry   time.Duration
+	Backoff time.Duration
+	Stall   time.Duration
 }
 
 func DefaultAgentTimings() AgentTimings {
-	return AgentTimings{Beat: 2 * time.Second, GiveUp: 15 * time.Second, Retry: 5 * time.Second}
+	return AgentTimings{Beat: 2 * time.Second, GiveUp: 15 * time.Second, Retry: 5 * time.Second, Backoff: time.Second, Stall: 30 * time.Second}
+}
+
+func (t AgentTimings) valid() bool {
+	return t.Beat > 0 && t.GiveUp > 0 && t.Retry > 0 && t.Backoff > 0 && t.Stall > 0
 }
 
 type Agent struct {
@@ -126,7 +130,7 @@ func (a *Agent) post(ctx context.Context, path string, body, into any) (int, err
 func (a *Agent) hello(ctx context.Context) error {
 	var welcome Welcome
 	_, err := a.post(ctx, routeHello, Hello{
-		Executor: a.Name, Arch: a.Arch, RunnerDigest: a.RunnerDigest, ProfileDigest: a.ProfileDigest,
+		Protocol: Protocol, Executor: a.Name, Arch: a.Arch, RunnerDigest: a.RunnerDigest, ProfileDigest: a.ProfileDigest,
 		Lanes: a.Lanes, Ceiling: a.Ceiling,
 	}, &welcome)
 	if err != nil {
@@ -186,6 +190,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.Lanes < 1 || a.Lanes > maxLanes || a.RunnerDigest == "" || a.Key == "" {
 		return errors.New("the executor needs 1 to 16 lanes, a runner digest and a model key")
 	}
+	if !a.Timings.valid() {
+		return errors.New("the executor needs positive timings")
+	}
 	if err := a.Limits.Validate(); err != nil {
 		return err
 	}
@@ -243,55 +250,6 @@ func (a *Agent) publicLink(req RunRequest) (string, bool) {
 	return req.SampleURL, strings.HasPrefix(req.SampleURL, a.PublicBase+SampleLinkPath)
 }
 
-func (a *Agent) fetchSample(ctx context.Context, req RunRequest) (string, string, error) {
-	if link, ok := a.publicLink(req); ok {
-		path, err := a.download(ctx, a.PublicClient, link, SampleKey(a.Token), nil, req)
-		if err == nil {
-			return path, "public", nil
-		}
-		a.Log.Printf("run %s: public sample link failed, using the gateway: %v", req.Run, err)
-	}
-	path, err := a.download(ctx, a.Client, a.Server+routeRuns+req.Run+"/"+partSample, a.Token, map[string]string{sampleToken: req.SampleToken}, req)
-	return path, "gateway", err
-}
-
-func (a *Agent) download(ctx context.Context, client *http.Client, link, bearer string, header map[string]string, req RunRequest) (string, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
-	if err != nil {
-		return "", err
-	}
-	httpReq.Header.Set("Authorization", "Bearer "+bearer)
-	for key, value := range header {
-		httpReq.Header.Set(key, value)
-	}
-	resp, err := client.Do(httpReq)
-	if err != nil {
-		return "", err
-	}
-	defer func() {
-		if closeErr := resp.Body.Close(); closeErr != nil {
-			a.Log.Printf("close sample: %v", closeErr)
-		}
-	}()
-	if resp.StatusCode != http.StatusOK {
-		return "", httpStatusError{code: resp.StatusCode}
-	}
-	path := filepath.Join(a.SampleDir, req.Run)
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, sampleFileMode)
-	if err != nil {
-		return "", err
-	}
-	hash := sha256.New()
-	written, copyErr := io.Copy(io.MultiWriter(file, hash), io.LimitReader(resp.Body, req.SampleBytes+1))
-	if err := errors.Join(copyErr, file.Chmod(sampleFileMode), file.Close()); err != nil {
-		return "", errors.Join(err, os.Remove(path))
-	}
-	if written != req.SampleBytes || hex.EncodeToString(hash.Sum(nil)) != req.SampleSHA256 {
-		return "", errors.Join(errors.New("the sample does not match its size and digest"), os.Remove(path))
-	}
-	return path, nil
-}
-
 func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	out := &sender{agent: a, session: sessionID, run: req.Run, scrub: newScrubber(a.Key), lastOK: time.Now()}
 	chosen, err := a.check(req)
@@ -307,11 +265,9 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	defer stopBeat()
 	go out.heartbeat(beating)
 	began := time.Now()
-	path, route, err := a.fetchSample(runCtx, req)
+	path := filepath.Join(a.SampleDir, req.Run)
+	route, err := a.fetchSample(runCtx, req, path)
 	discard := func() {
-		if path == "" {
-			return
-		}
 		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 			a.Log.Printf("run %s: remove sample: %v", req.Run, removeErr)
 		}
@@ -334,6 +290,10 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	if runCtx.Err() != nil {
 		stopBeat()
 		out.exit(ctx, Exit{Code: refusedExit, Diagnostics: "stopped before the sandbox started"})
+		return
+	}
+	if !out.announce(runCtx) {
+		stopBeat()
 		return
 	}
 	spec := sandbox.Spec{

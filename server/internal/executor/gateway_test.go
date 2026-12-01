@@ -158,7 +158,7 @@ func (f *fixture) call(method, path, token string, body any, header map[string]s
 
 func (f *fixture) hello(lanes int) string {
 	f.t.Helper()
-	code, data := f.call(http.MethodPost, routeHello, testToken, Hello{Executor: "mac", Arch: "arm64", RunnerDigest: testRunner, ProfileDigest: f.digest, Lanes: lanes, Ceiling: roomy}, nil)
+	code, data := f.call(http.MethodPost, routeHello, testToken, Hello{Protocol: Protocol, Executor: "mac", Arch: "arm64", RunnerDigest: testRunner, ProfileDigest: f.digest, Lanes: lanes, Ceiling: roomy}, nil)
 	if code != http.StatusOK {
 		f.t.Fatalf("hello: %d %s", code, data)
 	}
@@ -183,7 +183,7 @@ func (f *fixture) next(sessionID string) (int, RunRequest) {
 
 func (f *fixture) batch(sessionID, run string, seq int64, data string) (int, BatchReply) {
 	f.t.Helper()
-	code, body := f.call(http.MethodPost, routeRuns+run+"/"+partOutput, testToken, Batch{Session: sessionID, Seq: seq, Data: []byte(data)}, nil)
+	code, body := f.call(http.MethodPost, routeRuns+run+"/"+partOutput, testToken, Batch{Session: sessionID, Seq: seq, Data: []byte(data), Sandbox: true}, nil)
 	var r BatchReply
 	if code == http.StatusOK {
 		if err := json.Unmarshal(body, &r); err != nil {
@@ -267,7 +267,7 @@ func TestGatewayNeedsAStrongTokenAndDigests(t *testing.T) {
 
 func TestHelloRefusesAMismatchedExecutor(t *testing.T) {
 	f := newFixture(t, fastTimings())
-	good := Hello{Executor: "mac", Arch: "arm64", RunnerDigest: testRunner, ProfileDigest: f.digest, Lanes: 1, Ceiling: roomy}
+	good := Hello{Protocol: Protocol, Executor: "mac", Arch: "arm64", RunnerDigest: testRunner, ProfileDigest: f.digest, Lanes: 1, Ceiling: roomy}
 	cases := map[string]func(*Hello){
 		"runner digest":  func(h *Hello) { h.RunnerDigest = "other" },
 		"profile digest": func(h *Hello) { h.ProfileDigest = "other" },
@@ -364,7 +364,44 @@ func TestASilentExecutorLosesTheRun(t *testing.T) {
 	if code, _ := f.next(sessionID); code != http.StatusOK {
 		t.Fatal(code)
 	}
-	if got := <-done; !errors.Is(got.err, ErrExecutorLost) {
+	if got := <-done; !errors.Is(got.err, ErrExecutorLost) || !errors.Is(got.err, sandbox.ErrNotStarted) {
+		t.Fatalf("a run lost before its sandbox was announced never started: %+v", got)
+	}
+}
+
+func TestARunLostAfterItsSandboxWasAnnouncedMayHaveStarted(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	sessionID := f.hello(1)
+	done, stop := f.start(f.spec(), "")
+	defer stop()
+	code, req := f.next(sessionID)
+	if code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if code, _ := f.batch(sessionID, req.Run, 0, ""); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if got := <-done; !errors.Is(got.err, ErrExecutorLost) || errors.Is(got.err, sandbox.ErrNotStarted) {
+		t.Fatalf("once announced, a lost run must not be retried elsewhere: %+v", got)
+	}
+}
+
+func TestAHeartbeatWithoutTheSandboxStillCountsAsNotStarted(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	sessionID := f.hello(1)
+	done, stop := f.start(f.spec(), "")
+	defer stop()
+	code, req := f.next(sessionID)
+	if code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if code, _ := f.call(http.MethodPost, routeRuns+req.Run+"/"+partOutput, testToken, Batch{Session: sessionID, Seq: 0}, nil); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if code, _ := f.call(http.MethodPost, routeRuns+req.Run+"/"+partExit, testToken, Exit{Session: sessionID, Code: refusedExit, Diagnostics: "the sample could not be fetched"}, nil); code != http.StatusNoContent {
+		t.Fatal(code)
+	}
+	if got := <-done; !errors.Is(got.err, sandbox.ErrNotStarted) || got.exit.Code != refusedExit {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -374,8 +411,23 @@ func TestAnUntakenRunIsLost(t *testing.T) {
 	f.hello(1)
 	done, stop := f.start(f.spec(), "")
 	defer stop()
-	if got := <-done; !errors.Is(got.err, ErrExecutorLost) {
+	if got := <-done; !errors.Is(got.err, ErrExecutorLost) || !errors.Is(got.err, sandbox.ErrNotStarted) {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestTheGatewayResumesASampleFromAnOffset(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	sessionID := f.hello(1)
+	_, stop := f.start(f.spec(), "")
+	defer stop()
+	code, req := f.next(sessionID)
+	if code != http.StatusOK {
+		t.Fatal(code)
+	}
+	header := map[string]string{sampleToken: req.SampleToken, "Range": "bytes=8-"}
+	if code, data := f.call(http.MethodGet, routeRuns+req.Run+"/"+partSample, testToken, nil, header); code != http.StatusPartialContent || string(data) != "bytes" {
+		t.Fatalf("%d %q", code, data)
 	}
 }
 

@@ -89,6 +89,11 @@ CREATE TABLE IF NOT EXISTS takedowns (
 	created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS jobs_kept_local (
+	job_id TEXT PRIMARY KEY REFERENCES jobs (id),
+	returned_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS job_activity (
 	job_id TEXT PRIMARY KEY,
 	tool TEXT NOT NULL,

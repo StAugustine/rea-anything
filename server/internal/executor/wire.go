@@ -16,6 +16,7 @@ const (
 	sampleToken = "X-Sample-Token"
 	maxLanes    = 16
 	maxBatch    = 1 << 20
+	Protocol    = 2
 )
 
 var ErrExecutorLost = errors.New("the remote executor stopped answering")
@@ -31,6 +32,7 @@ func (r Resources) covers(need Resources) bool {
 }
 
 type Hello struct {
+	Protocol      int       `json:"protocol"`
 	Executor      string    `json:"executor"`
 	Arch          string    `json:"arch"`
 	RunnerDigest  string    `json:"runner_digest"`
@@ -63,6 +65,7 @@ type Batch struct {
 	Session string `json:"session"`
 	Seq     int64  `json:"seq"`
 	Data    []byte `json:"data"`
+	Sandbox bool   `json:"sandbox"`
 }
 
 type BatchReply struct {

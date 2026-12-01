@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1294,5 +1295,84 @@ func TestTimeScaleStretchesEveryWallClockLimitForSlowerRuntimes(t *testing.T) {
 	tiered := profile.Profile{Tiers: []profile.Tier{{UpToBytes: 100, Timeout: 25 * time.Minute, MemoryBytes: 1 << 30}}}
 	if limits, memory := h.worker.limitsFor(tiered, 1); limits.Timeout != 50*time.Minute || memory != 1<<30 {
 		t.Fatalf("a profile tier doubles too, memory stays: %+v %d", limits, memory)
+	}
+}
+
+func waitForStatus(t *testing.T, h *harness, id string, want ...string) store.Job {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		job, err := h.worker.Store.GetJob(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(want, job.Status) {
+			return job
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("job %s stayed %s", id, job.Status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func runLanes(t *testing.T, h *harness) func() {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	finished := make(chan error, 1)
+	go func() { finished <- h.worker.Run(ctx) }()
+	return func() {
+		cancel()
+		if err := <-finished; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestARemoteRunThatNeverStartedGoesBackToTheLocalLanes(t *testing.T) {
+	local := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+	remote := &roomySandbox{room: true, fakeSandbox: fakeSandbox{err: fmt.Errorf("%w: the sample could not be fetched", sandbox.ErrNotStarted)}}
+	h := newHarness(t, local)
+	h.worker.Remote, h.worker.RemoteLanes = remote, 1
+	h.enqueue(t, "plat")
+	stop := runLanes(t, h)
+	job := waitForStatus(t, h, "plat", store.StatusCompleted, store.StatusFailed)
+	time.Sleep(100 * time.Millisecond)
+	stop()
+	if job.Status != store.StatusCompleted || len(remote.specs) != 1 || len(local.specs) != 1 {
+		t.Fatalf("the job must be retried locally once: %+v, %d remote, %d local", job, len(remote.specs), len(local.specs))
+	}
+	if !strings.Contains(h.logs.String(), "goes back to the local lanes") {
+		t.Fatalf("the worker log must say so: %s", h.logs.String())
+	}
+}
+
+func TestARemoteRunThatStartedIsNotRunTwice(t *testing.T) {
+	local := &fakeSandbox{lines: []string{stepEvent, finalEvent}}
+	remote := &roomySandbox{room: true, fakeSandbox: fakeSandbox{lines: []string{stepEvent}, err: errors.New("the remote executor stopped answering")}}
+	h := newHarness(t, local)
+	h.worker.Remote, h.worker.RemoteLanes = remote, 1
+	h.enqueue(t, "plat")
+	stop := runLanes(t, h)
+	job := waitForStatus(t, h, "plat", store.StatusCompleted, store.StatusFailed)
+	time.Sleep(100 * time.Millisecond)
+	stop()
+	if job.Status != store.StatusFailed || len(local.specs) != 0 {
+		t.Fatalf("a run that may have spent money must not be repeated: %+v, %d local", job, len(local.specs))
+	}
+}
+
+func TestANeverStartedRunFailsWhenThereIsNoLocalLane(t *testing.T) {
+	remote := &fakeSandbox{err: fmt.Errorf("%w: refused", sandbox.ErrNotStarted)}
+	h := newHarness(t, &fakeSandbox{})
+	h.worker.Concurrency = 0
+	h.worker.Remote, h.worker.RemoteLanes = remote, 1
+	h.enqueue(t, "plat")
+	stop := runLanes(t, h)
+	job := waitForStatus(t, h, "plat", store.StatusCompleted, store.StatusFailed)
+	time.Sleep(100 * time.Millisecond)
+	stop()
+	if job.Status != store.StatusFailed || len(remote.specs) != 1 {
+		t.Fatalf("without a local lane the job must fail rather than wait forever: %+v, %d remote runs", job, len(remote.specs))
 	}
 }

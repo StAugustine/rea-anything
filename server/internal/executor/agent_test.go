@@ -83,7 +83,7 @@ func (f *fixture) agent(engine Engine, recorder nullRecorder) *Agent {
 		SampleDir: dir, HostSampleDir: dir,
 		Recorder: func(context.Context, string) (dshrun.Recorder, error) { return recorder, nil },
 		Limits:   dshrun.Limits{MaxSteps: 50, MaxTokens: 1 << 40, Timeout: time.Minute},
-		Timings:  AgentTimings{Beat: 100 * time.Millisecond, GiveUp: 400 * time.Millisecond, Retry: 50 * time.Millisecond},
+		Timings:  AgentTimings{Beat: 100 * time.Millisecond, GiveUp: 400 * time.Millisecond, Retry: 50 * time.Millisecond, Backoff: 10 * time.Millisecond, Stall: 300 * time.Millisecond},
 		Log:      log.New(io.Discard, "", 0),
 	}
 }
@@ -184,8 +184,8 @@ func TestATamperedSampleIsNotAnalyzed(t *testing.T) {
 	spec.Remote.SHA256 = strings.Repeat("0", 64)
 	done, stop := f.start(spec, "")
 	defer stop()
-	if got := <-done; got.err != nil || got.exit.Code != refusedExit {
-		t.Fatalf("%+v", got)
+	if got := <-done; !errors.Is(got.err, sandbox.ErrNotStarted) || got.exit.Code != refusedExit {
+		t.Fatalf("a run refused before its sandbox must say it never started: %+v", got)
 	}
 	if len(engine.specs) != 0 {
 		t.Fatal("a sample that does not match its digest was analyzed")
@@ -330,8 +330,8 @@ func TestAnExecutorRefusesAMalformedJobID(t *testing.T) {
 	spec.Remote.Job = "j1\ninjected"
 	done, stop := f.start(spec, "")
 	defer stop()
-	if got := <-done; got.err != nil || got.exit.Code != refusedExit {
-		t.Fatalf("%+v", got)
+	if got := <-done; !errors.Is(got.err, sandbox.ErrNotStarted) || got.exit.Code != refusedExit {
+		t.Fatalf("a run refused before its sandbox must say it never started: %+v", got)
 	}
 	engine.mu.Lock()
 	defer engine.mu.Unlock()

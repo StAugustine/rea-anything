@@ -17,11 +17,12 @@ type sender struct {
 	scrub   *scrubber
 	cancel  context.CancelFunc
 
-	mu     sync.Mutex
-	seq    int64
-	lastOK time.Time
-	sent   time.Time
-	gone   bool
+	mu      sync.Mutex
+	seq     int64
+	lastOK  time.Time
+	sent    time.Time
+	gone    bool
+	sandbox bool
 }
 
 func (s *sender) stop() {
@@ -36,7 +37,7 @@ func (s *sender) send(ctx context.Context, data []byte) {
 	if s.gone {
 		return
 	}
-	batch := Batch{Session: s.session, Seq: s.seq, Data: data}
+	batch := Batch{Session: s.session, Seq: s.seq, Data: data, Sandbox: s.sandbox}
 	for {
 		var reply BatchReply
 		_, err := s.agent.post(context.WithoutCancel(ctx), routeRuns+s.run+"/"+partOutput, batch, &reply)
@@ -63,6 +64,16 @@ func (s *sender) send(ctx context.Context, data []byte) {
 		}
 		time.Sleep(s.agent.Timings.Beat / 4)
 	}
+}
+
+func (s *sender) announce(ctx context.Context) bool {
+	s.mu.Lock()
+	s.sandbox = true
+	s.mu.Unlock()
+	s.send(ctx, nil)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.gone
 }
 
 func (s *sender) idle() bool {

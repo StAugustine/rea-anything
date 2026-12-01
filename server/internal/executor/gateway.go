@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
@@ -157,6 +156,8 @@ func reply(w http.ResponseWriter, value any) {
 
 func (g *Gateway) refusal(h Hello) string {
 	switch {
+	case h.Protocol != Protocol:
+		return "protocol"
 	case !executorName.MatchString(h.Executor):
 		return "executor name"
 	case h.RunnerDigest != g.runnerDigest:
@@ -305,10 +306,14 @@ func (g *Gateway) sample(w http.ResponseWriter, r *http.Request, found *run) {
 			g.log.Printf("run %s: close sample: %v", found.request.Run, err)
 		}
 	}()
-	w.Header().Set("Content-Type", "application/octet-stream")
-	if _, err := io.Copy(w, file); err != nil {
-		g.log.Printf("run %s: send sample: %v", found.request.Run, err)
+	info, err := file.Stat()
+	if err != nil {
+		g.log.Printf("run %s: sample unavailable: %v", found.request.Run, err)
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
 	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	http.ServeContent(w, r, "", info.ModTime(), file)
 }
 
 func (g *Gateway) output(w http.ResponseWriter, r *http.Request, found *run) {

@@ -392,15 +392,19 @@ const (
 	LanePlatform Lane = "platform"
 	LaneUser     Lane = "user"
 	LaneRemote   Lane = "remote"
+	LaneReturned Lane = "returned"
 )
+
+const keptLocal = `id IN (SELECT job_id FROM jobs_kept_local)`
 
 const ownerFreeForUserKey = `(key_source = '` + KeyUser + `' AND owner NOT IN (SELECT owner FROM jobs WHERE status = '` + StatusRunning + `' AND key_source = '` + KeyUser + `'))`
 
 var laneQueries = map[Lane]string{
 	LanePlatform: `SELECT id FROM jobs WHERE status = ? AND (key_source = '` + KeyPlatform + `' OR ` + ownerFreeForUserKey + `)
 		ORDER BY key_source <> '` + KeyPlatform + `', created_at, id LIMIT 1`,
-	LaneUser:   `SELECT id FROM jobs WHERE status = ? AND ` + ownerFreeForUserKey + ` ORDER BY created_at, id LIMIT 1`,
-	LaneRemote: `SELECT id FROM jobs WHERE status = ? AND key_source = '` + KeyPlatform + `' ORDER BY created_at, id LIMIT 1`,
+	LaneUser:     `SELECT id FROM jobs WHERE status = ? AND ` + ownerFreeForUserKey + ` ORDER BY created_at, id LIMIT 1`,
+	LaneRemote:   `SELECT id FROM jobs WHERE status = ? AND key_source = '` + KeyPlatform + `' AND NOT ` + keptLocal + ` ORDER BY created_at, id LIMIT 1`,
+	LaneReturned: `SELECT id FROM jobs WHERE status = ? AND key_source = '` + KeyPlatform + `' AND ` + keptLocal + ` ORDER BY created_at, id LIMIT 1`,
 }
 
 func (s *Store) ClaimNextJobIn(ctx context.Context, lane Lane, now time.Time) (Job, error) {
@@ -418,6 +422,34 @@ func (s *Store) ClaimNextJobIn(ctx context.Context, lane Lane, now time.Time) (J
 		return Job{}, fmt.Errorf("claim job in %s lane: %w", lane, err)
 	}
 	return j, nil
+}
+
+func (s *Store) ReturnToLocal(ctx context.Context, id string, now time.Time) (err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("return job: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, tx.Rollback())
+		}
+	}()
+	result, err := tx.ExecContext(ctx,
+		`UPDATE jobs SET status = ?, started_at = NULL, steps = 0, spent_usd = 0 WHERE id = ? AND status = ? AND key_source = ? AND steps = 0 AND spent_usd = 0`,
+		StatusQueued, id, StatusRunning, KeyPlatform)
+	if err := expectOneRow(result, err, "return job", ErrInvalidTransition); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO jobs_kept_local (job_id, returned_at) VALUES (?, ?)`, id, millis(now)); err != nil {
+		return fmt.Errorf("return job: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM job_activity WHERE job_id = ?`, id); err != nil {
+		return fmt.Errorf("return job: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("return job: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) FinishJob(ctx context.Context, id string, r Result, now time.Time) error {
@@ -868,6 +900,7 @@ func (s *Store) DeleteJob(ctx context.Context, id, owner string, now time.Time) 
 		`DELETE FROM job_activity WHERE job_id = ?`,
 		`DELETE FROM job_apps WHERE job_id = ?`,
 		`DELETE FROM reports WHERE job_id = ?`,
+		`DELETE FROM jobs_kept_local WHERE job_id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, statement, id); err != nil {
 			return nil, fmt.Errorf("delete job: %w", err)

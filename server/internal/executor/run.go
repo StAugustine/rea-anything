@@ -35,6 +35,7 @@ type run struct {
 	output        int64
 	closed        bool
 	finished      bool
+	sandbox       bool
 }
 
 func (r *run) markTaken(now time.Time) {
@@ -60,9 +61,11 @@ func (r *run) claimSample(token string, now time.Time) bool {
 func (r *run) accept(b Batch, now time.Time) batchOutcome {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	switch {
-	case r.closed || !r.taken:
+	if r.closed || !r.taken {
 		return batchClosed
+	}
+	r.sandbox = r.sandbox || b.Sandbox
+	switch {
 	case b.Seq < r.nextSeq:
 		r.lastSeen = now
 		return batchTaken
@@ -102,6 +105,12 @@ func (r *run) close(err error) {
 	}
 	r.closed = true
 	r.writer.CloseWithError(err)
+}
+
+func (r *run) sandboxAnnounced() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.sandbox
 }
 
 func (r *run) silentSince(now time.Time, take, silence time.Duration) bool {

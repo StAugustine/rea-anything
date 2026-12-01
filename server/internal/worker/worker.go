@@ -199,37 +199,37 @@ func (w *Worker) sample(ctx context.Context, job store.Job) (path string, upload
 	return path, upload, err
 }
 
-func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) store.Result {
+func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (store.Result, bool) {
 	path, upload, err := w.sample(ctx, job)
 	if err != nil {
 		w.Log.Printf("job %s: sample unavailable: %v", job.ID, err)
-		return failed("the uploaded file is no longer available")
+		return failed("the uploaded file is no longer available"), false
 	}
 	intent, chosen, programBytes, refusal := w.plan(ctx, job, path, upload)
 	if refusal != "" {
-		return failed(refusal)
+		return failed(refusal), false
 	}
 	limits, memory := w.limitsFor(chosen, programBytes)
 	rates, err := w.Rates(ctx)
 	if err != nil {
 		w.Log.Printf("job %s: pricing unavailable: %v", job.ID, err)
-		return failed("model pricing could not be confirmed, so the analysis was not started")
+		return failed("model pricing could not be confirmed, so the analysis was not started"), false
 	}
 	creds, err := w.credentials(ctx, job)
 	if err != nil {
 		w.Log.Printf("job %s: model key unavailable: %v", job.ID, err)
-		return failed("the supplied model key is no longer available")
+		return failed("the supplied model key is no longer available"), false
 	}
 	meter, err := cost.NewMeter(job.ID, rates, creds.limits, creds.ledger, w.Now)
 	if errors.Is(err, cost.ErrDailyBudgetExceeded) {
-		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "today's platform budget is used up; try again tomorrow"}
+		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "today's platform budget is used up; try again tomorrow"}, false
 	}
 	if errors.Is(err, cost.ErrTotalBudgetExceeded) {
-		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "the platform budget is exhausted"}
+		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "the platform budget is exhausted"}, false
 	}
 	if err != nil {
 		w.Log.Printf("job %s: meter unavailable: %v", job.ID, err)
-		return failed("spend tracking is unavailable, so the analysis was not started")
+		return failed("spend tracking is unavailable, so the analysis was not started"), false
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
@@ -267,6 +267,10 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) s
 	exit, runErr := analyzer.Run(runCtx, spec, func(stdout io.Reader) {
 		outcome, streamErr = dshrun.Consume(stdout, meter, limits, events.handle)
 	})
+	if w.returnsToLocal(ctx, job, runErr, meter.Spent(), outcome.Steps+stored) {
+		w.Log.Printf("job %s: the remote sandbox never started (%v); the job goes back to the local lanes", job.ID, runErr)
+		return store.Result{}, true
+	}
 	result := store.Result{Report: scrub.clean(events.report), SpentUSD: meter.Spent(), Steps: outcome.Steps}
 	switch {
 	case exit.OutOfMemory && (outcome.Status == dshrun.StatusFailed || outcome.Status == "" && (runErr != nil || streamErr != nil || exit.Code != 0)):
@@ -295,13 +299,26 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) s
 	}
 	result.Redactions = scrub.found
 	w.Log.Printf("job %s: %s, %d steps, %d findings stored, %d rejected, %d redactions, $%.4f", job.ID, result.Status, result.Steps, stored, events.rejected, scrub.found, result.SpentUSD)
-	return result
+	return result, false
+}
+
+func (w *Worker) returnsToLocal(ctx context.Context, job store.Job, runErr error, spent float64, progress int) bool {
+	return errors.Is(runErr, sandbox.ErrNotStarted) && ctx.Err() == nil && w.Concurrency > 0 &&
+		job.KeySource == store.KeyPlatform && spent == 0 && progress == 0
 }
 
 func (w *Worker) process(ctx context.Context, job store.Job, analyzer Sandbox) {
-	result := w.analyze(ctx, job, analyzer)
+	result, returned := w.analyze(ctx, job, analyzer)
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
+	if returned {
+		err := w.Store.ReturnToLocal(finishCtx, job.ID, w.Now())
+		if err == nil {
+			return
+		}
+		w.Log.Printf("job %s: could not return it to the queue: %v", job.ID, err)
+		result = failed("the analysis sandbox failed")
+	}
 	if err := w.Store.FinishJob(finishCtx, job.ID, result, w.Now()); err != nil {
 		w.Log.Printf("job %s: could not record result: %v", job.ID, err)
 	}
@@ -372,10 +389,11 @@ func (w *Worker) drain(ctx context.Context, lane store.Lane, analyzer Sandbox) {
 		if err != nil {
 			return
 		}
-		job, err := store.Job{}, store.ErrNotFound
-		if !w.yieldsToRemote(lane) {
-			job, err = w.Store.ClaimNextJobIn(ctx, lane, w.Now())
+		claim := lane
+		if w.yieldsToRemote(lane) {
+			claim = store.LaneReturned
 		}
+		job, err := w.Store.ClaimNextJobIn(ctx, claim, w.Now())
 		switch {
 		case err == nil:
 			w.process(laneCtx, job, analyzer)

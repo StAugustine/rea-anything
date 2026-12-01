@@ -168,3 +168,74 @@ func TestLanesClaimExclusively(t *testing.T) {
 		}
 	}
 }
+
+func TestAReturnedJobIsKeptOffTheRemoteLane(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedOwnedJob(t, s, "first", "alice", base, false)
+	seedOwnedJob(t, s, "second", "bob", base.Add(time.Second), false)
+	if got := claimID(t, s, LaneRemote); got != "first" {
+		t.Fatalf("got %q", got)
+	}
+	if err := s.ReturnToLocal(ctx, "first", base); err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.GetJob(ctx, "first")
+	if err != nil || job.Status != StatusQueued || job.StartedAt != nil {
+		t.Fatalf("%+v %v", job, err)
+	}
+	if got := claimID(t, s, LaneRemote); got != "second" {
+		t.Fatalf("the remote lane took %q", got)
+	}
+	if got := claimID(t, s, LaneReturned); got != "first" {
+		t.Fatalf("the returned lane took %q", got)
+	}
+	if got := claimID(t, s, LaneReturned); got != "" {
+		t.Fatalf("only returned jobs go to that lane: %q", got)
+	}
+}
+
+func TestOnlyAnUntouchedPlatformJobCanBeReturned(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedOwnedJob(t, s, "queued", "alice", base, false)
+	if err := s.ReturnToLocal(ctx, "queued", base); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("a queued job was returned: %v", err)
+	}
+	if got := claimID(t, s, LanePlatform); got != "queued" {
+		t.Fatalf("got %q", got)
+	}
+	if err := s.UpdateProgress(ctx, "queued", 1, 0.01); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReturnToLocal(ctx, "queued", base); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("a job that already spent was returned: %v", err)
+	}
+	seedOwnedJob(t, s, "own", "bob", base.Add(time.Second), true)
+	if got := claimID(t, s, LaneUser); got != "own" {
+		t.Fatalf("got %q", got)
+	}
+	if err := s.ReturnToLocal(ctx, "own", base); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("an own-key job was returned: %v", err)
+	}
+}
+
+func TestAReturnedJobCanStillBeDeleted(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seedUpload(t, s, "u1", base.Add(time.Hour))
+	seedOwnedJob(t, s, "j1", "alice", base, false)
+	claimID(t, s, LaneRemote)
+	if err := s.ReturnToLocal(ctx, "j1", base); err != nil {
+		t.Fatal(err)
+	}
+	claimID(t, s, LaneReturned)
+	if err := s.FinishJob(ctx, "j1", Result{Status: StatusFailed, Error: "x"}, base); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DeleteJob(ctx, "j1", "alice", base); err != nil {
+		t.Fatal(err)
+	}
+}

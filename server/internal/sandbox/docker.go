@@ -34,6 +34,8 @@ const (
 	nanoCPUsPerCPU   = 1_000_000_000
 )
 
+var ErrNotStarted = errors.New("the sandbox was never started")
+
 var containerID = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 
 type Spec struct {

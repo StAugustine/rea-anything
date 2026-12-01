@@ -7,7 +7,8 @@
 ## v1 的范围（刻意砍小）
 
 - **只远程跑分析阶段**。压缩包的第一阶段（`unpack -choose`，断网、不调模型、通常不到一秒）留在主机本地跑；协议里没有 phase。
-- **失联一律判失败，不放回队列**。不加列、不做 `RequeueJob`、不做重跑前的清理，也就没有同一任务跑两份、花两次钱的问题。用户看到「the analysis sandbox failed」，可以自己再试。
+- **沙箱可能已经起来过的运行，失联一律判失败，不放回队列**：没有同一任务跑两份、花两次钱的问题。用户看到「the analysis sandbox failed」，可以自己再试。
+- **确定没起过沙箱的运行放回队列，只给主机本地通道**（2026-11-30 用户决定）：样本没取到、executor 拒绝、本地额度拒绝、没人领走——这时还没调过模型，一分钱没花，重跑不会重复计费。判定靠协议里的「沙箱即将启动」标记（见「协议」）：executor 必须先把这个标记送达主机、收到确认，才去起容器；主机没收到这个标记就结束的运行，`Run` 返回包着 `sandbox.ErrNotStarted` 的错误。worker 只在这个错误、平台密钥、花费与步数都为 0、主机至少有一条本地平台通道时，把任务改回 `queued` 并记进 `jobs_kept_local`；远程通道的领取查询排除这张表里的任务，本地平台通道在让给 executor 的时候也照样领它们（`store.LaneReturned`），所以同一个任务最多去一次 Mac。
 - 只派**平台密钥**的任务；自带密钥的任务只在主机跑。
 - 排队估计（`estimate`、api 的 `-worker-lanes`）不计入远程通道，估计偏保守。
 
@@ -39,10 +40,10 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 
 | 方法与路径 | 作用 |
 | --- | --- |
-| `POST /executor/v1/hello` | 注册：`{executor, arch, runner_digest, profile_digest, lanes}`，返回会话号。两个摘要与主机期望值不一致就 409。同名 executor 新的 `hello` 作废旧会话，旧会话的运行判失联 |
+| `POST /executor/v1/hello` | 注册：`{protocol, executor, arch, runner_digest, profile_digest, lanes}`，返回会话号。`protocol` 不等于主机的 `executor.Protocol`（现在是 2）或两个摘要与主机期望值不一致就 409：旧的 executor 不会发「沙箱即将启动」标记，混用会让主机把起过沙箱的运行当成没起过而重跑。同名 executor 新的 `hello` 作废旧会话，旧会话的运行判失联 |
 | `POST /executor/v1/next` | 带会话号，长轮询（最长 25 秒）领一个 `RunRequest`，没有就 204。每条通道各自轮询，占满时也有空着的轮询在跑，它兼作心跳：60 秒没轮询的会话作废。未知会话 409，executor 收到就重新 `hello`（主机重启后会这样） |
-| `GET /executor/v1/runs/{run}/sample` | 取样本：另需 `RunRequest` 里的一次性 `sample_token`，只能用一次，运行结束或 10 分钟后失效 |
-| `POST /executor/v1/runs/{run}/output` | 一批标准输出：`{seq, data(base64)}`，`seq` 从 0 连续递增，重复的幂等忽略，跳号 409。回复 `{cancel: bool}`。没有新输出时至少每 2 秒发一次空批 |
+| `GET /executor/v1/runs/{run}/sample` | 取样本：另需 `RunRequest` 里的一次性 `sample_token`，只能用一次，运行结束或 10 分钟后失效。支持 `Range`，公网那条断在半路时从已有的字节接着取 |
+| `POST /executor/v1/runs/{run}/output` | 一批标准输出：`{seq, data(base64), sandbox}`，`seq` 从 0 连续递增，重复的幂等忽略，跳号 409。回复 `{cancel: bool}`。没有新输出时至少每 2 秒发一次空批。`sandbox: true` 表示 executor 即将或已经起容器；起容器前 executor 先发一批带它的空批并等到确认，交不出去就不起容器 |
 | `POST /executor/v1/runs/{run}/exit` | 结束：`{code, out_of_memory, diagnostics}`，`diagnostics` 截到 4KB |
 
 `RunRequest`：
@@ -66,10 +67,11 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 
 | 情况 | 处理 |
 | --- | --- |
-| 主机 30 秒收不到某次运行的任何批次 | `Run` 返回 `ErrExecutorLost`，任务判「the analysis sandbox failed」 |
-| executor 连续 15 秒交不出批次（主机不可达） | executor 自己杀容器、删样本（必须早于主机的 30 秒，否则失联后 Mac 还在花钱） |
+| 主机 30 秒收不到某次运行的任何批次 | `Run` 返回 `ErrExecutorLost`；收到过「沙箱即将启动」标记的任务判「the analysis sandbox failed」，没收到的放回本地通道 |
+| executor 连续 15 秒交不出批次（主机不可达） | executor 自己杀容器、删样本（必须早于主机的 30 秒，否则失联后 Mac 还在花钱）。还在取样本时（没起容器）主机按「没起过沙箱」把任务放回本地通道 |
+| 取样本时网络断了又恢复（2026-11-30 线上实际遇到：Mac 断网一秒，两条路同时断，任务判了失败） | 公网链接按退避（1 秒起、翻倍、最多 15 秒）重试，带 `Range` 从已下好的字节接着取；30 秒没收到新字节算卡死，断开重试；连续 5 次没有进展、链接过期（404）或内容对不上摘要，才退回 tailnet 的一次性令牌（也带 `Range`）。整个过程有心跳，主机只要还连得上就不判失联；最终仍取不到就按「没起过沙箱」放回本地通道。服务器不认 `Range`（回 200）就从头写；回来的 `Content-Range` 与请求的起点或总长不符就删掉重来；最后照样核对大小与 sha256 |
 | 熔断（主机取消） | 下一批的回复带 `cancel`，executor 停容器并交 `exit`；主机最多等 20 秒。取消时正在进行的那一步的花费不计入主机账本——与本地沙箱一致（本地熔断时容器被直接杀掉，进行中那一步同样读不到） |
-| `next` 的回复在路上丢了（任务已领、executor 没收到） | 30 秒内没人取走就按失联判失败。远程通道先在 executor 上预留一个空位（`Reserve`，按主机记的已分配数，不信 executor 报的空闲数）再去领任务，没有在线的 executor 就不领，任务留给本地通道 |
+| `next` 的回复在路上丢了（任务已领、executor 没收到） | 30 秒内没人取走就按失联处理（没起过沙箱，放回本地通道）。远程通道先在 executor 上预留一个空位（`Reserve`，按主机记的已分配数，不信 executor 报的空闲数）再去领任务，没有在线的 executor 就不领，任务留给本地通道 |
 | executor 重启 | 启动时只清带 `executor=<自己名字>` 标签的容器与自己的样本目录，不碰别人的 |
 | 主机 worker 重启 | 现有逻辑把 `running` 判失败；executor 的下一批收到 404，停容器 |
 | 输出过大 | 每次运行的累计上限与本地相同，超过就取消 |
@@ -89,5 +91,5 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 - contabo（`100.97.183.100`）与这台 Mac（`100.103.94.104`）在同一个 tailnet 里直连；已核对 Mac 上 Docker Desktop 的容器能直接连到 contabo 的 Tailscale 地址，executor 不需要 SSH 隧道。
 - 网关上的 HTTP 在 WireGuard 里传输；之上仍然用 Bearer 令牌：Tailscale 只解决「谁能到达」，不代替认证。
 - 发布在 Tailscale 地址上的端口要求 docker 起容器时 `tailscale0` 已经有这个地址；开机时 Tailscale 晚于 Docker 起来的话，worker 的端口绑定会失败，靠 `restart: unless-stopped` 重试，部署时核对一次重启后的情况。
-- **样本走公网 HTTPS，不走 tailnet**（2026-11-30 实测）：这台 Mac 在国内，到德国的 tailnet 是 UDP 直连，只有约 30KB/s（1.3MB 的样本要 38 秒）；经本机 Clash 代理走 HTTPS 约 230KB/s。所以 `RunRequest` 另带一个 `sample_url`：`https://rea.wqu.guru/api/executor/samples/{upload}/{过期时间}/{签名}`，签名是以「样本密钥」对「上传 ID + 过期时间」做的 HMAC，最长 15 分钟；请求还必须以样本密钥作 Bearer。样本密钥是由 executor 令牌单向派生的 64 位十六进制值（`executor.SampleKey`：`sha256("rea sample link\n" + 令牌)`），api 只拿到它（`REA_EXECUTOR_SAMPLE_KEY`），**拿不到网关令牌**：面向公网的 api 被攻破时，攻击者只能取样本（api 本来就有），不能冒充 executor 注册、领任务、回填发现；网关令牌也不再经公网传输（2026-11-30 安全审计后改）。api 只在配置了样本密钥时开这条路由，任何不对都回 404。executor 只在链接以它**本地配置**的站点地址加这个固定路径开头时才去取（主机给不了别的地址，样本密钥不会发到别处），经 `-public-proxy`（这台 Mac 上是 Clash）下载，失败时退回 tailnet 上的一次性样本令牌。公网链接在 15 分钟内可以重复使用，这一点弱于 tailnet 那条（只能用一次）；持有链接还必须同时持有样本密钥。
-- 隧道或 tailnet 断开时 executor 的批次交不出去，15 秒后自己停容器；恢复后 executor 重新 `hello`。
+- **样本走公网 HTTPS，不走 tailnet**（2026-11-30 实测）：这台 Mac 在国内，到德国的 tailnet 是 UDP 直连，只有约 30KB/s（1.3MB 的样本要 38 秒）；经本机 Clash 代理走 HTTPS 约 230KB/s。所以 `RunRequest` 另带一个 `sample_url`：`https://rea.wqu.guru/api/executor/samples/{upload}/{过期时间}/{签名}`，签名是以「样本密钥」对「上传 ID + 过期时间」做的 HMAC，最长 15 分钟；请求还必须以样本密钥作 Bearer。样本密钥是由 executor 令牌单向派生的 64 位十六进制值（`executor.SampleKey`：`sha256("rea sample link\n" + 令牌)`），api 只拿到它（`REA_EXECUTOR_SAMPLE_KEY`），**拿不到网关令牌**：面向公网的 api 被攻破时，攻击者只能取样本（api 本来就有），不能冒充 executor 注册、领任务、回填发现；网关令牌也不再经公网传输（2026-11-30 安全审计后改）。api 只在配置了样本密钥时开这条路由，任何不对都回 404。executor 只在链接以它**本地配置**的站点地址加这个固定路径开头时才去取（主机给不了别的地址，样本密钥不会发到别处），经 `-public-proxy`（这台 Mac 上是 Clash）下载，支持 `Range` 断点续传（见「故障」），失败时退回 tailnet 上的一次性样本令牌。公网链接在 15 分钟内可以重复使用，这一点弱于 tailnet 那条（只能用一次）；持有链接还必须同时持有样本密钥。
+- 隧道或 tailnet 断开时 executor 的批次交不出去，15 秒后自己停容器；恢复后 executor 重新 `hello`。15 秒以内的闪断：容器在跑时批次重试补上，取样本时下载按上面的规则续传。
