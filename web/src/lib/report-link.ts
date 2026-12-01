@@ -1,5 +1,13 @@
-const issueTemplate = "report.yml";
-const reportField = "report-url";
+import { removalEmail } from "./publication";
+
+export function reportMailto(siteUrl: string, jobId: string): string {
+  const report = new URL(`/jobs/${encodeURIComponent(jobId)}`, siteUrl).toString();
+  const subject = `举报报告 ${jobId.slice(0, 8)}`;
+  const body = [`报告链接：${report}`, "", "理由：", "", "你与这个应用的关系：", "", "问题在报告的哪个位置：", ""].join("\n");
+  return `mailto:${removalEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+export const siteReportMailto = `mailto:${removalEmail}?subject=${encodeURIComponent("举报内容")}`;
 
 export function repositoryOf(configured: string | undefined): URL | undefined {
   if (!configured) return undefined;
@@ -13,15 +21,3 @@ export function repositoryOf(configured: string | undefined): URL | undefined {
   if (repository.pathname.replace(/\/+$/, "").split("/").length !== 3) return undefined;
   return repository;
 }
-
-export function reportIssueUrl(configured: string | undefined, siteUrl: string, jobId: string): string | undefined {
-  const repository = repositoryOf(configured);
-  if (!repository) return undefined;
-  const issue = new URL(`${repository.pathname.replace(/\/+$/, "")}/issues/new`, repository);
-  issue.searchParams.set("template", issueTemplate);
-  issue.searchParams.set(reportField, new URL(`/jobs/${encodeURIComponent(jobId)}`, siteUrl).toString());
-  return issue.toString();
-}
-
-export const missingRepositoryWarning =
-  "REPORT_URL is not set to an https repository URL (for example https://github.com/owner/repo); public reports will not show a way to report them";

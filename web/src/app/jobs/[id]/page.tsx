@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { LiveJob } from "@/components/LiveJob";
 import { viewHeader } from "@/lib/cache";
-import { reportIssueUrl } from "@/lib/report-link";
+import { reportMailto } from "@/lib/report-link";
 import { loadJob } from "@/lib/server-api";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +31,6 @@ export default async function JobPage({ params }: Props) {
   const asOwner = (await headers()).get(viewHeader) !== "public";
   const job = await loadJob(id, asOwner);
   if (!job) notFound();
-  const reportHref = reportIssueUrl(process.env.REPORT_URL, process.env.SITE_URL ?? "http://localhost:3000", id);
+  const reportHref = reportMailto(process.env.SITE_URL ?? "http://localhost:3000", id);
   return <LiveJob key={job.id} initial={job} reportHref={reportHref} />;
 }

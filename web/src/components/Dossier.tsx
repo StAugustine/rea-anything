@@ -155,7 +155,7 @@ export function DossierTail({ job, reportHref }: { job: Job; reportHref?: string
             <span className={footerStyles.reportMeta}>
               报告 {job.id.slice(0, 8)} · {day} · 静态分析 · 已隐去 {job.redactions} 处敏感信息
             </span>
-            {reportable ? <span className={footerStyles.reportMeta}>举报页面公开：请仅描述位置，勿粘贴密钥或个人隐私本身。</span> : null}
+            {reportable ? <span className={footerStyles.reportMeta}>举报发邮件到 {removalEmail}，内容不公开。</span> : null}
             {job.mine && published ? (
               <span className={footerStyles.reportMeta}>
                 需要删除这份报告？发邮件到 <a href={removalMailto(job.id)}>{removalEmail}</a>，我们核实后下架。
@@ -167,7 +167,7 @@ export function DossierTail({ job, reportHref }: { job: Job; reportHref?: string
               使用条款
             </Link>
             {reportable ? (
-              <a className={footerStyles.reportFlag} href={reportHref} target="_blank" rel="noopener noreferrer" id="report">
+              <a className={footerStyles.reportFlag} href={reportHref} id="report">
                 <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                   <path d="M5 21V4h11l-2 4 2 4H5" />
                 </svg>

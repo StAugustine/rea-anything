@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { retentionText } from "@/lib/format";
-import { repositoryOf } from "@/lib/report-link";
+import { repositoryOf, siteReportMailto } from "@/lib/report-link";
 import { loadFormats } from "@/lib/server-api";
 import styles from "./footer.module.css";
 
@@ -10,12 +10,10 @@ const engines = [
   { label: "JADX", href: "https://github.com/skylot/jadx" },
 ] as const;
 
-const reportMailto = `mailto:hello@wqu.guru?subject=${encodeURIComponent("举报内容")}`;
-
 export async function SiteFooter() {
   const { uploadTtlSeconds } = await loadFormats();
   const retention = retentionText(uploadTtlSeconds);
-  const repository = repositoryOf(process.env.REPORT_URL);
+  const repository = repositoryOf(process.env.SOURCE_URL);
   return (
     <footer className={styles.footer}>
       <div className={styles.inner}>
@@ -84,7 +82,7 @@ export async function SiteFooter() {
             <Link href="/terms">使用条款</Link>
             <Link href="/privacy">隐私说明</Link>
             <Link href="/formats">支持的格式</Link>
-            <a href={reportMailto}>举报与下架</a>
+            <a href={siteReportMailto}>举报与下架</a>
           </nav>
           <nav aria-label="引擎" className={styles.group}>
             <span className={styles.groupTitle}>引擎</span>
@@ -107,7 +105,7 @@ export async function SiteFooter() {
           <span className={styles.legalLinks}>
             <Link href="/terms">使用条款</Link>
             <Link href="/privacy">隐私说明</Link>
-            <a href={reportMailto}>举报内容</a>
+            <a href={siteReportMailto}>举报内容</a>
           </span>
         </div>
       </div>

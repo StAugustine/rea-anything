@@ -17,7 +17,7 @@ services:
     environment:
       API_ORIGIN: http://api:8080
       SITE_URL: ${REA_SITE_URL:-http://localhost:3000}
-      REPORT_URL: ${REA_REPORT_URL:-}
+      SOURCE_URL: ${REA_SOURCE_URL:-}
       SITE_INDEXABLE: ${REA_SITE_INDEXABLE:-}
     tmpfs: ["/tmp"]
     networks: [front]

@@ -1,6 +1,6 @@
 import type { Job, JobStatus } from "./types";
 
-export const termsVersion = "2026-11-30";
+export const termsVersion = "2026-12-01";
 
 export const removalEmail = "hello@wqu.guru";
 

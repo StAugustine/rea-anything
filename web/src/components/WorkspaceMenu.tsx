@@ -53,9 +53,8 @@ export function WorkspaceMenu({ reportHref }: { reportHref?: string | undefined 
           我的地图
         </Link>
         {reportHref ? (
-          <a className={styles.menuItem} href={reportHref} target="_blank" rel="noopener noreferrer">
-            去 GitHub 举报这份报告
-            <span aria-hidden="true">&nbsp;↗</span>
+          <a className={styles.menuItem} href={reportHref}>
+            发邮件举报这份报告
           </a>
         ) : null}
       </div>

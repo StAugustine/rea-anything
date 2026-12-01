@@ -21,8 +21,8 @@
 
 公开报告里出现了没被抹掉的密钥、令牌或个人信息时：
 
-- 能只靠「报告链接 + 位置」说清楚的，用[举报模板](https://github.com/wquguru/rea-anything/issues/new?template=report.yml)开 issue。issue 是公开的，**不要把泄露的内容本身贴进去**。
-- 必须贴出敏感内容才能说清楚的，走上面的私密报告。
+- 发邮件到 hello@wqu.guru，附上报告链接和位置；报告页底部的「举报这份报告」会帮你填好链接。
+- **不要开公开 issue 举报**：issue 会把应用名、报告链接和泄露的位置永久留在公开处。
 
 处理流程见 [`docs/legal/report-process.md`](docs/legal/report-process.md)。
 

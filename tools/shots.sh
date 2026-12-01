@@ -54,7 +54,7 @@ step "web build"
 web_port="$(free_port)"
 export API_ORIGIN="http://127.0.0.1:$api_port"
 export SITE_URL="http://localhost:$web_port"
-export REPORT_URL="${REPORT_URL:-https://github.com/wquguru/rea-anything}"
+export SOURCE_URL="${SOURCE_URL:-https://github.com/wquguru/rea-anything}"
 (cd web && pnpm exec next build) >"$work/build.log" 2>&1 || fail "next build"
 
 step "web"

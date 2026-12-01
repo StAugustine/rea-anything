@@ -175,7 +175,7 @@ api 在单独的监听地址上提供 Prometheus 文本格式的 `/metrics`（`-
 不接监控时可以直接看：`server jobs [-status failed] [-limit N]` 列出最近的任务与失败原因，`server stats` 给出队列、当日花费、存储与按状态 / 类型 / 密钥来源的汇总。两个命令直接读数据库文件，不显示文件名和报告内容。
 
 另外：
-- 举报：走 GitHub Issues，通知靠 GitHub。要确认维护者的通知是开着的，`report` 标签的 issue 能被及时看到，否则下架通道形同虚设。
+- 举报：只走邮件（hello@wqu.guru），报告页的入口是预填了报告链接的 `mailto:`。要确认这个邮箱的新邮件有及时提醒，否则下架通道形同虚设。
 
 ## 发布与回滚
 
@@ -221,7 +221,7 @@ api 在单独的监听地址上提供 Prometheus 文本格式的 `/metrics`（`-
 2. 机器在哪家买、哪个区域。推荐 Hetzner 的 x86 云主机；区域影响到 ZenMux 的延迟和适用的数据保护法规。
 3. 域名。
 4. 运营主体与联系邮箱：条款、隐私政策、举报流程里都留了占位，没有这个不能上线。
-5. 仓库公开与 GitHub 设置：举报入口依赖公开的仓库、Private vulnerability reporting 和 `report` 标签；web 的 `REPORT_URL` 设成仓库地址。
+5. 仓库公开与 GitHub 设置：打开 Private vulnerability reporting（平台自身的漏洞走它）；web 的 `SOURCE_URL` 设成仓库地址，页脚的「本站源代码」指向它。
 6. 生产的每日或每月模型额度、并发数（决定机器内存）、上传上限。
 7. 是否启用 CI（工作流已就绪，只差触发条件）。
 8. `docs/progress.md`「待确认」里还没答复的项。

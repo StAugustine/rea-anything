@@ -145,8 +145,8 @@ tools/e2e.sh samples/apk/org.woheller69.level_35.apk
 | `ZENMUX_API_KEY` | 平台的模型密钥，只给 worker | 必填 |
 | `REA_DATA_DIR` | 数据库、上传文件、花费账本所在的宿主机绝对路径 | 必填 |
 | `REA_WEB_PORT` | 网页端口，只监听本机 | `3000` |
-| `REA_SITE_URL` | 站点对外的地址，用于分享图和举报链接 | `http://localhost:3000` |
-| `REA_REPORT_URL` | 接收举报的仓库地址；不设就不显示举报入口 | 空 |
+| `REA_SITE_URL` | 站点对外的地址，用于分享图和举报邮件里的报告链接 | `http://localhost:3000` |
+| `REA_SOURCE_URL` | 本站源代码仓库地址，显示在页脚；不设就不显示 | 空 |
 | `REA_SITE_INDEXABLE` | 设为 `1` 才允许搜索引擎收录（`/robots.txt`）；不设时整站禁止收录，对应部署的内测阶段 | 空 |
 | `REA_ACCEPT` | 接受分析的文件类型，逗号分隔；压缩包按里面的主程序来分析 | 上表里的全部（见 `compose.yaml`） |
 | `REA_IP_HOURLY` | 每个来源地址每小时可上传的次数；端到端脚本会把它调高 | `10` |
