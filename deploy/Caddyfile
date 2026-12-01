@@ -11,6 +11,20 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		-Via
 	}
+	encode {
+		zstd
+		gzip
+		minimum_length 1024
+		match {
+			header Content-Type text/html*
+			header Content-Type text/plain*
+			header Content-Type text/css*
+			header Content-Type text/x-component*
+			header Content-Type application/javascript*
+			header Content-Type application/json*
+			header Content-Type image/svg+xml*
+		}
+	}
 	reverse_proxy edge:8080 {
 		flush_interval -1
 	}
