@@ -293,7 +293,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	var streamErr error
 	spec := w.spec(job, chosen, path, creds.key, memory)
 	spec.Remote = &sandbox.Remote{
-		Job: job.ID, Upload: upload.ID, Intent: intent, LocalSample: upload.Path, SHA256: upload.SHA256, Bytes: upload.Size, Analysis: limits.Timeout, RunsOn: meter.RunsOn,
+		Job: job.ID, Upload: upload.ID, Intent: intent, LocalSample: upload.Path, SHA256: upload.SHA256, Bytes: upload.Size, Analysis: limits.Timeout, Expires: upload.ExpiresAt, RunsOn: meter.RunsOn,
 		Progress: func(fetched int64, started bool) { prep(transferPrep(fetched, upload.Size, started)) },
 	}
 	prep(store.Prep{Phase: store.PrepSandbox, Done: upload.Size, Total: upload.Size})

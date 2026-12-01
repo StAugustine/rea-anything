@@ -56,6 +56,7 @@ worker 对沙箱只依赖 `Sandbox.Run`（`server/internal/worker/worker.go`）�
 
 - executor 用**它自己**编进去的 `profile` 包，按 `kind`、`inside_archive`（`profile.InsideArchive`）、`origin`（`FromIOSApp` / `FromMacApp`）、`encrypted`（`WithEncryptedCode`）还原出与主机完全相同的命令、任务文字与挂载位置。`encrypted` 丢了等于丢掉「不要反编译」的合规指示，所以它是必填字段、测试钉住。`kind` 不认识就拒绝。
 - 资源：`hello` 里带 executor 的资源天花板（内存、CPU、进程数）；低于主机任何一个 profile 可能要求的最高值就 409、不注册。这样派出去的请求一定装得下，executor 不会拒领，也不偷偷调小——调小会把本地能过的任务变成内存不够。executor 仍校验请求不超过自己的天花板，超过就以失败结束这次运行。
+- **重试复用样本**（2026-12-01 由用户决定）：`RunRequest` 带上原文件在服务器上的到期时间 `sample_expires`。executor 取完并核对过的样本按 sha256 硬链接到 `$REA_EXECUTOR_SAMPLES/cache/<sha256>`，文件的修改时间设成这个到期时间（最长 24 小时）；取到一半就失败的，剩下的字节存成 `<sha256>.part`。下一次同一个样本的运行先看缓存：完整的直接硬链接过来、重新算一遍 sha256，对上就不下载（日志里路线写 `cache`），对不上就删掉重取；只有一半的挪过来，用 `Range` 从断点接着取。分析干净结束（退出码 0、没超时）立即删掉缓存——完成的任务不会再重试，服务器那边也在完成时删样本；其余情况留到到期。每分钟清一次：到期的、名字不对的、不是普通文件的删掉，总量超过 `-cache-bytes`（默认 8GB，0 关闭缓存）时先删最早到期的。executor 重启不清缓存（启动时清样本目录会跳过 `cache/`），到期规则照旧生效。容器只读挂载样本，就算被改过也会在下次复用前的核对里被发现。属主删除或下架未完成的任务时，Mac 上的副本不会立刻跟着删，最多留到原定到期。
 - 时长分两段，各自计时（2026-12-01 起；之前是一个总时长，下载也算在里面：402MB 的 dmg 在约 0.6MB/s 的线路上下了 10 分 40 秒，20 分钟的分析只剩 9 分钟，被杀时还报成「沙箱失败」，任务 b4b194b6…）：
   - `transfer_seconds`：取样本的上限，按大小算（`executor.TransferBudget`：2 分钟加按 160KB/s 下完所需的时间，最多 90 分钟）。公网链接与一次性令牌都只在这段时间内有效。超时 executor 以 `timed_out: true` 结束、不起容器，主机判失败（`the sample did not reach the analysis sandbox in time`，页面写「样本送往分析机太慢，分析未开始」），不放回队列——放回去多半还是一样慢。
   - `timeout_seconds`：分析本身的时长，等于主机这个类型的上限，从容器启动那一刻算起，取样本花多久都不扣它。到点 executor 杀容器并以 `timed_out: true` 结束，主机记为 `timeout`（「分析超时」，保留已有发现），不再落到「沙箱失败」。

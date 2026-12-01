@@ -66,6 +66,7 @@ type Remote struct {
 	SHA256      string
 	Bytes       int64
 	Analysis    time.Duration
+	Expires     time.Time
 	RunsOn      func(executor string)
 	Progress    func(fetched int64, started bool)
 }

@@ -34,7 +34,7 @@ type executorOptions struct {
 	runnerProxy, samples, hostSamples, ledger, model, modelsURL string
 	publicBase, publicProxy                                     string
 	lanes, maxSteps                                             int
-	memoryBytes, pids, maxTokens                                int64
+	memoryBytes, pids, maxTokens, cacheBytes                    int64
 	cpus, runLimit, dailyLimit                                  float64
 }
 
@@ -64,6 +64,7 @@ func parseExecutorFlags(args []string, stderr io.Writer) (executorOptions, error
 	flags.Int64Var(&o.pids, "pids", 512, "largest runner process limit this executor accepts")
 	flags.Float64Var(&o.runLimit, "run-limit", 0.50, "USD this executor lets one analysis spend")
 	flags.Float64Var(&o.dailyLimit, "daily-limit", 3.00, "USD this executor lets its key spend per UTC day")
+	flags.Int64Var(&o.cacheBytes, "cache-bytes", 8<<30, "bytes of samples kept for retries until each upload expires; 0 keeps none")
 	if err := flags.Parse(args); err != nil {
 		return o, err
 	}
@@ -80,6 +81,9 @@ func clearSamples(dir string) error {
 	}
 	var failed []error
 	for _, entry := range entries {
+		if entry.Name() == executor.CacheDirName {
+			continue
+		}
 		failed = append(failed, os.RemoveAll(filepath.Join(dir, entry.Name())))
 	}
 	return errors.Join(failed...)
@@ -201,7 +205,7 @@ func runExecutor(ctx context.Context, args []string, stderr io.Writer) error {
 		Image: o.image, Runtime: o.runtime, Network: o.network, RunnerProxy: o.runnerProxy, Key: key,
 		RunnerDigest: runnerDigest, ProfileDigest: profileDigest, Arch: runtime.GOARCH, Lanes: o.lanes,
 		Ceiling:   executor.Resources{MemoryBytes: o.memoryBytes, CPUs: o.cpus, PIDs: o.pids},
-		SampleDir: o.samples, HostSampleDir: o.hostSamples,
+		SampleDir: o.samples, HostSampleDir: o.hostSamples, CacheBytes: o.cacheBytes,
 		Recorder: func(ctx context.Context, job string) (dshrun.Recorder, error) {
 			current, err := rates(ctx)
 			if err != nil {

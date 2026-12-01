@@ -27,12 +27,14 @@ const (
 	ExecutorLabel  = "executor"
 	refusedExit    = -1
 	maxReplyBytes  = 64 << 10
+	cacheSweep     = time.Minute
 	sampleFileMode = 0o644
 )
 
 var (
-	runID = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	jobID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+	runID  = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	jobID  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 )
 
 type Engine interface {
@@ -76,11 +78,13 @@ type Agent struct {
 	Ceiling       Resources
 	SampleDir     string
 	HostSampleDir string
+	CacheBytes    int64
 	Recorder      func(ctx context.Context, job string) (dshrun.Recorder, error)
 	Limits        dshrun.Limits
 	Timings       AgentTimings
 	Log           *log.Logger
 
+	cache      sampleCache
 	mu         sync.Mutex
 	joining    sync.Mutex
 	session    string
@@ -197,6 +201,14 @@ func (a *Agent) Run(ctx context.Context) error {
 	if err := a.Limits.Validate(); err != nil {
 		return err
 	}
+	if a.CacheBytes > 0 {
+		dir := filepath.Join(a.SampleDir, CacheDirName)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		a.cache = sampleCache{dir: dir, limit: a.CacheBytes, now: time.Now}
+		go a.sweepCache(ctx)
+	}
 	a.joinPatiently(ctx)
 	var lanes sync.WaitGroup
 	for range a.Lanes {
@@ -204,6 +216,44 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 	lanes.Wait()
 	return nil
+}
+
+func (a *Agent) sweepCache(ctx context.Context) {
+	ticker := time.NewTicker(cacheSweep)
+	defer ticker.Stop()
+	for {
+		removed, err := a.cache.sweep()
+		if err != nil {
+			a.Log.Printf("sample cache sweep: %v", err)
+		}
+		if removed > 0 {
+			a.Log.Printf("sample cache: removed %d expired or excess samples", removed)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (a *Agent) prepareSample(ctx context.Context, req RunRequest, path string) (string, error) {
+	hit, err := a.cache.claim(req, path)
+	if err != nil {
+		a.Log.Printf("run %s: sample cache: %v", req.Run, err)
+	}
+	if hit {
+		return "cache", nil
+	}
+	route, err := a.fetchSample(ctx, req, path)
+	keep := a.cache.keepPartial
+	if err == nil {
+		keep = a.cache.keepWhole
+	}
+	if keepErr := keep(req, path); keepErr != nil {
+		a.Log.Printf("run %s: sample not kept for a retry: %v", req.Run, keepErr)
+	}
+	return route, err
 }
 
 func (a *Agent) lane(ctx context.Context) {
@@ -230,6 +280,9 @@ func (a *Agent) check(req RunRequest) (profile.Profile, error) {
 	}
 	if !jobID.MatchString(req.Job) {
 		return profile.Profile{}, errors.New("malformed job id")
+	}
+	if !digest.MatchString(req.SampleSHA256) || req.SampleExpires < 0 {
+		return profile.Profile{}, errors.New("malformed sample digest or expiry")
 	}
 	chosen, err := req.Intent.Profile()
 	if err != nil {
@@ -269,7 +322,7 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	path := filepath.Join(a.SampleDir, req.Run)
 	transferCtx, stopTransfer := context.WithTimeout(runCtx, time.Duration(req.TransferSeconds)*time.Second)
 	go out.reportFetch(transferCtx, path, req.SampleBytes)
-	route, err := a.fetchSample(transferCtx, req, path)
+	route, err := a.prepareSample(transferCtx, req, path)
 	late := errors.Is(transferCtx.Err(), context.DeadlineExceeded)
 	stopTransfer()
 	discard := func() {
@@ -331,6 +384,11 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	out.flush(ctx)
 	a.Log.Printf("run %s: exit %d (oom %t, timed out %t) after %s analysing, %s in all, run error %v", req.Run, exit.Code, exit.OutOfMemory, timedOut,
 		time.Since(analyzed).Round(time.Second), time.Since(began).Round(time.Second), runErr)
+	if !timedOut && runErr == nil && exit.Code == 0 {
+		if err := a.cache.drop(req.SampleSHA256); err != nil {
+			a.Log.Printf("run %s: cached sample not removed: %v", req.Run, err)
+		}
+	}
 	switch {
 	case timedOut:
 		out.exit(ctx, Exit{Code: exit.Code, OutOfMemory: exit.OutOfMemory, TimedOut: true, Diagnostics: exit.Diagnostics})

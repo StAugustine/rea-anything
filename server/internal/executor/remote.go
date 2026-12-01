@@ -120,7 +120,7 @@ func (r *Remote) request(ctx context.Context, spec sandbox.Spec) (RunRequest, er
 	return RunRequest{
 		SampleURL: link,
 		Run:       run, Job: spec.Remote.Job, Intent: spec.Remote.Intent,
-		SampleSHA256: spec.Remote.SHA256, SampleBytes: spec.Remote.Bytes, SampleToken: token,
+		SampleSHA256: spec.Remote.SHA256, SampleBytes: spec.Remote.Bytes, SampleToken: token, SampleExpires: unixOrZero(spec.Remote.Expires),
 		Limits:          Resources{MemoryBytes: spec.MemoryBytes, CPUs: spec.CPUs, PIDs: spec.PIDs},
 		TransferSeconds: int64(transfer / time.Second),
 		TimeoutSeconds:  int64(analysis / time.Second),
@@ -192,6 +192,13 @@ func (r *Remote) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Read
 	work.close(err)
 	<-handled
 	return exit, err
+}
+
+func unixOrZero(at time.Time) int64 {
+	if at.IsZero() {
+		return 0
+	}
+	return at.Unix()
 }
 
 func notStarted(err error) error {
