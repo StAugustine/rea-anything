@@ -30,6 +30,7 @@ type fakeEngine struct {
 	specs   []sandbox.Spec
 	samples []string
 	stopped bool
+	fail    error
 }
 
 func (e *fakeEngine) Run(ctx context.Context, spec sandbox.Spec, handle func(io.Reader)) (sandbox.Exit, error) {
@@ -59,7 +60,7 @@ func (e *fakeEngine) Run(ctx context.Context, spec sandbox.Spec, handle func(io.
 	if closeErr := reader.Close(); closeErr != nil {
 		return sandbox.Exit{}, closeErr
 	}
-	return e.exit, nil
+	return e.exit, e.fail
 }
 
 type nullRecorder struct{ refuse bool }
@@ -336,5 +337,18 @@ func TestAnExecutorRefusesAMalformedJobID(t *testing.T) {
 	defer engine.mu.Unlock()
 	if len(engine.specs) != 0 {
 		t.Fatalf("a refused run must not start a container: %+v", engine.specs)
+	}
+}
+
+func TestASandboxErrorIsNeverReportedAsASuccessfulExit(t *testing.T) {
+	f := newFixture(t, fastTimings())
+	engine := &fakeEngine{chunks: []string{"partial\n"}, fail: errors.New("docker daemon went away")}
+	a := f.agent(engine, nullRecorder{})
+	defer runAgent(t, a)()
+	done, stop := f.start(f.sampledSpec(), "")
+	defer stop()
+	got := <-done
+	if got.err != nil || got.exit.Code == 0 || strings.Contains(got.exit.Diagnostics, "docker") {
+		t.Fatalf("a run whose sandbox failed must not look like a finished analysis: %+v", got)
 	}
 }

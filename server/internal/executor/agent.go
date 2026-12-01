@@ -354,5 +354,9 @@ func (a *Agent) execute(ctx context.Context, sessionID string, req RunRequest) {
 	discard()
 	out.flush(ctx)
 	a.Log.Printf("run %s: exit %d (oom %t) after %s, run error %v", req.Run, exit.Code, exit.OutOfMemory, time.Since(began).Round(time.Second), runErr)
+	if runErr != nil {
+		out.exit(ctx, Exit{Code: refusedExit, OutOfMemory: exit.OutOfMemory, Diagnostics: "the executor lost its sandbox"})
+		return
+	}
 	out.exit(ctx, Exit{Code: exit.Code, OutOfMemory: exit.OutOfMemory, Diagnostics: exit.Diagnostics})
 }
