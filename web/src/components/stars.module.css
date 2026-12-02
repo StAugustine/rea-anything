@@ -1,0 +1,323 @@
+.pillSlot {
+  display: inline-block;
+  width: 136px;
+  height: 44px;
+}
+
+@media (max-width: 600px) {
+  .pillSlot {
+    width: 84px;
+  }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-3);
+  background: var(--panel-2);
+  color: var(--text-2);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.3s ease;
+}
+
+.pill:hover {
+  color: var(--text-bright);
+  border-color: var(--accent-line-strong);
+  box-shadow: 0 0 0 4px var(--accent-wash), 0 0 28px var(--accent-halo);
+}
+
+.pillLabel {
+  line-height: 1;
+}
+
+.pillCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  background: var(--raised-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pillStar {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  transform-origin: 50% 55%;
+  transition: fill 0.2s ease, transform 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.pill:hover .pillStar,
+.pillLit .pillStar {
+  fill: var(--accent);
+}
+
+.pill:hover .pillStar {
+  transform: rotate(72deg) scale(1.25);
+}
+
+@media (max-width: 600px) {
+  .pillLabel {
+    display: none;
+  }
+
+  .pill {
+    padding-left: 12px;
+  }
+}
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 32px;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--border-2);
+  background: radial-gradient(120% 140% at 100% 50%, var(--accent-ghost), transparent 60%), var(--panel-2);
+}
+
+.card_report {
+  max-width: 1344px;
+  margin: 24px auto 0;
+  padding: 36px 40px;
+  width: calc(100% - 48px);
+}
+
+.card_queue {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 20px;
+  border-radius: 16px;
+}
+
+.card_queue .copy {
+  position: relative;
+  z-index: 1;
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  color: var(--text);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.card_queue .title {
+  font-size: 16px;
+}
+
+.body {
+  margin: 0;
+  max-width: 560px;
+  color: var(--text-3);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.card_queue .body {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.invite {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.card_queue .invite {
+  font-size: 13px;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 0 8px 0 20px;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 0.2s ease, box-shadow 0.3s ease, transform 0.2s ease;
+}
+
+.cta:hover {
+  background: var(--text-bright);
+  color: var(--bg);
+  box-shadow: 0 0 0 5px var(--accent-wash), 0 10px 36px var(--accent-halo);
+  transform: translateY(-1px);
+}
+
+.card_queue .cta {
+  min-height: 44px;
+  font-size: 14px;
+  padding-left: 16px;
+}
+
+.ctaStar {
+  width: 18px;
+  height: 18px;
+  fill: var(--accent);
+  transition: transform 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.cta:hover .ctaStar {
+  transform: rotate(144deg) scale(1.2);
+}
+
+.ctaCount {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sky {
+  width: 240px;
+  height: 240px;
+  overflow: visible;
+}
+
+.card_queue .sky {
+  position: absolute;
+  top: -18px;
+  right: -18px;
+  width: 132px;
+  height: 132px;
+  opacity: 0.85;
+}
+
+.card_queue .title {
+  max-width: calc(100% - 96px);
+}
+
+.skyRing {
+  fill: none;
+  stroke: var(--border-3);
+  stroke-width: 0.3;
+  stroke-dasharray: 0.8 1.6;
+}
+
+.spot {
+  fill: var(--text-2);
+  animation: twinkle 3.2s ease-in-out infinite;
+  animation-delay: var(--delay);
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.visitorPulse {
+  fill: var(--accent);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: beckon 2.4s ease-out infinite;
+}
+
+@keyframes beckon {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+.visitorRing {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 0.5;
+  stroke-dasharray: 1 1;
+}
+
+.visitorCore {
+  fill: transparent;
+  transition: fill 0.4s ease;
+}
+
+.card:hover .visitorCore,
+.visitorLit .visitorCore {
+  fill: var(--accent);
+}
+
+.visitorLit .visitorRing {
+  stroke-dasharray: none;
+}
+
+.visitorLit .visitorPulse {
+  animation-iteration-count: 3;
+}
+
+@media (max-width: 760px) {
+  .card_report {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 28px 24px;
+    gap: 20px;
+  }
+
+  .card_report .sky {
+    order: -1;
+    width: 160px;
+    height: 160px;
+  }
+
+  .title {
+    font-size: 21px;
+  }
+}

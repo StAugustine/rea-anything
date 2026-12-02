@@ -32,6 +32,14 @@
   flex-wrap: wrap;
 }
 
+.headerEnd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
 .logo {
   display: inline-flex;
   align-items: center;

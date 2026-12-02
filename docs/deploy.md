@@ -221,7 +221,7 @@ api 在单独的监听地址上提供 Prometheus 文本格式的 `/metrics`（`-
 2. 机器在哪家买、哪个区域。推荐 Hetzner 的 x86 云主机；区域影响到 ZenMux 的延迟和适用的数据保护法规。
 3. 域名。
 4. 运营主体与联系邮箱：条款、隐私政策、举报流程里都留了占位，没有这个不能上线。
-5. 仓库公开与 GitHub 设置：打开 Private vulnerability reporting（平台自身的漏洞走它）；web 的 `SOURCE_URL` 设成仓库地址，页脚的「本站源代码」指向它。
+5. 仓库公开与 GitHub 设置：打开 Private vulnerability reporting（平台自身的漏洞走它）；web 的 `SOURCE_URL` 设成仓库地址，页脚的「本站源代码」指向它。仓库在 GitHub 上时，顶栏的 Star 按钮、报告页末尾与排队页的开源卡片也用它：web 的 `/stars` 在服务端匿名请求 `api.github.com/repos/<owner>/<repo>` 取 star 数（3 秒超时，成功缓存 15 分钟、失败 2 分钟，响应带 `s-maxage=600` 供 CDN 缓存），访客浏览器不直连 GitHub；取不到时按钮照常显示、只是不带数字。
 6. 生产的每日或每月模型额度、并发数（决定机器内存）、上传上限。
 7. 是否启用 CI（工作流已就绪，只差触发条件）。
 8. `docs/progress.md`「待确认」里还没答复的项。

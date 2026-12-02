@@ -12,6 +12,7 @@ import type { Job } from "@/lib/types";
 import styles from "./dossier.module.css";
 import footerStyles from "./footer.module.css";
 import { siteStyles } from "./Site";
+import { StarCard } from "./Stars";
 
 const filterHints: Record<ViewFilter, string> = {
   all: "全部发现",
@@ -147,6 +148,8 @@ export function DossierTail({ job, reportHref }: { job: Job; reportHref?: string
           </details>
         ) : null}
       </section>
+
+      <StarCard variant="report" />
 
       <footer className={footerStyles.reportFooter}>
         <div className={footerStyles.reportInner}>

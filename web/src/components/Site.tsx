@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import styles from "./site.module.css";
+import { StarPill } from "./Stars";
 
 export function Logo() {
   return (
@@ -16,7 +17,10 @@ export function Header({ children }: { children?: ReactNode }) {
     <div className={styles.bar}>
       <header className={styles.header}>
         <Logo />
-        {children}
+        <div className={styles.headerEnd}>
+          {children}
+          <StarPill />
+        </div>
       </header>
     </div>
   );

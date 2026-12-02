@@ -12,6 +12,7 @@ import { deleteErrorText } from "./DeleteJob";
 import styles from "./queue.module.css";
 import { NotifyToggle } from "./NotifyToggle";
 import { Header, SiteNav, WorkspaceMenu } from "./Site";
+import { StarCard } from "./Stars";
 
 const tickMs = 20_000;
 const mostDots = 8;
@@ -207,6 +208,8 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
               <dd>{now === undefined ? "到期自动删除" : deletionText(job.upload.expires_at, now)}</dd>
             </dl>
           </section>
+
+          <StarCard variant="queue" />
 
           {job.mine && job.key_source === "platform" ? <AttachKey jobId={job.id} waitSeconds={live.waitSeconds} ownKeyWaitSeconds={job.own_key_wait_seconds} /> : null}
 
