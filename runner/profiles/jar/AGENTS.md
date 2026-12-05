@@ -92,7 +92,7 @@ Fill in `story` in `write_overview`:
 
 Rules for every item:
 - Cite 1 to 4 of your findings in `cites`, by their exact `label`. An item that cites nothing you emitted is dropped. The page shows each item as no more certain than the least certain finding it cites, so cite the findings that really support it.
-- Never claim more than the cited findings do. An address you only saw as a string means the program contains that address, not that it sends anything there; a library you saw bundled means it carries that library, not that it uses it in a particular way. Say "may" or "probably" whenever you infer.
+- Never claim more than the cited findings do. An address you only saw as a string means the program contains that address, not that it sends anything there; a library you saw bundled means it carries that library, not that it uses it in a particular way. Say "may" or "probably" whenever you infer. The headline cites nothing, so it is held to the same rule: say what you found or did not find ("no networking code was found"), never a guarantee ("never goes online").
 - Describe, do not accuse: never call the program spyware, malware or a backdoor, and never say it steals or spies.
 - Use plain words: no hex addresses, function names or jargon. Name companies and places a person would recognise, and keep a path only when it is something the user would see on their own machine.
 
