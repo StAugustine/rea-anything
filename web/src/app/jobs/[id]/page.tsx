@@ -5,6 +5,7 @@ import { LiveJob } from "@/components/LiveJob";
 import { viewHeader } from "@/lib/cache";
 import { reportMailto } from "@/lib/report-link";
 import { loadJob } from "@/lib/server-api";
+import { storyOf } from "@/lib/story";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const job = await loadJob(id, false);
   if (!job) return { title: "分析", robots: { index: false } };
   const name = job.overview?.app_name ?? "应用地图";
-  const description = job.overview?.headline ?? "一张公开的应用地图。";
+  const description = storyOf(job)?.headline ?? job.overview?.headline ?? "一张公开的应用地图。";
   return {
     title: name,
     description,

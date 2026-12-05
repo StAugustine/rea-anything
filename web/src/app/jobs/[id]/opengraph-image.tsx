@@ -4,6 +4,7 @@ import { platformOf } from "@/lib/format";
 import { cardFamilies, cardFonts } from "@/lib/og-fonts";
 import { XrayFigure, calloutsOf, shortened, structureOf, xrayTexts } from "@/lib/og-xray";
 import { loadJob } from "@/lib/server-api";
+import { storyOf } from "@/lib/story";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -27,12 +28,14 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const { id } = await params;
   const job = await loadJob(id, false);
   const name = shortened(job?.overview?.app_name ?? fallbackName, mostNameRunes);
-  const headline = shortened(job?.overview?.headline ?? fallbackHeadline, mostHeadlineRunes);
+  const story = job ? storyOf(job) : undefined;
+  const headline = shortened(story?.headline ?? job?.overview?.headline ?? fallbackHeadline, mostHeadlineRunes);
+  const secrets = story?.secrets?.length ?? 0;
   const findings = job?.findings ?? [];
   const kind = job?.upload.kind ?? "";
   const platform = kind ? platformOf(kind) : "";
   const kindLabel = kind.toUpperCase();
-  const tally = findings.length > 0 ? `${findings.length} 处发现` : "";
+  const tally = secrets > 0 ? `${secrets} 件它没告诉你的事` : findings.length > 0 ? `${findings.length} 处发现` : "";
   const structure = structureOf(kind);
   const callouts = calloutsOf(findings, job?.endpoints ?? []);
   const figure = xrayTexts(structure, callouts);
@@ -63,7 +66,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
             <span style={{ maxWidth: 480, fontSize: 23, lineHeight: 1.5, color: brandColors.note }}>{headline}</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 20, fontSize: 16, color: brandColors.note, minHeight: 22 }}>
-            {tally ? <span style={{ color: brandColors.text }}>{tally}</span> : null}
+            {tally ? <span style={{ color: secrets > 0 ? brandColors.accent : brandColors.text }}>{tally}</span> : null}
             {tally ? <div style={{ width: 1, height: 14, background: "#333331" }} /> : null}
             <span>{promise}</span>
           </div>
