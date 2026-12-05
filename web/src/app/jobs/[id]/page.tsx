@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 interface Props {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -26,11 +27,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function JobPage({ params }: Props) {
+export default async function JobPage({ params, searchParams }: Props) {
   const { id } = await params;
+  const view = (await searchParams)?.["view"];
   const asOwner = (await headers()).get(viewHeader) !== "public";
   const job = await loadJob(id, asOwner);
   if (!job) notFound();
   const reportHref = reportMailto(process.env.SITE_URL ?? "http://localhost:3000", id);
-  return <LiveJob key={job.id} initial={job} reportHref={reportHref} />;
+  return <LiveJob key={job.id} initial={job} reportHref={reportHref} view={typeof view === "string" ? view : undefined} />;
 }

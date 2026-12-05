@@ -389,3 +389,30 @@ details[open] > .expertSummary .expertTitle::after {
     padding: 22px;
   }
 }
+
+.lensHot {
+  grid-column: span 2;
+  min-height: 0;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 12px;
+  border-color: var(--accent-line-strong);
+  background: linear-gradient(160deg, rgba(255, 91, 31, 0.12), rgba(255, 91, 31, 0.02) 60%), var(--panel-2);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.lensHot .lensCount {
+  color: var(--accent);
+}
+
+.lensHot .lensName {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.lensMore {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--accent-hover);
+}

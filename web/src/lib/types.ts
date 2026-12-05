@@ -66,6 +66,31 @@ export interface Limitation {
   detail: string;
 }
 
+export interface StoryCitation {
+  findings: number[];
+  confidence: Confidence;
+}
+
+export interface StoryItem extends StoryCitation {
+  title: string;
+  body: string;
+  undisclosed?: boolean;
+}
+
+export interface StoryKnow extends StoryCitation {
+  subject: string;
+  data: string;
+  holder: string;
+}
+
+export interface Story {
+  headline: string;
+  features?: StoryItem[];
+  secrets?: StoryItem[];
+  steps?: StoryItem[];
+  knows?: StoryKnow[];
+}
+
 export interface Overview {
   app_name: string;
   headline: string;
@@ -74,6 +99,7 @@ export interface Overview {
   permissions: Lens;
   lessons: Lens;
   limitations?: Limitation[];
+  story?: Story;
 }
 
 export interface Endpoint {

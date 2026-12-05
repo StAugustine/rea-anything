@@ -28,6 +28,8 @@ import { ScanStage } from "./ScanStage";
 import { StateCard } from "./StateCard";
 import styles from "./workbench.module.css";
 import { isPublished } from "@/lib/publication";
+import { flowsOf, readingSearch, storyOf, techParam, type Reading } from "@/lib/story";
+import { PlainReport, ReadingToggle } from "./PlainReport";
 
 const feedSize = 4;
 const tickMs = 1000;
@@ -102,8 +104,9 @@ function citingMap(findings: readonly Finding[]): Map<string, number[]> {
   return map;
 }
 
-export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: string | undefined }) {
+export function LiveJob({ initial, reportHref, view: requestedView }: { initial: Job; reportHref?: string | undefined; view?: string | undefined }) {
   const { job, live } = useLiveJob(initial);
+  const [readingMode, setReadingMode] = useState<Reading>(requestedView === techParam ? "tech" : "plain");
   const [filter, setFilter] = useState<ViewFilter>("all");
   const [view, setView] = useState<"map" | "list">("map");
   const [selection, setSelection] = useState<MapSelection>();
@@ -177,6 +180,23 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     return () => document.removeEventListener("keydown", onKey);
   }, [selection]);
 
+  const story = finished ? storyOf(job) : undefined;
+  const flows = useMemo(() => flowsOf(job.endpoints), [job.endpoints]);
+  const plain = story !== undefined && readingMode === "plain";
+
+  function changeReading(next: Reading) {
+    setReadingMode(next);
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${readingSearch(window.location.search, next)}${window.location.hash}`);
+  }
+
+  function cite(seq: number) {
+    opener.current = document.activeElement;
+    changeReading("tech");
+    setFilter("all");
+    setSelection({ kind: "finding", seq });
+    window.requestAnimationFrame(() => stage.current?.scrollIntoView({ block: "start" }));
+  }
+
   if (live.status === "queued") return <QueuedJob job={job} live={live} armed={armed} onArm={setArmed} />;
 
   const total = live.findings.length;
@@ -241,6 +261,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
     stage.current?.scrollIntoView({ block: "start" });
   }
 
+
   const lenses = finished ? buildLenses(job.findings, job.overview, name) : [];
   const lens = lenses.find((item) => (item.shows ?? "all") === filter) ?? lenses[0];
 
@@ -279,12 +300,14 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
           options={options}
           filter={filter}
           onFilter={setFilter}
+          plain={plain && story ? { story, flows } : undefined}
           retry={offer ? <RetryHero jobId={job.id} card={card} offer={offer} gapsHref={reportLimitations(job.status, job.overview?.limitations).length > 0 ? "#gaps" : undefined} /> : undefined}
           tools={
             <>
               <span className={styles.note} role="status">
                 {shared}
               </span>
+              {story ? <ReadingToggle reading={plain ? "plain" : "tech"} onChange={changeReading} /> : null}
               <button type="button" className={offer ? styles.outline : styles.primary} onClick={() => void shareLink()}>
                 {isPublished(job) ? "复制分享链接" : "复制链接"}
               </button>
@@ -294,6 +317,7 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
         />
       ) : null}
 
+      {plain && story ? <PlainReport story={story} flows={flows} onCite={cite} /> : (
       <div className={`${styles.grid} ${finished ? styles.gridDone : ""}`}>
         <nav className={styles.rail} aria-label="筛选">
           <span className={styles.eyebrow}>筛选</span>
@@ -493,9 +517,11 @@ export function LiveJob({ initial, reportHref }: { initial: Job; reportHref?: st
         </aside>
       </div>
 
+      )}
+
       {finished ? (
         <>
-          {job.endpoints ? <EndpointList endpoints={job.endpoints} findings={job.findings} onPick={pickFromList} /> : null}
+          {!plain && job.endpoints ? <EndpointList endpoints={job.endpoints} findings={job.findings} onPick={pickFromList} /> : null}
           <DossierTail job={job} reportHref={reportHref} />
         </>
       ) : null}

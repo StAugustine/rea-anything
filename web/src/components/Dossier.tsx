@@ -8,7 +8,8 @@ import type { FilterOption, ViewFilter } from "@/lib/progress";
 import { spendText } from "@/lib/progress";
 import { isPublished, publicationNote, removalEmail, removalMailto } from "@/lib/publication";
 import { isoDay, reportGaps, reportSections, saysStaticOnly } from "@/lib/report-gaps";
-import type { Job } from "@/lib/types";
+import type { Flow } from "@/lib/story";
+import type { Job, Story } from "@/lib/types";
 import styles from "./dossier.module.css";
 import footerStyles from "./footer.module.css";
 import { siteStyles } from "./Site";
@@ -22,12 +23,46 @@ const filterHints: Record<ViewFilter, string> = {
   notable: "值得注意",
 };
 
-export function DossierHead({ job, options, filter, onFilter, tools, retry }: { job: Job; options: readonly FilterOption[]; filter: ViewFilter; onFilter: (next: ViewFilter) => void; tools: ReactNode; retry?: ReactNode }) {
+function reachLabel(outside: readonly Flow[]): string {
+  const companies = outside.filter((flow) => flow.named).length;
+  if (outside.length === 0) return "个写着要连的外部地址";
+  if (companies === 0) return "个会连去的地方";
+  return companies === outside.length ? "家会连去的公司" : `个会连去的地方，${companies} 家是认得的公司`;
+}
+
+function PlainTiles({ story, flows }: { story: Story; flows: readonly Flow[] }) {
+  const secrets = story.secrets?.length ?? 0;
+  const features = story.features?.length ?? 0;
+  const outside = flows.filter((flow) => !flow.internal);
+  return (
+    <div className={styles.lenses} role="group" aria-label="要点">
+      {secrets > 0 ? (
+        <a className={`${styles.lens} ${styles.lensHot}`} href="#secrets">
+          <span className={styles.lensCount}>{secrets}</span>
+          <span className={styles.lensName}>件它没告诉你的事</span>
+          <span className={styles.lensMore}>掀开看 ↓</span>
+        </a>
+      ) : null}
+      {features > 0 ? (
+        <span className={styles.lens}>
+          <span className={styles.lensCount}>{features}</span>
+          <span className={styles.lensName}>件能帮你的正事</span>
+        </span>
+      ) : null}
+      <span className={styles.lens}>
+        <span className={styles.lensCount}>{outside.length}</span>
+        <span className={styles.lensName}>{reachLabel(outside)}</span>
+      </span>
+    </div>
+  );
+}
+
+export function DossierHead({ job, options, filter, onFilter, tools, retry, plain }: { job: Job; options: readonly FilterOption[]; filter: ViewFilter; onFilter: (next: ViewFilter) => void; tools: ReactNode; retry?: ReactNode; plain?: { story: Story; flows: readonly Flow[] } | undefined }) {
   const name = job.overview?.app_name ?? job.upload.filename ?? "未命名应用";
   const published = isPublished(job);
   const limitations = reportLimitations(job.status, job.overview?.limitations);
   const stopped = stoppedReason(job.status);
-  const headline = job.overview?.headline ?? (stopped ? `${stopped}，以下为已检出的发现。` : "本次分析未生成概览，以下为已检出的发现。");
+  const headline = plain?.story.headline ?? job.overview?.headline ?? (stopped ? `${stopped}，以下为已检出的发现。` : "本次分析未生成概览，以下为已检出的发现。");
   const observed = job.findings.filter((finding) => finding.confidence === "observed").length;
   const day = isoDay(job.finished_at ?? job.created_at);
   const meta = [platformOf(job.upload.kind), formatBytes(job.upload.size), day, job.mine ? publicationNote(job) : ""].filter((part) => part !== "");
@@ -75,7 +110,9 @@ export function DossierHead({ job, options, filter, onFilter, tools, retry }: { 
           </aside>
         ) : null}
       </div>
-      {job.findings.length > 0 ? (
+      {plain ? (
+        <PlainTiles story={plain.story} flows={plain.flows} />
+      ) : job.findings.length > 0 ? (
         <div className={styles.lenses} role="group" aria-label="按类别查看">
           {options.map((option) => (
             <button key={option.id} type="button" className={`${styles.lens} ${styles[`lens_${option.id}`]}`} aria-pressed={filter === option.id} onClick={() => onFilter(option.id)}>

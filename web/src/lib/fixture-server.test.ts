@@ -78,7 +78,8 @@ describe("fixture api", () => {
     const few = ((await (await fetch(`${base}/api/public?limit=3`)).json()) as { jobs: Listing[] }).jobs;
     expect(few).toHaveLength(3);
     const ipa = ((await (await fetch(`${base}/api/public?kind=ipa`)).json()) as { jobs: Listing[] }).jobs;
-    expect(ipa.map((entry) => entry.kind)).toEqual(["ipa"]);
+    expect(ipa.length).toBeGreaterThan(0);
+    expect(new Set(ipa.map((entry) => entry.kind))).toEqual(new Set(["ipa"]));
     const named = ((await (await fetch(`${base}/api/public?q=jq`)).json()) as { jobs: Listing[] }).jobs;
     expect(named.length).toBeGreaterThan(0);
     expect(named.every((entry) => (entry.app_name ?? "").toLowerCase().includes("jq"))).toBe(true);

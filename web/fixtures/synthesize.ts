@@ -58,6 +58,57 @@ function sorted(value: unknown): unknown {
   return value;
 }
 
+
+const certainty: Record<string, number> = { observed: 0, inferred: 1, speculative: 2 };
+
+function cited(job: Json, seqs: number[]): Json {
+  const confidences = findingsOf(job)
+    .filter((finding) => seqs.includes(Number(finding["seq"])))
+    .map((finding) => String(finding["confidence"]));
+  const weakest = confidences.reduce((worst, next) => ((certainty[next] ?? -1) > (certainty[worst] ?? -1) ? next : worst), "observed");
+  return { findings: seqs, confidence: weakest };
+}
+
+function withStory(job: Json): Json {
+  const item = (title: string, body: string, seqs: number[], undisclosed = false): Json => ({
+    title,
+    body,
+    ...(undisclosed ? { undisclosed } : {}),
+    ...cited(job, seqs),
+  });
+  const know = (subject: string, data: string, holder: string, seqs: number[]): Json => ({ subject, data, holder, ...cited(job, seqs) });
+  return {
+    ...job,
+    overview: {
+      ...(job["overview"] as Json),
+      story: {
+        headline: "在 iPhone 上跑 Linux 的终端，里面的程序能读到你的定位和剪贴板",
+        features: [
+          item("在手机上用 Linux 命令", "在 iPhone 上模拟一套 Alpine Linux，可以装软件、跑脚本。", [12, 15]),
+          item("在「文件」App 里打开", "它的文件会出现在系统「文件」App 里，可以直接拖进拖出。", [20]),
+          item("自定义外观与启动命令", "字体、配色、光标样式和开机命令都能自己改。", [21]),
+        ],
+        secrets: [
+          item("里面的程序能读写你的剪贴板", "在 iSH 里运行的任何 Linux 程序，都能通过 /dev/clipboard 读写你复制的内容。", [19]),
+          item("里面的程序能拿到你的位置", "你给 iSH 定位权限之后，模拟系统里的程序读 /dev/location 就能拿到 iPhone 的位置。", [17, 18]),
+        ],
+        steps: [
+          item("先搭好 Linux 环境", "启动时把自己的数据目录当成 Linux 的根目录，再开机。", [15]),
+          item("读取你手机的 DNS 设置", "把 iPhone 当前用的 DNS 服务器写进模拟系统，让里面的程序能上网。", [16], true),
+          item("接上定位和剪贴板", "把定位和剪贴板变成 Linux 里的两个文件，里面的程序随时能读。", [17, 19], true),
+          item("挂到「文件」App", "把模拟系统的文件夹登记给系统「文件」App。", [20]),
+          item("记住你的偏好", "字体、配色和启动命令保存在本机设置里。", [21]),
+        ],
+        knows: [
+          know("你的位置", "实时定位", "模拟系统里的程序", [17]),
+          know("你的剪贴板", "复制的文字", "模拟系统里的程序", [19]),
+          know("你的网络", "DNS 服务器", "模拟系统", [16]),
+        ],
+      },
+    },
+  };
+}
+
 export function synthesize(read: Read): Record<string, Json> {
   const completed = without(read(base), ["app", "endpoints"]);
   const startedAt = String(completed["started_at"]);
@@ -183,6 +234,12 @@ export function synthesize(read: Read): Record<string, Json> {
       ...without(completed, ["key_source"]),
       mine: false,
       upload: without(upload, ["filename", "expires_at"]),
+    },
+    "synth-story": withStory(read("ipa-ish")),
+    "synth-public-story": {
+      ...without(withStory(read("ipa-ish")), ["key_source"]),
+      mine: false,
+      upload: without(read("ipa-ish")["upload"] as Json, ["filename", "expires_at"]),
     },
     "synth-limited": {
       ...completed,
