@@ -158,7 +158,7 @@ func (s *scrubber) clean(text string) string {
 	return cleaned
 }
 
-func (w *Worker) storeFinding(ctx context.Context, jobID string, count *int, scrub *scrubber) func(finding.Finding) error {
+func (w *Worker) storeFinding(ctx context.Context, jobID string, count *int, scrub *scrubber, index *findingIndex) func(finding.Finding) error {
 	return func(parsed finding.Finding) error {
 		if *count >= maxFindings {
 			return nil
@@ -170,19 +170,20 @@ func (w *Worker) storeFinding(ctx context.Context, jobID string, count *int, scr
 			place.Key = scrub.clean(place.Key)
 			evidence = append(evidence, store.Evidence{Source: source, Detail: scrub.clean(item.Detail), Origin: &place})
 		}
-		_, err := w.Store.AddFinding(ctx, jobID, store.Finding{
+		seq, err := w.Store.AddFinding(ctx, jobID, store.Finding{
 			Category: parsed.Category, Label: scrub.clean(parsed.Label), Summary: scrub.clean(parsed.Summary),
 			Evidence: evidence, Confidence: parsed.Confidence, CreatedAt: w.Now(),
 		})
 		if err != nil {
 			return err
 		}
+		index.add(parsed.Label, seq, parsed.Confidence)
 		*count++
 		return nil
 	}
 }
 
-func (w *Worker) storeOverview(ctx context.Context, jobID string, scrub *scrubber) func(finding.Overview) error {
+func (w *Worker) storeOverview(ctx context.Context, jobID string, scrub *scrubber, index *findingIndex) func(finding.Overview) error {
 	return func(parsed finding.Overview) error {
 		lens := func(l finding.Lens) finding.Lens {
 			return finding.Lens{Title: scrub.clean(l.Title), Body: scrub.clean(l.Body)}
@@ -191,6 +192,7 @@ func (w *Worker) storeOverview(ctx context.Context, jobID string, scrub *scrubbe
 			AppName: scrub.clean(parsed.AppName), Headline: scrub.clean(parsed.Headline),
 			Structure: lens(parsed.Structure), Connections: lens(parsed.Connections),
 			Permissions: lens(parsed.Permissions), Lessons: lens(parsed.Lessons),
+			Story: resolveStory(parsed.Story, index, scrub.clean),
 		}
 		for _, item := range parsed.Limitations {
 			cleaned.Limitations = append(cleaned.Limitations, finding.Limitation{Kind: item.Kind, Detail: scrub.clean(item.Detail)})
@@ -290,7 +292,8 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	scrub := &scrubber{redactor: redact.New(w.APIKey, creds.key)}
 	detached := context.WithoutCancel(ctx)
 	answered := false
-	events := newCollector(w.storeFinding(detached, job.ID, &stored, scrub), w.storeOverview(detached, job.ID, scrub), func(steps int) {
+	index := newFindingIndex()
+	events := newCollector(w.storeFinding(detached, job.ID, &stored, scrub, index), w.storeOverview(detached, job.ID, scrub, index), func(steps int) {
 		if err := w.Store.UpdateProgress(context.WithoutCancel(ctx), job.ID, steps, meter.Spent()); err != nil {
 			w.Log.Printf("job %s: progress not recorded: %v", job.ID, err)
 		}
