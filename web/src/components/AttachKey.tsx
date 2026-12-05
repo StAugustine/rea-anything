@@ -6,7 +6,7 @@ import { ownKeyOffer } from "@/lib/queue-view";
 import { KeySignup } from "./KeySignup";
 import styles from "./queue.module.css";
 
-export function AttachKey({ jobId, waitSeconds, ownKeyWaitSeconds }: { jobId: string; waitSeconds: number; ownKeyWaitSeconds: number | undefined }) {
+export function AttachKey({ jobId, waitSeconds, ownKeyWaitSeconds, lead }: { jobId: string; waitSeconds: number; ownKeyWaitSeconds: number | undefined; lead?: string }) {
   const fieldId = useId();
   const [modelKey, setModelKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,8 +40,8 @@ export function AttachKey({ jobId, waitSeconds, ownKeyWaitSeconds }: { jobId: st
 
   return (
     <section className={styles.card}>
-      <h2 className={styles.cardTitle}>使用我的密钥</h2>
-      <p className={styles.cardText}>切换为你的 ZenMux 密钥后，不消耗平台免费额度，额度耗尽亦可正常启动。{ownKeyOffer(waitSeconds, ownKeyWaitSeconds)}</p>
+      <h2 className={styles.cardTitle}>{lead ?? "使用我的密钥"}</h2>
+      <p className={styles.cardText}>切换为你的 ZenMux 密钥后，不消耗平台免费额度，额度耗尽亦可正常启动。{lead ? "走自带密钥通道，不受平台状态影响。" : ownKeyOffer(waitSeconds, ownKeyWaitSeconds)}</p>
       <div className={styles.keyField}>
         <label htmlFor={fieldId}>ZenMux 密钥</label>
         <input id={fieldId} type="password" autoComplete="off" spellCheck={false} value={modelKey} onChange={(event) => setModelKey(event.target.value)} />

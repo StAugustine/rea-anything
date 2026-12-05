@@ -2,6 +2,7 @@ package worker
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 
 	"rea-anything/server/internal/finding"
@@ -36,7 +37,8 @@ const (
 type turnReason struct {
 	Kind  string `json:"kind"`
 	Error struct {
-		Code string `json:"code"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
 	} `json:"error"`
 }
 
@@ -50,6 +52,18 @@ var modelFailures = map[string]string{
 	"AUTH": modelKeyRejected, "INVALID_CREDENTIAL": modelKeyRejected, "MISSING_CREDENTIAL": modelKeyRejected,
 	"QUOTA": modelKeyNoCredit, "ACCOUNT_QUOTA": modelKeyNoCredit,
 	"RATE_LIMIT": modelUnreachable, "SERVER": modelUnreachable, "TIMEOUT": modelUnreachable, "TRANSPORT": modelUnreachable,
+}
+
+var (
+	providerCreditWords = regexp.MustCompile(`(?i)\b402\b|insufficient[\s_-]*credit|no[\s_-]*credit|credit[\s_-]+required|quote_exceeded|quota|balance|overdue|spend(?:ing)?[\s_-]+limit|budget|\blimit\b`)
+	ambiguousCodes      = map[string]bool{"AUTH": true, "PI_AI_ERROR": true, "HTTP_402": true}
+)
+
+func classifyModelFailure(code, message string) string {
+	if ambiguousCodes[code] && providerCreditWords.MatchString(message) {
+		return modelKeyNoCredit
+	}
+	return modelFailures[code]
 }
 
 type pendingCall struct {
@@ -150,7 +164,7 @@ func (c *collector) handle(line []byte) error {
 			c.progress(c.steps)
 		}
 		if event.Phase == "turn_end" && event.Reason != nil && event.Reason.Kind == "error" {
-			c.modelErr = modelFailures[event.Reason.Error.Code]
+			c.modelErr = classifyModelFailure(event.Reason.Error.Code, event.Reason.Error.Message)
 		}
 	case "final":
 		c.report = truncateRunes(event.Text, maxReportRunes)

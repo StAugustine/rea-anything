@@ -61,7 +61,7 @@ func TestPublicQueueEstimatesTheWaitForANewUploadInEachLane(t *testing.T) {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
-	if got := strings.Join(keys, ","); got != "accepted,links,max_upload_bytes,own_key_wait_seconds,queued,running,wait_seconds" {
+	if got := strings.Join(keys, ","); got != "accepted,links,max_upload_bytes,own_key_wait_seconds,platform,queued,running,wait_seconds" {
 		t.Fatalf("the public queue must stay aggregate, with nothing about single jobs: %s", got)
 	}
 	f.api.WorkerLanes = estimate.Lanes{Platform: 1}

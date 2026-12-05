@@ -94,6 +94,12 @@ export interface JobUpload {
   size: number;
 }
 
+export type PlatformState = "paused" | "offline";
+
+export function platformStateOf(value: unknown): PlatformState | undefined {
+  return value === "paused" || value === "offline" ? value : undefined;
+}
+
 export interface Job {
   id: string;
   mine: boolean;
@@ -104,6 +110,7 @@ export interface Job {
   queue_position: number;
   wait_seconds?: number;
   own_key_wait_seconds?: number;
+  platform_state?: PlatformState;
   expected?: ExpectedRange;
   ahead?: AheadTask[];
   app?: AppIdentity;
@@ -201,6 +208,7 @@ export interface StatusEvent {
   steps: number;
   spent_usd: number;
   error?: string;
+  platform_state?: PlatformState;
 }
 
 export function isTerminal(status: JobStatus): boolean {

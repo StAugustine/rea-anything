@@ -32,7 +32,30 @@ const (
 	finishTimeout     = 30 * time.Second
 	remoteReportGrace = time.Minute
 	maxExpansion      = 1000
+	firstProbe        = 5 * time.Minute
+	longestProbe      = 30 * time.Minute
+	probeHold         = 2 * time.Minute
+	laneBeat          = 15 * time.Second
 )
+
+type disposition int
+
+const (
+	finish disposition = iota
+	requeue
+	hold
+)
+
+func probeBackoff(probes int) time.Duration {
+	wait := firstProbe
+	for range probes {
+		wait *= 2
+		if wait >= longestProbe {
+			return longestProbe
+		}
+	}
+	return wait
+}
 
 type Sandbox interface {
 	Run(ctx context.Context, spec sandbox.Spec, handle func(io.Reader)) (sandbox.Exit, error)
@@ -220,11 +243,11 @@ func (w *Worker) sample(ctx context.Context, job store.Job) (path string, upload
 	return path, upload, err
 }
 
-func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (store.Result, bool) {
+func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (store.Result, disposition) {
 	path, upload, err := w.sample(ctx, job)
 	if err != nil {
 		w.Log.Printf("job %s: sample unavailable: %v", job.ID, err)
-		return failed("the uploaded file is no longer available"), false
+		return failed("the uploaded file is no longer available"), finish
 	}
 	prep := w.prepRecorder(ctx, job.ID)
 	if profile.IsArchive(upload.Kind) {
@@ -232,29 +255,29 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	}
 	intent, chosen, programBytes, refusal := w.plan(ctx, job, path, upload)
 	if refusal != "" {
-		return failed(refusal), false
+		return failed(refusal), finish
 	}
 	limits, memory := w.limitsFor(chosen, programBytes)
 	rates, err := w.Rates(ctx)
 	if err != nil {
 		w.Log.Printf("job %s: pricing unavailable: %v", job.ID, err)
-		return failed("model pricing could not be confirmed, so the analysis was not started"), false
+		return failed("model pricing could not be confirmed, so the analysis was not started"), finish
 	}
 	creds, err := w.credentials(ctx, job)
 	if err != nil {
 		w.Log.Printf("job %s: model key unavailable: %v", job.ID, err)
-		return failed("the supplied model key is no longer available"), false
+		return failed("the supplied model key is no longer available"), finish
 	}
 	meter, err := cost.NewMeter(job.ID, rates, creds.limits, creds.ledger, w.Now)
 	if errors.Is(err, cost.ErrDailyBudgetExceeded) {
-		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "today's platform budget is used up; try again tomorrow"}, false
+		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "today's platform budget is used up; try again tomorrow"}, finish
 	}
 	if errors.Is(err, cost.ErrTotalBudgetExceeded) {
-		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "the platform budget is exhausted"}, false
+		return store.Result{Status: dshrun.StatusBudgetExceeded, Error: "the platform budget is exhausted"}, finish
 	}
 	if err != nil {
 		w.Log.Printf("job %s: meter unavailable: %v", job.ID, err)
-		return failed("spend tracking is unavailable, so the analysis was not started"), false
+		return failed("spend tracking is unavailable, so the analysis was not started"), finish
 	}
 
 	overall := limits.Timeout
@@ -266,9 +289,14 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	stored := 0
 	scrub := &scrubber{redactor: redact.New(w.APIKey, creds.key)}
 	detached := context.WithoutCancel(ctx)
+	answered := false
 	events := newCollector(w.storeFinding(detached, job.ID, &stored, scrub), w.storeOverview(detached, job.ID, scrub), func(steps int) {
 		if err := w.Store.UpdateProgress(context.WithoutCancel(ctx), job.ID, steps, meter.Spent()); err != nil {
 			w.Log.Printf("job %s: progress not recorded: %v", job.ID, err)
+		}
+		if !answered && job.KeySource != store.KeyUser && meter.Spent() > 0 {
+			answered = true
+			w.resumePlatform(detached, job.ID)
 		}
 	})
 	describe := activity.NewDescriber(chosen.Tools, redact.New(w.APIKey, creds.key).Text)
@@ -302,7 +330,7 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 	})
 	if w.returnsToQueue(ctx, job, runErr, meter.Spent(), outcome.Steps+stored) {
 		w.Log.Printf("job %s: the remote sandbox never started (%v); the job goes back to the queue", job.ID, runErr)
-		return store.Result{}, true
+		return store.Result{}, requeue
 	}
 	result := store.Result{Report: scrub.clean(events.report), SpentUSD: meter.Spent(), Steps: outcome.Steps}
 	switch {
@@ -313,6 +341,9 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 		w.Log.Printf("job %s: model request failed on the %s key: %s", job.ID, job.KeySource, events.modelErr)
 		if job.KeySource != store.KeyUser && events.modelErr != modelUnreachable {
 			w.Log.Printf("ALERT job %s: the platform model key is not usable: %s", job.ID, events.modelErr)
+			if meter.Spent() == 0 && ctx.Err() == nil && w.pausePlatform(detached, job.ID, events.modelErr) {
+				return store.Result{}, hold
+			}
 		}
 		result.Status, result.Error = store.StatusFailed, events.modelErr
 	case outcome.Status == dshrun.StatusFailed:
@@ -334,8 +365,11 @@ func (w *Worker) analyze(ctx context.Context, job store.Job, analyzer Sandbox) (
 		result.Status = store.StatusCompleted
 	}
 	result.Redactions = scrub.found
+	if !answered && job.KeySource != store.KeyUser && meter.Spent() > 0 {
+		w.resumePlatform(detached, job.ID)
+	}
 	w.Log.Printf("job %s: %s, %d steps, %d findings stored, %d rejected, %d redactions, $%.4f", job.ID, result.Status, result.Steps, stored, events.rejected, scrub.found, result.SpentUSD)
-	return result, false
+	return result, finish
 }
 
 func (w *Worker) returnsToQueue(ctx context.Context, job store.Job, runErr error, spent float64, progress int) bool {
@@ -343,11 +377,65 @@ func (w *Worker) returnsToQueue(ctx context.Context, job store.Job, runErr error
 		job.KeySource == store.KeyPlatform && spent == 0 && progress == 0
 }
 
+func (w *Worker) pausePlatform(ctx context.Context, jobID, reason string) bool {
+	pause, err := w.Store.PausePlatform(ctx, platformPauseReason(reason), w.Now(), probeBackoff)
+	if err != nil {
+		w.Log.Printf("job %s: could not pause the platform key: %v", jobID, err)
+		return false
+	}
+	w.Log.Printf("ALERT platform key paused (%s); platform-key jobs wait in the queue, next probe at %s", pause.Reason, pause.ProbeAt.UTC().Format(time.RFC3339))
+	return true
+}
+
+func platformPauseReason(modelErr string) string {
+	if modelErr == modelKeyNoCredit {
+		return store.PauseNoCredit
+	}
+	return store.PauseRejected
+}
+
+func (w *Worker) resumePlatform(ctx context.Context, jobID string) {
+	resumed, err := w.Store.ResumePlatform(ctx)
+	if err != nil {
+		w.Log.Printf("job %s: could not resume the platform key: %v", jobID, err)
+		return
+	}
+	if resumed {
+		w.Log.Printf("job %s: the platform key answered again; platform-key jobs resume", jobID)
+	}
+}
+
+func (w *Worker) platformOpen(ctx context.Context) bool {
+	status, err := w.Store.PlatformStatus(ctx)
+	if err != nil {
+		w.Log.Printf("platform status: %v", err)
+		return false
+	}
+	if status.Pause == nil {
+		return true
+	}
+	taken, err := w.Store.TakePlatformProbe(ctx, w.Now(), probeHold)
+	if err != nil {
+		w.Log.Printf("platform probe: %v", err)
+		return false
+	}
+	return taken
+}
+
 func (w *Worker) process(ctx context.Context, job store.Job, analyzer Sandbox) {
-	result, returned := w.analyze(ctx, job, analyzer)
+	result, next := w.analyze(ctx, job, analyzer)
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
-	if returned {
+	if next == hold {
+		err := w.Store.HoldForPlatform(finishCtx, job.ID)
+		if err == nil {
+			w.Log.Printf("job %s: back in the queue until the platform key works again", job.ID)
+			return
+		}
+		w.Log.Printf("job %s: could not hold it in the queue: %v", job.ID, err)
+		result = failed(modelKeyRejected)
+	}
+	if next == requeue {
 		err := w.Store.ReturnToQueue(finishCtx, job.ID, maxReturns, w.Now())
 		if err == nil {
 			return
@@ -391,8 +479,34 @@ func (w *Worker) Run(ctx context.Context) error {
 	start(store.LanePlatform, w.Concurrency, w.Sandbox)
 	start(store.LaneUser, w.UserLanes, w.Sandbox)
 	start(store.LaneRemote, w.RemoteLanes, w.Remote)
+	running.Go(func() { w.beat(ctx) })
 	running.Wait()
 	return nil
+}
+
+type LaneCounter interface {
+	OpenLanes() int
+}
+
+func (w *Worker) openPlatformLanes() int {
+	open := w.Concurrency
+	if counter, ok := w.Remote.(LaneCounter); ok && w.RemoteLanes > 0 {
+		open += min(counter.OpenLanes(), w.RemoteLanes)
+	}
+	return open
+}
+
+func (w *Worker) beat(ctx context.Context) {
+	for {
+		if err := w.Store.SetPlatformLanes(ctx, w.openPlatformLanes(), w.Now()); err != nil && ctx.Err() == nil {
+			w.Log.Printf("platform lanes not recorded: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(laneBeat):
+		}
+	}
 }
 
 type Reserver interface {
@@ -423,6 +537,19 @@ func (w *Worker) yieldsToRemote(lane store.Lane) bool {
 	return ok && remote.HasRoom()
 }
 
+func (w *Worker) claimableLane(ctx context.Context, lane store.Lane) (store.Lane, bool) {
+	if lane == store.LaneUser {
+		return lane, true
+	}
+	if w.yieldsToRemote(lane) {
+		return lane, false
+	}
+	if w.platformOpen(ctx) {
+		return lane, true
+	}
+	return store.LaneUser, lane == store.LanePlatform
+}
+
 func (w *Worker) drain(ctx context.Context, lane store.Lane, analyzer Sandbox) {
 	for {
 		laneCtx, release, err := w.reserve(ctx, analyzer)
@@ -430,8 +557,8 @@ func (w *Worker) drain(ctx context.Context, lane store.Lane, analyzer Sandbox) {
 			return
 		}
 		job, err := store.Job{}, store.ErrNotFound
-		if !w.yieldsToRemote(lane) {
-			job, err = w.Store.ClaimNextJobIn(ctx, lane, w.Now())
+		if claim, ok := w.claimableLane(ctx, lane); ok {
+			job, err = w.Store.ClaimNextJobIn(ctx, claim, w.Now())
 		}
 		switch {
 		case err == nil:

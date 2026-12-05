@@ -141,6 +141,10 @@ func showStats(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return errors.Join(err, db.Close())
 	}
+	platform, err := db.PlatformStatus(ctx)
+	if err != nil {
+		return errors.Join(err, db.Close())
+	}
 	waiting := "-"
 	if health.OldestQueued != nil {
 		waiting = now.Sub(*health.OldestQueued).Round(time.Second).String()
@@ -149,6 +153,8 @@ func showStats(ctx context.Context, args []string, stderr io.Writer) error {
 		fmt.Sprintf("queued\t%d\t", health.Queued),
 		fmt.Sprintf("running\t%d\t", health.Running),
 		fmt.Sprintf("oldest queued job has waited\t%s\t", waiting),
+		fmt.Sprintf("platform key\t%s\t", platformKeyState(platform, now)),
+		fmt.Sprintf("platform lanes open\t%s\t", platformLanes(platform, now)),
 		fmt.Sprintf("typical run of the last %d completed\t%s\t", defaultShown, (time.Duration(typical) * time.Second).String()),
 		fmt.Sprintf("spent today (UTC), platform key\t%.4f\t", health.PlatformSpendUSD),
 		fmt.Sprintf("spent today (UTC), user keys\t%.4f\t", health.UserSpendUSD),
@@ -165,6 +171,22 @@ func showStats(ctx context.Context, args []string, stderr io.Writer) error {
 	table := tabwriter.NewWriter(report, 0, 4, 2, ' ', 0)
 	_, writeErr := io.WriteString(table, strings.Join(rows, "\n")+"\n")
 	return errors.Join(writeErr, table.Flush(), db.Close())
+}
+
+func platformKeyState(status store.PlatformStatus, now time.Time) string {
+	if status.Pause == nil {
+		return "usable"
+	}
+	pause := status.Pause
+	return fmt.Sprintf("paused (%s) for %s, %d failed probes, next probe in %s", pause.Reason,
+		now.Sub(pause.Since).Round(time.Second), pause.Probes, max(pause.ProbeAt.Sub(now), 0).Round(time.Second))
+}
+
+func platformLanes(status store.PlatformStatus, now time.Time) string {
+	if status.LanesAt == nil {
+		return "never reported"
+	}
+	return fmt.Sprintf("%d, reported %s ago", status.OpenLanes, now.Sub(*status.LanesAt).Round(time.Second))
 }
 
 func fillOrigins(ctx context.Context, args []string, stderr io.Writer) error {

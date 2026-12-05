@@ -1,5 +1,5 @@
 import { unsupportedText } from "./format";
-import type { Job, Listing } from "./types";
+import { platformStateOf, type Job, type Listing, type PlatformState } from "./types";
 
 export const defaultMaxUploadBytes = 100 * 1024 * 1024;
 
@@ -351,6 +351,7 @@ export interface Intake {
   accepted: string[];
   maxUploadBytes: number;
   links: boolean;
+  platform: PlatformState | undefined;
 }
 
 function count(value: unknown): number | undefined {
@@ -366,6 +367,7 @@ export async function fetchIntake(): Promise<Intake> {
     accepted?: unknown;
     max_upload_bytes?: unknown;
     links?: unknown;
+    platform?: { state?: unknown };
   }>(await fetch("/api/queue", { cache: "no-store" }));
   return {
     queued: typeof body.queued === "number" ? body.queued : 0,
@@ -375,6 +377,7 @@ export async function fetchIntake(): Promise<Intake> {
     accepted: Array.isArray(body.accepted) ? body.accepted.filter((item): item is string => typeof item === "string") : [],
     maxUploadBytes: typeof body.max_upload_bytes === "number" && body.max_upload_bytes > 0 ? body.max_upload_bytes : defaultMaxUploadBytes,
     links: body.links === true,
+    platform: platformStateOf(body.platform?.state),
   };
 }
 

@@ -204,13 +204,14 @@ func (a *API) listMine(w http.ResponseWriter, r *http.Request) {
 }
 
 type intakeView struct {
-	Queued            int      `json:"queued"`
-	Running           int      `json:"running"`
-	WaitSeconds       int      `json:"wait_seconds"`
-	OwnKeyWaitSeconds int      `json:"own_key_wait_seconds"`
-	Accepted          []string `json:"accepted"`
-	MaxUploadBytes    int64    `json:"max_upload_bytes"`
-	Links             bool     `json:"links"`
+	Queued            int          `json:"queued"`
+	Running           int          `json:"running"`
+	WaitSeconds       int          `json:"wait_seconds"`
+	OwnKeyWaitSeconds int          `json:"own_key_wait_seconds"`
+	Accepted          []string     `json:"accepted"`
+	MaxUploadBytes    int64        `json:"max_upload_bytes"`
+	Links             bool         `json:"links"`
+	Platform          platformView `json:"platform"`
 }
 
 func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
@@ -242,6 +243,7 @@ func (a *API) queueDepth(w http.ResponseWriter, r *http.Request) {
 		Accepted:          a.Uploads.Accept.Names(),
 		MaxUploadBytes:    a.Uploads.MaxBytes,
 		Links:             a.Links != nil,
+		Platform:          a.platform(r.Context()),
 	})
 }
 

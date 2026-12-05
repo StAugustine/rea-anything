@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aheadRows, dotSize, rangeText, typicalText, deletionText, flowSteps, keySourceText, orbitTurns, ownKeyOffer, publicQueueText, queueStep, queueWords, shortHash, waitedText } from "./queue-view";
+import { aheadRows, dotSize, rangeText, typicalText, deletionText, flowSteps, keySourceText, orbitTurns, ownKeyOffer, platformHold, publicQueueText, queueStep, queueWords, shortHash, waitedText } from "./queue-view";
 
 describe("queue page wording", () => {
   it("says where you stand and how long, without inventing a number", () => {
@@ -123,3 +123,17 @@ describe("publicQueueText", () => {
   });
 });
 
+
+describe("platformHold", () => {
+  it("explains a paused or offline platform instead of counting down", () => {
+    expect(platformHold(undefined)).toBeUndefined();
+    expect(platformHold("paused")?.headline).toContain("任务已保留");
+    expect(platformHold("offline")?.sub).toContain("无需重新上传");
+  });
+
+  it("warns before upload only on the platform-key path", () => {
+    const queue = { queued: 2, running: 0, waitSeconds: 60, ownKeyWaitSeconds: 0, platform: "paused" as const };
+    expect(publicQueueText(queue, false)).toContain("急用请改用自己的密钥");
+    expect(publicQueueText(queue, true)).not.toContain("暂时不可用");
+  });
+});

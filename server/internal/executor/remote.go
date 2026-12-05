@@ -66,6 +66,20 @@ func (r *Remote) HasRoom() bool {
 	return g.freestLocked() != nil
 }
 
+func (r *Remote) OpenLanes() int {
+	g := r.gateway
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.expireIdleLocked()
+	open := 0
+	for _, s := range g.sessions {
+		if !s.dead {
+			open += s.lanes
+		}
+	}
+	return open
+}
+
 func (g *Gateway) freestLocked() *session {
 	var best *session
 	for _, s := range g.sessions {

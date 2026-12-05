@@ -1,11 +1,12 @@
 import { nextSamples, prepOf, type PrepEvent, type PrepSample } from "./prep";
 import { laterStage } from "./stage";
-import type { ActivityEvent, AheadTask, ExpectedRange, Finding, Job, JobStatus, StatusEvent } from "./types";
+import { platformStateOf, type ActivityEvent, type AheadTask, type ExpectedRange, type Finding, type Job, type JobStatus, type PlatformState, type StatusEvent } from "./types";
 
 export interface LiveState {
   status: JobStatus;
   queuePosition: number;
   waitSeconds: number;
+  platformState: PlatformState | undefined;
   expected: ExpectedRange | undefined;
   ahead: AheadTask[];
   stage: number;
@@ -30,6 +31,7 @@ export function initialLive(job: Job): LiveState {
     status: job.status,
     queuePosition: job.queue_position,
     waitSeconds: job.wait_seconds ?? 0,
+    platformState: platformStateOf(job.platform_state),
     expected: expectedOf(job.expected),
     ahead: aheadOf(job.ahead),
     stage: 0,
@@ -81,6 +83,7 @@ export function applyLive(state: LiveState, event: LiveEvent, now: number = Date
       status: event.data.status,
       queuePosition: event.data.queue_position,
       waitSeconds: event.data.wait_seconds ?? 0,
+      platformState: event.data.platform_state,
       expected: event.data.expected,
       ahead: event.data.ahead ?? [],
       steps: event.data.steps,
@@ -127,6 +130,8 @@ export function parseEvent(kind: LiveKind, raw: string): LiveEvent | undefined {
       const status: StatusEvent = { status: candidate.status, queue_position: candidate.queue_position, wait_seconds: wait, ahead: aheadOf(candidate.ahead), steps: candidate.steps ?? 0, spent_usd: candidate.spent_usd ?? 0 };
       const expected = expectedOf(candidate.expected);
       if (expected !== undefined) status.expected = expected;
+      const platform = platformStateOf(candidate.platform_state);
+      if (platform !== undefined) status.platform_state = platform;
       return { kind, data: status };
     }
     const candidate = data as Partial<Finding>;

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { deleteJob } from "@/lib/api";
 import { formatBytes, initialOf, kindName } from "@/lib/format";
 import type { LiveState } from "@/lib/live";
-import { aheadRows, deletionText, dotSize, flowSteps, keySourceText, orbitTurns, queueStep, queueWords, shortHash, waitedText } from "@/lib/queue-view";
+import { aheadRows, deletionText, dotSize, flowSteps, keySourceText, orbitTurns, platformHold, queueStep, queueWords, shortHash, waitedText } from "@/lib/queue-view";
 import type { Job } from "@/lib/types";
 import { AttachKey } from "./AttachKey";
 import { deleteErrorText } from "./DeleteJob";
@@ -47,7 +47,10 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
 
   const fileName = job.upload.filename ?? "应用";
   const rows = aheadRows(live.ahead);
-  const words = queueWords(live.queuePosition, live.waitSeconds, live.expected, rows.filter((row) => row.running).length);
+  const hold = platformHold(live.platformState);
+  const counted = queueWords(live.queuePosition, live.waitSeconds, live.expected, rows.filter((row) => row.running).length);
+  const words = hold ? { ...counted, headline: hold.headline, sub: hold.sub, eta: hold.eta, typical: "" } : counted;
+  const offerKey = job.mine && job.key_source === "platform";
   const dots = rows.length > 0 ? rows.slice(0, mostDots) : Array.from({ length: Math.min(words.ahead, mostDots) }, () => undefined);
   const turns = orbitTurns(dots.length);
   const selfSize = live.expected ? dotSize(live.expected.high) : undefined;
@@ -90,7 +93,7 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
         <div className={styles.topRight}>
           <span className={styles.pill}>
             <span className={styles.pillDot} aria-hidden="true" />
-            排队中 · 第 {Math.max(live.queuePosition, 1)} 位
+            {hold ? `${hold.pill} · 第 ${Math.max(live.queuePosition, 1)} 位` : `排队中 · 第 ${Math.max(live.queuePosition, 1)} 位`}
           </span>
           <WorkspaceMenu />
         </div>
@@ -142,6 +145,11 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
             <p className={styles.sub}>{words.sub}</p>
             {words.typical ? <p className={styles.typical}>{words.typical}</p> : null}
           </div>
+          {hold && offerKey ? (
+            <div className={styles.holdKey}>
+              <AttachKey jobId={job.id} waitSeconds={live.waitSeconds} ownKeyWaitSeconds={job.own_key_wait_seconds} lead={hold.offer} />
+            </div>
+          ) : null}
           {rows.length > 0 ? (
             <section className={styles.aheadList} aria-label="排在前面的任务">
               <h2 className={styles.aheadTitle}>轮到你之前</h2>
@@ -211,7 +219,7 @@ export function QueuedJob({ job, live, armed, onArm }: { job: Job; live: LiveSta
 
           <StarCard variant="queue" />
 
-          {job.mine && job.key_source === "platform" ? <AttachKey jobId={job.id} waitSeconds={live.waitSeconds} ownKeyWaitSeconds={job.own_key_wait_seconds} /> : null}
+          {offerKey && !hold ? <AttachKey jobId={job.id} waitSeconds={live.waitSeconds} ownKeyWaitSeconds={job.own_key_wait_seconds} /> : null}
 
           {job.mine ? (
             confirming ? (

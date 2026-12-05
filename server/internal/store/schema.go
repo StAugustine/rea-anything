@@ -130,6 +130,16 @@ CREATE TABLE IF NOT EXISTS job_apps (
 CREATE INDEX IF NOT EXISTS job_apps_id ON job_apps (app_id);
 CREATE INDEX IF NOT EXISTS job_apps_identifier ON job_apps (platform, identifier);
 
+CREATE TABLE IF NOT EXISTS platform_status (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	pause_reason TEXT NOT NULL DEFAULT '',
+	paused_at INTEGER,
+	probe_at INTEGER,
+	probes INTEGER NOT NULL DEFAULT 0,
+	open_lanes INTEGER NOT NULL DEFAULT 0,
+	lanes_at INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS reports (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	job_id TEXT NOT NULL REFERENCES jobs (id),

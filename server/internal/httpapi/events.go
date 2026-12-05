@@ -33,6 +33,7 @@ type statusEvent struct {
 	Steps         int              `json:"steps"`
 	SpentUSD      float64          `json:"spent_usd"`
 	Error         string           `json:"error,omitempty"`
+	PlatformState string           `json:"platform_state,omitempty"`
 }
 
 type eventStream struct {
@@ -96,7 +97,7 @@ func (a *API) snapshot(ctx context.Context, id string) (statusEvent, error) {
 	}
 	return statusEvent{
 		Status: job.Status, QueuePosition: position, WaitSeconds: view.Wait, Expected: view.Expected, Ahead: view.Ahead,
-		Steps: job.Steps, SpentUSD: job.SpentUSD, Error: job.Error,
+		Steps: job.Steps, SpentUSD: job.SpentUSD, Error: job.Error, PlatformState: a.platformStateFor(ctx, job),
 	}, nil
 }
 

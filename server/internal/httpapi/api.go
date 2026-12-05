@@ -98,6 +98,7 @@ type jobView struct {
 	Findings      []store.Finding     `json:"findings"`
 	Endpoints     []endpoint.Endpoint `json:"endpoints"`
 	App           *jobAppView         `json:"app,omitempty"`
+	PlatformState string              `json:"platform_state,omitempty"`
 }
 
 type errorView struct {
@@ -510,7 +511,7 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		app = toJobApp(known)
 	}
 	a.respond(w, http.StatusOK, jobView{
-		App:      app,
+		App: app, PlatformState: a.platformStateFor(r.Context(), job),
 		Expected: view.Expected, Ahead: view.Ahead,
 		Mine: mine, TakenDown: job.TakenDown, KeySource: keySource, Upload: file,
 		ID: job.ID, Status: job.Status, QueuePosition: position, WaitSeconds: view.Wait, OwnKeyWait: view.OwnKey,

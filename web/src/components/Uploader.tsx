@@ -273,7 +273,7 @@ export function Uploader() {
         </form>
       ) : null}
 
-      <span className={styles.keyNote}>{mode === "own" ? `不消耗平台额度；密钥仅用于本次分析，用完即焚。${publicQueueText(intake, true)}` : `免费使用，按序排队。${publicQueueText(intake, false)}`}</span>
+      <span className={styles.keyNote}>{mode === "own" ? `不消耗平台额度；密钥仅用于本次分析，用完即焚。${publicQueueText(intake, true)}` : intake?.platform ? publicQueueText(intake, false) : `免费使用，按序排队。${publicQueueText(intake, false)}`}</span>
 
       {error ? (
         <p className={styles.error} role="alert">

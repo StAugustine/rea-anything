@@ -232,8 +232,8 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 | 中途出错但有结果 | 提前收尾 | `failed` 且已有发现（`the analysis sandbox failed`、`the analysis stopped because of an internal error`、`the worker was stopped during the analysis`、`worker restarted while the job was running`） | 分析中途停了，已经找到的 N 个发现都保留了（同样不断言原因） | 看已有结果 · 再试一次 |
 | 中途出错没有结果 | 没有结果 | 同上几句，没有发现 | 分析中途停了，没有产生发现（说明里写：原因没有记下，可能是这一侧的故障、文件让工具出错、或自带的密钥不可用；可能已有少量花费） | 再试一次 |
 | 内存不够 | 内存不够 | `failed`，`the analysis ran out of memory`（Docker 报 `OOMKilled` 且这次运行本身失败了；解包阶段内存不够也是这句） | 分析时内存不够，停下了（有发现时写保留了几个）；说明：这个文件对沙箱的内存来说太大，再试多半也一样，可以只传主程序或换小一点的版本 | 有发现：看报告、回首页重新上传；没有发现：回首页重新上传、看支持的格式。不给「再试一次」 |
-| 密钥被拒 | 密钥被拒 / 平台出错 | `failed`，`the model key was rejected`（dsh 事件流里 `turn_end` 的错误码是 `AUTH`、`INVALID_CREDENTIAL`、`MISSING_CREDENTIAL`） | 自带密钥：你的密钥被模型服务拒绝了（可能填错、停用、没有这个模型的权限）；平台密钥：平台的模型密钥出了问题，不是你的文件的问题，worker 日志另记一行 `ALERT` | 自带密钥：用我的密钥重试、回首页；平台：再试一次、用我的密钥重试。有发现时多一个看报告 |
-| 余额不足 | 余额不足 / 平台出错 | `failed`，`the model key has no credit left`（`QUOTA`、`ACCOUNT_QUOTA`） | 自带密钥：余额不足或额度用完，充值后再试或换密钥；平台：平台的模型额度用完了 | 同上 |
+| 密钥被拒 | 密钥被拒 / 平台出错 | `failed`，`the model key was rejected`（dsh 事件流里 `turn_end` 的错误码是 `AUTH`、`INVALID_CREDENTIAL`、`MISSING_CREDENTIAL`，且提供方原话里没有额度字样）。平台密钥且这次还没花钱时不会落到这一行：任务回到队列，见「平台密钥暂停」 | 自带密钥：你的密钥被模型服务拒绝了（可能填错、停用、没有这个模型的权限）；平台密钥：平台的模型密钥出了问题，不是你的文件的问题，worker 日志另记一行 `ALERT` | 自带密钥：用我的密钥重试、回首页；平台：再试一次、用我的密钥重试。有发现时多一个看报告 |
+| 余额不足 | 余额不足 / 平台出错 | `failed`，`the model key has no credit left`（`QUOTA`、`ACCOUNT_QUOTA`；或者码是 `AUTH`、`PI_AI_ERROR`、`HTTP_402` 而提供方原话里有 402、quota、credit、balance、limit 之类的字样） | 自带密钥：余额不足或额度用完，充值后再试或换密钥；平台：平台的模型额度用完了 | 同上 |
 | 模型连不上 | 模型连不上 | `failed`，`the model service could not be reached`（`RATE_LIMIT`、`SERVER`、`TIMEOUT`、`TRANSPORT`；dsh 自己重试过之后才报） | 模型服务暂时连不上，过几分钟再试 | 再试一次；有发现时多一个看报告 |
 | 今天的平台额度用完 | 没有结果 | `budget_exceeded`，`error` 以 `today's platform budget is used up` 开头 | 今天的免费额度用完了，这次没有开始 | 用我的密钥 · 明天再试 |
 | 平台额度用尽 | 没有结果 | `budget_exceeded`，`error` 是 `the platform budget is exhausted` | 平台额度已经用尽，这次没有开始 | 用我的密钥 |
@@ -297,7 +297,16 @@ Logo：文字 `rea` 后跟一个 7px 的橙色圆点。
 
 **报告版**（公开报告页），一行：左边「自动生成，可能有误，请以证据为准。原始安装包不公开。」与报告编号、日期、隐去处数；右边红色描边的「举报这份报告」。
 
-## 等待体验（2026-11-28 补充）
+## 平台密钥暂停与分析机离线（2026-12-05 补充）
+
+起因：2026-12-04 ZenMux 额度用完，平台密钥 5 个多小时里连续让 11 个任务失败（同一个用户重试了 8 次），卡片却写「请稍后重试」；随后 Mac 上的 Tailscale 停了，排队任务等了 11 小时，页面上一直是「即将开始」。
+
+- **额度与被拒分开**：dsh 的 pi-ai provider 先看原话里有没有 401 / 403 再看额度字样，也不认 ZenMux 的 402 原话（`Credit required`、`quote_exceeded`、`Account overdue`），于是额度用完会被报成 `AUTH` 或 `PI_AI_ERROR`。worker 在码是 `AUTH`、`PI_AI_ERROR`、`HTTP_402` 时再看一眼原话，有额度字样就记成「余额不足」。原话只用来分类，不入库、不进日志。
+- **平台密钥暂停**：平台密钥被拒或没额度、而这次运行还没花钱时，任务不判失败，原样回到队列（清掉这次准备阶段的发现，保留排队位置），平台通道暂停（数据库 `platform_status` 一行，worker 日志 `ALERT platform key paused`）。暂停期间平台通道不领平台密钥的任务，本地平台通道照常领自带密钥的任务；5 分钟后放一个任务去试，再失败就翻倍等待，最长 30 分钟；任何一次平台密钥的运行花了钱就解除暂停。已经花了钱才出错的照旧判失败（有发现就保留）。`server stats` 显示暂停原因、时长与下次试探时间。
+- **分析机离线**：worker 每 15 秒把当前开着的平台通道数写进 `platform_status`（本地并发加上在线 executor 的通道）；为 0 或超过 2 分钟没写，api 就认为分析机离线。从来没写过时不下结论。
+- **对用户**：`/api/queue` 带 `platform.state`（`ok` / `paused` / `offline`），首页平台额度那一行改成说明现在上传会先排队、急用改用自己的密钥；排队中的平台密钥任务的详情与 SSE 状态带 `platform_state`，排队页不再给预计时间，改写「任务已保留，恢复后自动开始，无需重新上传」，并把「换成我的密钥」放到正中。
+
+
 
 画板 B1、B2、B6、B7 已按本节改过；数字来自 `docs/progress.md` 里的实测（小 APK 与 .NET 约 2 分钟，静态 ELF 约 7 分钟，20MB 的 Swift Mach-O 约 9 分钟，其中 Ghidra 第一次分析占大头）。
 

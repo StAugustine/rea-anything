@@ -598,7 +598,7 @@ func TestQueueDepth(t *testing.T) {
 	f.upload(t, "")
 	f.upload(t, "")
 	resp, data := f.do(t, http.MethodGet, "/api/queue", "", "", nil)
-	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(data)) != `{"queued":2,"running":0,"wait_seconds":270,"own_key_wait_seconds":270,"accepted":["apk"],"max_upload_bytes":65536,"links":false}` {
+	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(data)) != `{"queued":2,"running":0,"wait_seconds":270,"own_key_wait_seconds":270,"accepted":["apk"],"max_upload_bytes":65536,"links":false,"platform":{"state":"ok"}}` {
 		t.Fatalf("%d %s", resp.StatusCode, data)
 	}
 }

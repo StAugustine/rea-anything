@@ -1,5 +1,5 @@
 import { platformOf, waitText } from "./format";
-import type { AheadTask, ExpectedRange } from "./types";
+import type { AheadTask, ExpectedRange, PlatformState } from "./types";
 
 export const flowSteps = ["上传", "校验", "排队", "沙箱", "分析", "脱敏", "完成"] as const;
 export const queueStep = 2;
@@ -139,6 +139,37 @@ export interface PublicQueue {
   running: number | undefined;
   waitSeconds: number | undefined;
   ownKeyWaitSeconds: number | undefined;
+  platform?: PlatformState | undefined;
+}
+
+export interface PlatformHold {
+  pill: string;
+  headline: string;
+  sub: string;
+  eta: string;
+  offer: string;
+}
+
+export function platformHold(state: PlatformState | undefined): PlatformHold | undefined {
+  if (state === "paused") {
+    return {
+      pill: "平台额度暂停",
+      headline: "平台模型额度暂时不可用，任务已保留。",
+      sub: "与你的文件无关。额度恢复后自动开始，无需重新上传；排队位置不变，期间不会产生任何费用。",
+      eta: "等待平台额度恢复",
+      offer: "不想等？换成你自己的 ZenMux 密钥，立即开始。",
+    };
+  }
+  if (state === "offline") {
+    return {
+      pill: "分析机离线",
+      headline: "平台分析机暂时离线，任务已保留。",
+      sub: "与你的文件无关。分析机恢复后自动开始，无需重新上传；排队位置不变。",
+      eta: "等待分析机恢复",
+      offer: "不想等？换成你自己的 ZenMux 密钥，立即开始。",
+    };
+  }
+  return undefined;
 }
 
 function startText(seconds: number): string {
@@ -147,6 +178,8 @@ function startText(seconds: number): string {
 
 export function publicQueueText(queue: PublicQueue | undefined, ownKey: boolean): string {
   if (queue === undefined) return "";
+  if (!ownKey && queue.platform === "paused") return "平台模型额度暂时不可用：现在上传会先排队，恢复后自动开始；急用请改用自己的密钥。";
+  if (!ownKey && queue.platform === "offline") return "平台分析机暂时离线：现在上传会先排队，恢复后自动开始；急用请改用自己的密钥。";
   if (queue.running === undefined || queue.waitSeconds === undefined) {
     return queue.queued === 0 ? "当前无需排队。" : `前方还有 ${queue.queued} 个任务。`;
   }
