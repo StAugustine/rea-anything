@@ -437,7 +437,7 @@
 - [x] 出网地址带归属：按注册域后缀查一张人工维护的小表，api 详情的 `endpoints` 多一个 `owner`
 - [x] web：「看得懂 / 技术向」切换（有 `story` 才出现，默认看得懂，`?view=tech` 可直接打开技术向）；看得懂视图照设计稿
 - [x] 分享图与页面元信息：有 `story` 时用大白话结论
-- [ ] 夹具与截图：合成一个带 `story` 的夹具，`tools/shots.sh` 加上两种视图，整体通过
+- [x] 夹具与截图：合成一个带 `story` 的夹具，`tools/shots.sh` 加上两种视图，整体通过
 - [ ] 真实验收：用 `samples.lock` 里的一个 Mach-O 样本跑一次（预计 ≤ $0.10），核对 `story` 有产出、引用对得上、措辞没有比发现更重，本机页面验收
 
 验收：`tools/check.sh` 通过；`tools/shots.sh` 通过；真实验收记录写进 `docs/progress.md`。
