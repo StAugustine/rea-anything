@@ -416,3 +416,25 @@ details[open] > .expertSummary .expertTitle::after {
   font-size: 13px;
   color: var(--accent-hover);
 }
+
+.lede {
+  margin: -4px 0 0;
+  max-width: 720px;
+  font-size: 17px;
+  line-height: 1.75;
+  color: var(--text-3);
+}
+
+.pillDot {
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.pillDotInferred {
+  background: transparent;
+  border: 1.5px dashed var(--text-3);
+}

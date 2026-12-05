@@ -8,7 +8,7 @@ import type { FilterOption, ViewFilter } from "@/lib/progress";
 import { spendText } from "@/lib/progress";
 import { isPublished, publicationNote, removalEmail, removalMailto } from "@/lib/publication";
 import { isoDay, reportGaps, reportSections, saysStaticOnly } from "@/lib/report-gaps";
-import type { Flow } from "@/lib/story";
+import { type Flow, storyLede } from "@/lib/story";
 import type { Job, Story } from "@/lib/types";
 import styles from "./dossier.module.css";
 import footerStyles from "./footer.module.css";
@@ -92,13 +92,28 @@ export function DossierHead({ job, options, filter, onFilter, tools, retry, plai
         <div className={styles.tools}>{tools}</div>
         </div>
         <h1 className={styles.headline}>{headline}</h1>
-        <div className={styles.pills}>
-          <span className={styles.pill}>入库前自动脱敏 · 隐去 {job.redactions} 处</span>
-          <span className={styles.pill}>
-            {observed} 条实证 · {job.findings.length - observed} 条推断
-          </span>
-          <span className={styles.pill}>静态分析</span>
-        </div>
+        {plain ? <p className={styles.lede}>{storyLede(plain.story)}</p> : null}
+        {plain ? (
+          <div className={styles.pills}>
+            <span className={styles.pill}>只看代码，没有运行它</span>
+            <span className={styles.pill}>
+              <span className={styles.pillDot} aria-hidden="true" />
+              {observed} 条亲眼看到
+            </span>
+            <span className={styles.pill}>
+              <span className={`${styles.pillDot} ${styles.pillDotInferred}`} aria-hidden="true" />
+              {job.findings.length - observed} 条推断，可能有误
+            </span>
+          </div>
+        ) : (
+          <div className={styles.pills}>
+            <span className={styles.pill}>入库前自动脱敏 · 隐去 {job.redactions} 处</span>
+            <span className={styles.pill}>
+              {observed} 条实证 · {job.findings.length - observed} 条推断
+            </span>
+            <span className={styles.pill}>静态分析</span>
+          </div>
+        )}
         {retry ?? null}
         {limitations.length > 0 && !retry ? (
           <aside className={styles.limited} aria-label="结果有限">

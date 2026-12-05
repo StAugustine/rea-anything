@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { certaintyName, flowsHeadline, flowsOf, readingOf, readingSearch, storyOf } from "./story";
+import { certaintyName, flowsHeadline, flowsOf, readingOf, readingSearch, storyLede, storyOf } from "./story";
 import type { Endpoint, Story } from "./types";
 
 const story: Story = { headline: "h", secrets: [{ title: "t", body: "b", findings: [1], confidence: "observed" }] };
@@ -54,5 +54,11 @@ describe("story", () => {
     expect(flowsHeadline(flows)).toBe("会连去 2 个地方，其中 1 家是我们认得的公司");
     expect(flowsHeadline(flows.slice(0, 1))).toBe("会连去 1 家公司");
     expect(flowsHeadline([])).toBe("代码里没有写着要连的外部地址");
+  });
+
+  it("writes the lede only from the story's own items", () => {
+    const item = (title: string) => ({ title, body: "b", findings: [1], confidence: "observed" as const });
+    expect(storyLede({ headline: "h", features: [item("扫码登录"), item("以图搜内容")], secrets: [item("s")] })).toBe("它能扫码登录、以图搜内容。拆开代码一看，还有 1 件它没告诉你。");
+    expect(storyLede({ headline: "h", steps: [item("x")] })).toBe("拆开代码看了一遍，下面是它在你设备上做的事。");
   });
 });

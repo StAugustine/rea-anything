@@ -59,3 +59,11 @@ export function flowsHeadline(flows: readonly Flow[]): string {
   if (companies === outside.length) return `会连去 ${companies} 家公司`;
   return `会连去 ${outside.length} 个地方，其中 ${companies} 家是我们认得的公司`;
 }
+
+export function storyLede(story: Story): string {
+  const features = (story.features ?? []).slice(0, 3).map((feature) => feature.title);
+  const secrets = story.secrets?.length ?? 0;
+  const offers = features.length > 0 ? `它能${features.join("、")}。` : "";
+  const hidden = secrets > 0 ? `拆开代码一看，还有 ${secrets} 件它没告诉你。` : "拆开代码看了一遍，下面是它在你设备上做的事。";
+  return offers + hidden;
+}

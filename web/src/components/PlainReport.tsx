@@ -16,10 +16,10 @@ function Certainty({ confidence }: { confidence: Confidence }) {
   );
 }
 
-function Sources({ citation, onCite }: { citation: StoryCitation; onCite: Cite }) {
+function Sources({ citation, onCite, certainty = true }: { citation: StoryCitation; onCite: Cite; certainty?: boolean }) {
   return (
     <span className={styles.sources}>
-      <Certainty confidence={citation.confidence} />
+      {certainty ? <Certainty confidence={citation.confidence} /> : <span />}
       <span className={styles.sourceLinks}>
         {citation.findings.map((seq) => (
           <button key={seq} type="button" className={styles.source} onClick={() => onCite(seq)} aria-label={`查看第 ${seq} 条发现的证据`}>
@@ -102,12 +102,15 @@ function Secrets({ secrets, onCite }: { secrets: StoryItem[]; onCite: Cite }) {
           const shown = open.has(index);
           return (
             <article key={index} className={`${styles.card} ${styles.secret} ${shown ? "" : styles.sealed}`} data-secret={shown ? "open" : "sealed"}>
-              <span className={styles.secretNo}>0{index + 1}</span>
+              <span className={styles.secretTop}>
+                <span className={styles.secretNo}>0{index + 1}</span>
+                <Certainty confidence={secret.confidence} />
+              </span>
               <h3 className={styles.secretTitle}>{secret.title}</h3>
               {shown ? (
                 <>
                   <p className={styles.itemBody}>{secret.body}</p>
-                  <Sources citation={secret} onCite={onCite} />
+                  <Sources citation={secret} onCite={onCite} certainty={false} />
                 </>
               ) : (
                 <>
