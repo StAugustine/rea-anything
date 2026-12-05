@@ -56,6 +56,8 @@ type Overview struct {
 	Lessons     Lens   `json:"lessons"`
 
 	Limitations []Limitation `json:"limitations,omitempty"`
+
+	Story *Story `json:"story,omitempty"`
 }
 
 func checkLens(name string, lens *Lens) error {
@@ -101,6 +103,11 @@ func ParseOverview(arguments json.RawMessage) (Overview, error) {
 	}
 	if err := checkLimitations(overview.Limitations); err != nil {
 		return Overview{}, err
+	}
+	if overview.Story != nil {
+		if err := checkStory(overview.Story); err != nil {
+			return Overview{}, err
+		}
 	}
 	return overview, nil
 }

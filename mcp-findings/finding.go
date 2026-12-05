@@ -155,6 +155,7 @@ func overviewSchema() map[string]any {
 			"connections": lensProperty("Who the app talks to: its own backend, third-party services, or nobody."),
 			"permissions": lensProperty("What the app asks for and whether each request is used."),
 			"lessons":     lensProperty("What is worth learning from this app, and what could be better."),
+			"story":       storySchema(),
 			"limitations": map[string]any{
 				"type":        "array",
 				"maxItems":    maxLimitations,
@@ -166,6 +167,69 @@ func overviewSchema() map[string]any {
 					"properties": map[string]any{
 						"kind":   map[string]any{"type": "string", "enum": limitationKinds, "description": "packed: a packer or protector hides the code. obfuscated: names or control flow were scrambled. encrypted: the code or its main payload is encrypted. incomplete: a large part was not examined."},
 						"detail": textProperty("One sentence: what was observed and what could therefore not be analyzed.", maxLimitDetail),
+					},
+				},
+			},
+		},
+	}
+}
+
+func citesProperty() map[string]any {
+	return map[string]any{
+		"type":        "array",
+		"minItems":    1,
+		"maxItems":    maxCites,
+		"items":       textProperty("The label of a finding you emitted, copied exactly.", maxLabelRunes),
+		"description": "Labels of the findings this item rests on. Items whose labels match no finding are dropped. The item is shown as no more certain than the least certain finding it cites.",
+	}
+}
+
+func storyItemsProperty(description string, limit int, steps bool) map[string]any {
+	properties := map[string]any{
+		"title": textProperty("A short plain-language title, at most a few words.", maxStoryTitle),
+		"body":  textProperty("One or two plain sentences for someone who does not read code.", maxStoryBody),
+		"cites": citesProperty(),
+	}
+	if steps {
+		properties["undisclosed"] = map[string]any{"type": "boolean", "description": "True when nothing the user sees before installing or running it tells them about this step."}
+	}
+	return map[string]any{
+		"type":        "array",
+		"maxItems":    limit,
+		"description": description,
+		"items": map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"required":             []string{"title", "body", "cites"},
+			"properties":           properties,
+		},
+	}
+}
+
+func storySchema() map[string]any {
+	return map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []string{"headline"},
+		"description":          "The plain-language version of the report for readers who do not read code. Every item must rest on findings you emitted and must not claim more than they do.",
+		"properties": map[string]any{
+			"headline": textProperty("One plain sentence: what the app is and the single most surprising true thing about it.", maxStoryHeadline),
+			"features": storyItemsProperty("What the app lets its user do, as the user would describe it.", maxFeatures, false),
+			"secrets":  storyItemsProperty("Things it does that its user is not told about. Leave empty when there are none.", maxSecrets, false),
+			"steps":    storyItemsProperty("What it does on the user's machine, in the order it happens, from install to normal use.", maxSteps, true),
+			"knows": map[string]any{
+				"type":        "array",
+				"maxItems":    maxKnows,
+				"description": "What the app may learn about its user and where that information is kept or sent.",
+				"items": map[string]any{
+					"type":                 "object",
+					"additionalProperties": false,
+					"required":             []string{"subject", "data", "holder", "cites"},
+					"properties": map[string]any{
+						"subject": textProperty("What about the user, e.g. their account.", maxStoryTerm),
+						"data":    textProperty("What exactly, e.g. login credentials.", maxStoryTerm),
+						"holder":  textProperty("Where it is kept or who receives it.", maxStoryTerm),
+						"cites":   citesProperty(),
 					},
 				},
 			},
