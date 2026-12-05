@@ -80,6 +80,7 @@ export interface Endpoint {
   host: string;
   kind: "domain" | "ip";
   private?: boolean;
+  operator?: string;
   schemes?: string[];
   ports?: number[];
   confidence: Confidence;

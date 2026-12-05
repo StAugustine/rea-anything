@@ -38,6 +38,7 @@ type Endpoint struct {
 	Host       string   `json:"host"`
 	Kind       string   `json:"kind"`
 	Private    bool     `json:"private,omitempty"`
+	Operator   string   `json:"operator,omitempty"`
 	Schemes    []string `json:"schemes,omitempty"`
 	Ports      []int    `json:"ports,omitempty"`
 	Confidence string   `json:"confidence"`
@@ -158,6 +159,9 @@ func add(byHost map[string]*Endpoint, found mention, source Source) {
 	item, seen := byHost[found.host]
 	if !seen {
 		item = &Endpoint{Host: found.host, Kind: found.kind, Private: isPrivate(found), Confidence: source.Confidence, Findings: []int{}}
+		if found.kind == "domain" {
+			item.Operator = OperatorOf(found.host)
+		}
 		byHost[found.host] = item
 	}
 	if rank(source.Confidence) < rank(item.Confidence) {

@@ -10,6 +10,7 @@
       ],
       "host": "github.com",
       "kind": "domain",
+      "operator": "GitHub",
       "schemes": [
         "https"
       ]
@@ -20,7 +21,8 @@
         9
       ],
       "host": "nuget.org",
-      "kind": "domain"
+      "kind": "domain",
+      "operator": "Microsoft"
     },
     {
       "confidence": "observed",
@@ -29,6 +31,7 @@
       ],
       "host": "www.nuget.org",
       "kind": "domain",
+      "operator": "Microsoft",
       "schemes": [
         "https"
       ]

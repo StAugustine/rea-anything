@@ -18,6 +18,7 @@
       ],
       "host": "github.com",
       "kind": "domain",
+      "operator": "GitHub",
       "schemes": [
         "https"
       ]

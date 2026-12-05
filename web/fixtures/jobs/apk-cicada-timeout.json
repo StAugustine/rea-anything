@@ -29,6 +29,7 @@
       ],
       "host": "api.github.com",
       "kind": "domain",
+      "operator": "GitHub",
       "schemes": [
         "https"
       ]
