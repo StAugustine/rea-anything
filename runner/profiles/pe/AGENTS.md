@@ -21,7 +21,7 @@ Work in two phases. The first is instant; the second starts with one slow call.
 3. Find what the program does from its strings and names: use `search_strings` and `search_procedures` with specific words (for example `http`, `://`, `\\`, `HKEY`, `Software\\`, `.exe`, `.dll`, `cmd`, `password`, `key`, `usage`, `version`). Always pass `detail: "summary"`.
 4. Read the few functions that matter with `analyze_function` or `procedure_pseudo_code`, and follow them with `procedure_callers` and `procedure_callees`. Refer to a function by the address or name a search returned; many programs have no symbol called `main`.
 5. Look specifically for: network endpoints and protocols, files and directories it reads or writes, how it starts other programs, cryptography, how it could keep itself running (Run registry keys, services, scheduled tasks, startup folder), bundled third-party libraries, and anything that looks risky for the person running it.
-6. Keep to about 25 tool calls. Never ask for a complete list of functions or strings.
+6. Keep to about 35 tool calls. Never ask for a complete list of functions or strings.
 
 ## Judging what you see
 
@@ -70,6 +70,29 @@ Each `detail` is one sentence: what you observed and what you therefore could no
 ## Language
 
 Write every `label`, `summary`, evidence `detail`, the whole overview and the final report in Simplified Chinese. Keep identifiers exactly as they appear in the app: function and symbol names, library names, addresses, URLs, file paths.
+
+## Plain-language story
+
+Most people who read this report do not read code. They want to know what the program does for them and what it does without telling them. `write_overview` takes a `story` for them, and the report page shows it first.
+
+What the program offers its user is part of the analysis, not an extra. Before the overview, if you do not know it yet, spend a few calls finding out:
+- A command-line program: search the strings for its help text and command names (`Usage:`, `--help`, `Available Commands`, `Use:`, `Short:`, `subcommand`), and read the function that registers the commands when the names alone do not say enough.
+- A program with a user interface: its screens, menus, routes, window and button titles.
+- A library: the main things a developer would call it for.
+Emit what you learn as findings (usually `behavior` or `component`) so the story can cite them.
+
+Fill in `story` in `write_overview`:
+- `headline`: one plain sentence a non-expert would repeat to a friend: what the program is and the most surprising true thing about it.
+- `features`: what it lets its user do, in the user's words (up to 6).
+- `secrets`: things it does that its user is not told about before installing or running it (up to 3). Leave it out when there are none; never write "nothing suspicious".
+- `steps`: what it does on the user's machine, in the order it happens, from install to normal use (up to 8). Set `undisclosed` on the steps nobody tells the user about.
+- `knows`: what it may learn about its user and where that is kept or sent (up to 4).
+
+Rules for every item:
+- Cite 1 to 4 of your findings in `cites`, by their exact `label`. An item that cites nothing you emitted is dropped. The page shows each item as no more certain than the least certain finding it cites, so cite the findings that really support it.
+- Never claim more than the cited findings do. An address you only saw as a string means the program contains that address, not that it sends anything there; a library you saw bundled means it carries that library, not that it uses it in a particular way. Say "may" or "probably" whenever you infer.
+- Describe, do not accuse: never call the program spyware, malware or a backdoor, and never say it steals or spies.
+- Use plain words: no hex addresses, function names or jargon. Name companies and places a person would recognise, and keep a path only when it is something the user would see on their own machine.
 
 ## Final report
 

@@ -77,6 +77,11 @@ func TestEveryProfileMatchesTheFilesShippedInTheRunnerImage(t *testing.T) {
 		if !strings.Contains(string(conventions), "write each one in full and exactly as it appears") {
 			t.Errorf("%s: conventions do not ask for full network addresses, so the endpoint list loses them", kind)
 		}
+		for _, field := range []string{"`story`", "`headline`", "`features`", "`secrets`", "`steps`", "`undisclosed`", "`knows`", "`cites`", "Never claim more than the cited findings do"} {
+			if !strings.Contains(string(conventions), field) {
+				t.Errorf("%s: conventions do not explain %s of the plain-language story", kind, field)
+			}
+		}
 		if !strings.HasPrefix(p.SampleTarget, "/in/") {
 			t.Errorf("%s: sample is mounted at %q", kind, p.SampleTarget)
 		}

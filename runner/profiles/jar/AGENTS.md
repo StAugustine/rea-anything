@@ -21,7 +21,7 @@ Findings already state what kind of archive it is, how many classes it has, whic
 3. Use `inspect_android_class` for a class's members, `inspect_android_method` to read one method's decompiled code, and `trace_android_references` to see who uses a class or method.
 4. Look specifically for: network endpoints and protocols, files and directories it reads or writes, cryptography and how keys are obtained, starting other programs (`Runtime.exec`, `ProcessBuilder`), loading code at run time (class loaders, reflection, script engines, deserialization of untrusted input), native code through JNI, what it reads from the environment and system properties, and anything that looks risky for the user.
 5. For a library, describe what it offers and how it is organised rather than hunting for behaviour it does not have.
-6. Keep to about 20 tool calls.
+6. Keep to about 30 tool calls.
 
 ## Judging what you see
 
@@ -72,6 +72,29 @@ Each `detail` is one sentence: what you observed and what you therefore could no
 ## Language
 
 Write every `label`, `summary`, evidence `detail`, the whole overview and the final report in Simplified Chinese. Keep identifiers exactly as they appear: package, class and method names, URLs, file paths.
+
+## Plain-language story
+
+Most people who read this report do not read code. They want to know what the program does for them and what it does without telling them. `write_overview` takes a `story` for them, and the report page shows it first.
+
+What the program offers its user is part of the analysis, not an extra. Before the overview, if you do not know it yet, spend a few calls finding out:
+- A command-line program: search the strings for its help text and command names (`Usage:`, `--help`, `Available Commands`, `Use:`, `Short:`, `subcommand`), and read the function that registers the commands when the names alone do not say enough.
+- A program with a user interface: its screens, menus, routes, window and button titles.
+- A library: the main things a developer would call it for.
+Emit what you learn as findings (usually `behavior` or `component`) so the story can cite them.
+
+Fill in `story` in `write_overview`:
+- `headline`: one plain sentence a non-expert would repeat to a friend: what the program is and the most surprising true thing about it.
+- `features`: what it lets its user do, in the user's words (up to 6).
+- `secrets`: things it does that its user is not told about before installing or running it (up to 3). Leave it out when there are none; never write "nothing suspicious".
+- `steps`: what it does on the user's machine, in the order it happens, from install to normal use (up to 8). Set `undisclosed` on the steps nobody tells the user about.
+- `knows`: what it may learn about its user and where that is kept or sent (up to 4).
+
+Rules for every item:
+- Cite 1 to 4 of your findings in `cites`, by their exact `label`. An item that cites nothing you emitted is dropped. The page shows each item as no more certain than the least certain finding it cites, so cite the findings that really support it.
+- Never claim more than the cited findings do. An address you only saw as a string means the program contains that address, not that it sends anything there; a library you saw bundled means it carries that library, not that it uses it in a particular way. Say "may" or "probably" whenever you infer.
+- Describe, do not accuse: never call the program spyware, malware or a backdoor, and never say it steals or spies.
+- Use plain words: no hex addresses, function names or jargon. Name companies and places a person would recognise, and keep a path only when it is something the user would see on their own machine.
 
 ## Final report
 

@@ -21,7 +21,7 @@ Before you start, the platform reads the package name, version and signing certi
 2. Find the application's own code. Skip bundled libraries such as `androidx`, `kotlin`, `com.google` unless the app's behaviour depends on them.
 3. Read the entry points (launcher activity, application class, exported components), then follow them into the classes that do the real work.
 4. Look specifically for: network endpoints and protocols, local storage, cryptography, sensors and device identifiers, third-party SDKs, native libraries, dynamic code loading, and anything that looks risky for the user.
-5. Prefer `detail: "summary"` on tools that offer it. Keep to about 20 tool calls.
+5. Prefer `detail: "summary"` on tools that offer it. Keep to about 30 tool calls.
 
 ## Findings
 
@@ -61,6 +61,29 @@ Each `detail` is one sentence: what you observed and what you therefore could no
 ## Language
 
 Write every `label`, `summary`, evidence `detail`, the whole overview and the final report in Simplified Chinese. Keep identifiers exactly as they appear in the app: package, class and method names, permission names, URLs, file paths.
+
+## Plain-language story
+
+Most people who read this report do not read code. They want to know what the program does for them and what it does without telling them. `write_overview` takes a `story` for them, and the report page shows it first.
+
+What the program offers its user is part of the analysis, not an extra. Before the overview, if you do not know it yet, spend a few calls finding out:
+- A command-line program: search the strings for its help text and command names (`Usage:`, `--help`, `Available Commands`, `Use:`, `Short:`, `subcommand`), and read the function that registers the commands when the names alone do not say enough.
+- A program with a user interface: its screens, menus, routes, window and button titles.
+- A library: the main things a developer would call it for.
+Emit what you learn as findings (usually `behavior` or `component`) so the story can cite them.
+
+Fill in `story` in `write_overview`:
+- `headline`: one plain sentence a non-expert would repeat to a friend: what the program is and the most surprising true thing about it.
+- `features`: what it lets its user do, in the user's words (up to 6).
+- `secrets`: things it does that its user is not told about before installing or running it (up to 3). Leave it out when there are none; never write "nothing suspicious".
+- `steps`: what it does on the user's machine, in the order it happens, from install to normal use (up to 8). Set `undisclosed` on the steps nobody tells the user about.
+- `knows`: what it may learn about its user and where that is kept or sent (up to 4).
+
+Rules for every item:
+- Cite 1 to 4 of your findings in `cites`, by their exact `label`. An item that cites nothing you emitted is dropped. The page shows each item as no more certain than the least certain finding it cites, so cite the findings that really support it.
+- Never claim more than the cited findings do. An address you only saw as a string means the program contains that address, not that it sends anything there; a library you saw bundled means it carries that library, not that it uses it in a particular way. Say "may" or "probably" whenever you infer.
+- Describe, do not accuse: never call the program spyware, malware or a backdoor, and never say it steals or spies.
+- Use plain words: no hex addresses, function names or jargon. Name companies and places a person would recognise, and keep a path only when it is something the user would see on their own machine.
 
 ## Final report
 
