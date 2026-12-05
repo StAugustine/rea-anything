@@ -82,6 +82,10 @@
 20. ~~**本机磁盘快满了**~~ **已解决（2026-11-30）：用户清理后剩 45GB。**（2026-11-30，M37，阻塞 M37 的本机验收，不阻塞写代码）。`/System/Volumes/Data` 只剩 1.5GB（已用 100%），本机也没有 `rea-runner` 镜像。按 `docs/loop.md`，低于 15GB 不构建镜像、也不自行清理 Docker 缓存（里面有别的项目的数据）。M37 先把不需要镜像的代码与测试做完，到本机验收那一步若仍不够就停下。
    - 需要你：腾出至少 15GB（runner 镜像约 2.6GB，构建中间层更多）。看占用可以用 `docker system df` 与 `du -sh ~/Library/Containers/com.docker.docker` 或 colima / OrbStack 的数据目录
 
+21. **M38 真实验收需要重建 runner 镜像，本机磁盘又不够了**（2026-12-05，阻塞 M38 最后一项，不阻塞其余）。`mcp-findings` 与各类型的分析约定改了，必须重建 `rea-runner` 才能让模型产出 `story`；`/System/Volumes/Data` 只剩约 9GB，低于 `docs/loop.md` 定的 15GB，所以没有构建。
+   - A（推荐）：你腾出空间到 15GB 以上，循环在本机重建镜像，用 `samples.lock` 里的 jq Mach-O 跑一次（预计 ≤ $0.05），核对 `story`
+   - B：先部署到 rea.wqu.guru（contabo 构建镜像；这台 Mac 的 executor 也要同一提交重建，同样受磁盘限制，可以先停掉远程通道），在线上传 jq 验收
+
 ## 记录
 - 2026-11-27 初始化仓库、零注释检查、本地 lint 与单元测试门禁、构建计划与循环协议
 - 2026-11-27 M0：`runner/Dockerfile` 构建通过（linux/arm64，2.57GB）。rea-agents 6.10.1（lockfile 锁定，跳过可选依赖 frida）、Ghidra 12.2 + JDK 25、jadx-headless-mcp 0.7.1；`rea doctor` 对 ghidra、jadx 均 healthy
@@ -1605,3 +1609,5 @@
 - 2026-11-30 M37 联调中修掉的：①本地与远程通道同时抢任务，第一个验收任务被 contabo 领走 → 本地平台通道在 executor 有空位时让出；②executor 在取样本、查价格时不发心跳，主机 30 秒后判失联 → 领到即开始心跳，价格缓存 10 分钟；③这台 Mac 到 contabo 的 tailnet 只有约 30KB/s（1.3MB 样本 38 秒）→ 样本改走公网 HTTPS 签名链接、经本机 Clash 下载（3–16 秒），失败退回 tailnet；④executor 的账本卷没有写权限 → 改挂宿主目录（本地计费打不开就停，按设计是失败即关闭）；⑤executor 启动时 socket-proxy 未就绪会崩一次 → 启动时等它
 - 2026-11-30 M37 线上验收（`tools/e2e-remote.sh`，同一个 F-Droid APK）：在 Mac 上跑完 166 秒、17 条发现、$0.0224、生产账本那几行都带 `executor: mac`、样本删除（同一个 APK 在 contabo 上 393 秒）；`--lost` 分析中途停掉 executor，Mac 上的容器立刻停下、任务判「the analysis sandbox failed」；`--fallback` 停掉 executor 70 秒后上传，任务在 contabo 本地跑完、账本记在主机。六个验收任务共 $0.0598 已并入 `.loop/spend.jsonl`。本机 IP 当天的免费额度（5 次）用完，后两项从 contabo 本机上传（`REA_E2E_UPLOAD_FROM_HOST=1`）
 - 2026-11-30 M37 遗留：公网样本链接在 15 分钟内可重复使用（tailnet 那条只能用一次），持有链接还要有 executor 令牌；Mac 上的沙箱是 runc、没有 pf（用户选定）；排队估计没算远程通道（偏保守）；Mac 睡眠时远程通道关闭，任务照常由 contabo 跑
+- 2026-12-05 M38：报告页加「看得懂」一层。概览多一个可选的 `story`（大白话结论、功能、没告诉你的事、按顺序做的事、可能知道你的事），每条用 `cites` 引发现的标签；`mcp-findings` 与 `server/internal/finding` 共用 `story.go` / `overview.go`，测试核对两份逐字相同。worker 存发现时按标签建索引，概览到来时把标签换成发现序号、信度取所引发现里最弱的，引不到的条目丢掉，文字过脱敏。七种类型的分析约定加「找出功能」一步与 `story` 的写法（不得比所引发现说得更重、不扣帽子），调用次数上限各加 10。出网地址按注册域查一张人工维护的小表标出 `operator`（替别人托管的 `github.io`、`amazonaws.com` 等不收；字段叫 `operator` 是因为夹具测试禁止任何叫 `owner` 的键）。web：有 `story` 时报告默认打开「看得懂」，右上角切到「技术向」（就是原来的页面，`?view=tech` 直达）；每条带信度与 #号，点 # 号切到技术向并选中那条发现；分享图与页面描述用大白话结论。夹具 `synth-story` / `synth-public-story` 由 iSH 的导出合成
+- 2026-12-05 M38 截图验收：`tools/shots.sh` 新增的看得懂、技术向、揭开、匿名四页在两种宽度下五项断言全过（174 页滚动、重叠、键盘、对比度 0 失败）。整体仍以失败退出，不过的几条都与本次无关、改动前就有：①`missing`、`app--missing` 期望 404 实得 200，`job--old-report-address` 跳转时报「Execution context was destroyed」——线上（不含本次改动）的 `/jobs/000…` 同样回 200，原因是 11-30 加的 `app/loading.tsx` 让页面先以 200 开始流式输出；②三张分享图 `fetch failed`：Node 取 Google Fonts 失败（本机网络，curl 能通）；③`synth-running-empty` 的静止断言。①需要单独修，记在这里不顺手改
