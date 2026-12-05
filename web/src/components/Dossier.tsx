@@ -26,8 +26,8 @@ const filterHints: Record<ViewFilter, string> = {
 function reachLabel(outside: readonly Flow[]): string {
   const companies = outside.filter((flow) => flow.named).length;
   if (outside.length === 0) return "个写着要连的外部地址";
-  if (companies === 0) return "个会连去的地方";
-  return companies === outside.length ? "家会连去的公司" : `个会连去的地方，${companies} 家是认得的公司`;
+  if (companies === 0) return "个写在代码里的外部地址";
+  return companies === outside.length ? "家公司的地址写在代码里" : `个写在代码里的外部地址，${companies} 家是认得的公司`;
 }
 
 function PlainTiles({ story, flows }: { story: Story; flows: readonly Flow[] }) {

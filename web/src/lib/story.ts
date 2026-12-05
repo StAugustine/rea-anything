@@ -54,10 +54,10 @@ export function flowsOf(endpoints: readonly Endpoint[] | undefined): Flow[] {
 export function flowsHeadline(flows: readonly Flow[]): string {
   const outside = flows.filter((flow) => !flow.internal);
   const companies = outside.filter((flow) => flow.named).length;
-  if (outside.length === 0) return "代码里没有写着要连的外部地址";
-  if (companies === 0) return `会连去 ${outside.length} 个地方`;
-  if (companies === outside.length) return `会连去 ${companies} 家公司`;
-  return `会连去 ${outside.length} 个地方，其中 ${companies} 家是我们认得的公司`;
+  if (outside.length === 0) return "代码里没有写着外部地址";
+  if (companies === 0) return `代码里写着 ${outside.length} 个外部地址`;
+  if (companies === outside.length) return `代码里写着 ${companies} 家公司的地址`;
+  return `代码里写着 ${outside.length} 个外部地址，其中 ${companies} 家是我们认得的公司`;
 }
 
 export function storyLede(story: Story): string {

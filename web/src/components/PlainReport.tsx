@@ -152,8 +152,8 @@ function Features({ features, onCite }: { features: StoryItem[]; onCite: Cite })
 function Flows({ flows, onCite }: { flows: Flow[]; onCite: Cite }) {
   return (
     <section className={`${styles.section} ${styles.panel}`}>
-      <Heading eyebrow="数据去了哪" title={flowsHeadline(flows)} hot />
-      <p className={styles.note}>按程序里写着的地址整理，只在字符串里看到的地址不代表一定会连。</p>
+      <Heading eyebrow="代码里的地址" title={flowsHeadline(flows)} hot />
+      <p className={styles.note}>这些地址写在程序里，不代表它一定会连过去；要连不连，点 # 号看证据。</p>
       <ul className={styles.flows}>
         {flows.map((flow) => (
           <li key={flow.name} className={styles.flow}>

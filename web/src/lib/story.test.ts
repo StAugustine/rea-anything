@@ -51,9 +51,9 @@ describe("story", () => {
       ["内网地址", 1, false, true],
     ]);
     expect(flows[0]?.findings).toEqual([11, 18, 12]);
-    expect(flowsHeadline(flows)).toBe("会连去 2 个地方，其中 1 家是我们认得的公司");
-    expect(flowsHeadline(flows.slice(0, 1))).toBe("会连去 1 家公司");
-    expect(flowsHeadline([])).toBe("代码里没有写着要连的外部地址");
+    expect(flowsHeadline(flows)).toBe("代码里写着 2 个外部地址，其中 1 家是我们认得的公司");
+    expect(flowsHeadline(flows.slice(0, 1))).toBe("代码里写着 1 家公司的地址");
+    expect(flowsHeadline([])).toBe("代码里没有写着外部地址");
   });
 
   it("writes the lede only from the story's own items", () => {
