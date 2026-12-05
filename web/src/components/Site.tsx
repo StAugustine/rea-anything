@@ -19,7 +19,9 @@ export function Header({ children }: { children?: ReactNode }) {
         <Logo />
         <div className={styles.headerEnd}>
           {children}
-          <StarPill />
+          <span className={styles.headerStar}>
+            <StarPill />
+          </span>
         </div>
       </header>
     </div>

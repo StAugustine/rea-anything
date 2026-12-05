@@ -40,6 +40,10 @@
   min-width: 0;
 }
 
+.headerStar {
+  display: inline-flex;
+}
+
 .logo {
   display: inline-flex;
   align-items: center;
@@ -90,6 +94,37 @@
 .navLink[aria-current="page"] {
   font-weight: 600;
   box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+@media (max-width: 600px) {
+  .header {
+    padding: 8px 16px 0;
+    row-gap: 0;
+    column-gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .headerEnd {
+    display: contents;
+  }
+
+  .headerStar {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .nav {
+    order: 2;
+    flex: 1 0 calc(100% + 24px);
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    margin: 0 -12px;
+  }
+
+  .navLink {
+    padding: 0 12px;
+    white-space: nowrap;
+  }
 }
 
 .menu {
